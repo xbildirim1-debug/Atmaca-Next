@@ -26,28 +26,16 @@ object XNavigator {
     }
 
     fun clickExactHandle(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, username: String): Boolean {
-        val node = findExactHandleNode(root, username) ?: return false
-        return GestureClick.click(service, node)
+        val node = AccountSwitcherInspector.findSwitcherHandleNode(root, username) ?: return false
+        val row = safeRowClickableAncestor(node) ?: node
+        return GestureClick.clickNodeOnly(service, row)
     }
 
     /** Test/legacy-compatible ACTION_CLICK-only overload. */
     fun clickExactHandle(root: AccessibilityNodeInfo?, username: String): Boolean {
-        val node = findExactHandleNode(root, username) ?: return false
-        val clickable = safeRowClickableAncestor(node) ?: node
-        return clickable.isEnabled && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-    }
-
-    private fun findExactHandleNode(root: AccessibilityNodeInfo?, username: String): AccessibilityNodeInfo? {
-        val wanted = XIdentityDetector.normalizeUsername(username)
-        if (root == null || wanted.isBlank()) return null
-        return AccessibilityTree.nodes(root, maxNodes = 800).firstOrNull { node ->
-            val id = node.viewIdResourceName?.lowercase(Locale.ROOT).orEmpty()
-            node.isVisibleToUser && listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).any { label ->
-                val t = label.trim()
-                AccountSwitcherInspector.dedicatedHandle(t) == wanted ||
-                    (XIdentityDetector.isStrongUsernameId(id) && XIdentityDetector.extractBareHandleCandidate(t) == wanted)
-            }
-        }?.let { safeRowClickableAncestor(it) ?: it }
+        val node = AccountSwitcherInspector.findSwitcherHandleNode(root, username) ?: return false
+        val row = safeRowClickableAncestor(node) ?: node
+        return row.isEnabled && row.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     fun clickProfileStat(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, followers: Boolean): Boolean {

@@ -1,3 +1,13 @@
+# Atmaca Next 27.73 · 5 Aralık 2026
+
+Paket com.atmacanext.v258, versionCode 221. Uygulama ve test kaynağı d496302efd6b797e1aef92e33cf66fc811d522de. Çalışma dalı fix/27.73-hesap-secici. Ana dal için PR 15 https://github.com/xbildirim1-debug/Atmaca-Next/pull/15
+
+5 Aralık 13.05 kaydında X, beş satırlı Hesaplar penceresini açtı. 27.72 pencereyi UNKNOWN_DIALOG olarak işledi. İki kapatma girişiminden sonra tarama hesap kaydetmeden sona erdi.
+
+ScreenDetector, PopupClassifier ve XUiVocabulary artık hesap listesini başlık, hesap satırları ve alt eylemle tanıyor. AccountSheetEvidence, AccountSwitcherInspector, AccountRowSelectionEvidence ve XNavigator aynı kullanıcı adı kurallarını kullanıyor. Tarama ile hedef seçimi görünür pencere içindeki satırlara bakıyor. Kullanıcı adı bir satırda adla birlikte sunulabiliyor. Çekmecedeki aynı kullanıcı adı seçim hedefi sayılmıyor. AccountSyncController tanımlanamayan hesap penceresinde satırların yüklenmesini sınırlı süre bekliyor ve doğrulayamadığında nedeni bildiriyor. Üstte gerçek bir uyarı olduğunda Türkçe “İptal” düğmesi tanınıyor. Tarama mevcut erişilebilirlik verisini kullanıyor.
+
+AccountSheet27_73Test içinde altı regresyon testi eklendi. build.gradle.kts ve android-build.yml sürümü güncellendi. verify_delivery.py yeni test grubunu teslim koşuluna ekledi. Birim testleri 975 geçti. Hata, başarısız veya atlanan test yok. Lint kritik hata ve hata sayısı sıfır. İki eski SQLite şemasından geçiş kontrolü geçti. APK imzası 27.72 ile eşleşti. SHA-256 64b75d18b61d96301f27b51731ac79899f6c9bd9cb49d66f098d4bb79409a8d8. Android/X üzerinde yeni sürümle fiziksel cihaz testi yapılmadı. Yerel derlemeden alınan APK ve tam paketin GitHub Releases yayını doğrulanmadı.
+
 # Atmaca Next 27.72 · 5 Aralık 2026
 
 Paket com.atmacanext.v258, versionCode 220. Temel 27.71’in son GitHub kaydı 1050256af8ffad7141f8360b1c5f2a86a8210ee6. Uygulama ve test kaynağı bf1b8966f9651a33148d03580c34c427e54b4184. Çalışma dalı feature/27.72-account-pools-analytics. Ana dal için PR 14: https://github.com/xbildirim1-debug/Atmaca-Next/pull/14

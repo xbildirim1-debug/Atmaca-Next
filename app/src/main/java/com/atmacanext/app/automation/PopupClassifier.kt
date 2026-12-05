@@ -12,7 +12,7 @@ enum class PopupType {
 object PopupClassifier {
     fun classify(root: AccessibilityNodeInfo?): PopupType = classify(AccessibilityTree.snapshots(root))
 
-    internal fun classify(nodes: List<NodeSnapshot>): PopupType {
+    internal fun classify(nodes: List<NodeSnapshot>, surface: XScreen = ScreenDetector.detect(nodes)): PopupType {
         if (nodes.isEmpty()) return PopupType.NONE
         val corpus = nodes.filter { it.visible }.joinToString(" ") {
             listOfNotNull(it.text, it.contentDescription, it.viewId).joinToString(" ")
@@ -42,7 +42,7 @@ object PopupClassifier {
         // Profile bios and posts can contain every prompt phrase below. Text alone
         // is not an interruption: require a dialog container or an actual dismiss
         // control. This also retains Compose sheets without a native Dialog class.
-        val dialog = ScreenDetector.detect(nodes) == XScreen.DIALOG
+        val dialog = surface == XScreen.DIALOG
         val dismissControl = nodes.any { node ->
             node.visible && node.enabled && (node.clickable || node.className.orEmpty().contains("button", true)) &&
                 listOfNotNull(node.text, node.contentDescription).any { XUiVocabulary.normalize(it) in XUiVocabulary.safeDismissLabels }

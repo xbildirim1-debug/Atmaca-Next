@@ -7,10 +7,12 @@ object ScreenDetector {
     fun detect(root: AccessibilityNodeInfo?): XScreen = detect(root, AccessibilityTree.snapshots(root))
 
     fun detect(root: AccessibilityNodeInfo?, nodes: List<NodeSnapshot>): XScreen {
-        if (PopupClassifier.classify(nodes) == PopupType.NONE && EngagementListEvidence.selected(root)) return XScreen.ENGAGEMENT_LIST
-        val selectedTab = if (PopupClassifier.classify(nodes) == PopupType.NONE)
-            RelationshipTabInspector.selectedTab(root) else RelationshipTabInspector.NONE
-        return detect(nodes, selectedTab)
+        val surface = detect(nodes)
+        if (surface == XScreen.ACCOUNT_SWITCHER || surface == XScreen.DIALOG) return surface
+        if (PopupClassifier.classify(nodes, surface) != PopupType.NONE) return surface
+        if (EngagementListEvidence.selected(root)) return XScreen.ENGAGEMENT_LIST
+        val tab = RelationshipTabInspector.selectedTab(root)
+        return if (tab == RelationshipTabInspector.NONE) surface else detect(nodes, tab)
     }
 
     internal fun detect(nodes: List<NodeSnapshot>): XScreen = detect(nodes, RelationshipTabInspector.NONE)
@@ -25,7 +27,10 @@ object ScreenDetector {
             .filter(String::isNotBlank)
         val corpus = labels.joinToString(" ")
 
-        if (looksLikeDialog(nodes, corpus)) return XScreen.DIALOG
+        val dialog = looksLikeDialog(nodes)
+        val sheetMarker = labels.any { it in XUiVocabulary.accountSwitcherSignals || it in XUiVocabulary.accountSwitcherLabels }
+        if (sheetMarker && AccountSheetEvidence.rows(nodes, dialog).isNotEmpty()) return XScreen.ACCOUNT_SWITCHER
+        if (dialog) return XScreen.DIALOG
 
         // X may leave the tweet's inline reply nodes behind the engagement surface.
         // Its explicit foreground title must win over the 26.21 inline heuristic.
@@ -83,12 +88,6 @@ object ScreenDetector {
         val handleCount = explicitHandles.size
         val scrollable = nodes.any { it.scrollable }
         val clickableCount = nodes.count { it.clickable }
-
-        val switcherStrong = labels.any { it in XUiVocabulary.accountSwitcherSignals }
-        val switcherTitle = labels.any { it in XUiVocabulary.accountSwitcherLabels }
-        if ((switcherStrong && handleCount >= 1) || (switcherTitle && handleCount >= 2)) {
-            return XScreen.ACCOUNT_SWITCHER
-        }
 
         val drawerSignalCount = XUiVocabulary.drawerSignals.count { token ->
             labels.any { it == token || it.contains(token) }
@@ -249,7 +248,7 @@ object ScreenDetector {
         return node.selected || node.checked || stateInLabel || id.contains("selected") || id.contains("active")
     }
 
-    private fun looksLikeDialog(nodes: List<NodeSnapshot>, corpus: String): Boolean {
+    internal fun looksLikeDialog(nodes: List<NodeSnapshot>): Boolean {
         val dismiss = setOf("iptal", "cancel", "tamam", "ok", "vazgeç", "tekrar dene", "try again", "şimdi değil", "not now", "kapat", "close")
         val control = nodes.any { node ->
             node.visible && node.enabled && (node.clickable || node.className.orEmpty().contains("button", true)) &&

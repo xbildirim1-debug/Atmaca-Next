@@ -47,7 +47,7 @@ object XUiVocabulary {
 
     val accountSwitcherLabels = setOf("hesaplar", "accounts", "hesap değiştir", "switch account", "hesapları değiştir", "switch accounts")
     val accountSwitcherSignals = setOf(
-        "hesap ekle", "var olan bir hesabı ekle", "mevcut bir hesap ekle", "add an existing account",
+        "hesap ekle", "add account", "add an account", "var olan bir hesabı ekle", "mevcut bir hesap ekle", "add an existing account",
         "yeni hesap oluştur", "create a new account", "hesapları yönet", "manage accounts",
     )
 
@@ -87,6 +87,6 @@ object XUiVocabulary {
         addAll(drawerSignals); addAll(homeSignals); addAll(emptyListSignals); addAll(safeDismissLabels); addAll(forbiddenProfilePhrases)
     }
 
-    fun normalize(raw: String?): String = raw.orEmpty().lowercase(Locale.ROOT).trim()
+    fun normalize(raw: String?): String = raw.orEmpty().lowercase(Locale.ROOT).replace("i\u0307", "i").trim()
     fun containsExact(labels: Collection<String>, vocabulary: Set<String>): Boolean = labels.any { normalize(it) in vocabulary }
 }

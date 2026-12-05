@@ -28,13 +28,7 @@ object AccountSwitcherInspector {
     }
 
     fun visibleAccountHandles(root: AccessibilityNodeInfo?): List<String> =
-        switcherHandleNodes(root)
-            .asSequence()
-            .flatMap(::nodeLabels)
-            .mapNotNull(::dedicatedHandle)
-            .distinct()
-            .take(10)
-            .toList()
+        switcherRows(root).map { it.first }.take(10)
 
     fun isSelectedAccount(root: AccessibilityNodeInfo?, username: String): Boolean =
         isHandleSelected(root, username)
@@ -46,8 +40,7 @@ object AccountSwitcherInspector {
             val row = current ?: return@repeat
             val descendants = AccessibilityTree.snapshots(row, maxNodes = 900)
             // Stop before a shared list/container can lend another account's checkmark.
-            val handles = descendants.flatMap { listOfNotNull(it.text, it.contentDescription) }
-                .mapNotNull(::dedicatedHandle).toSet()
+            val handles = descendants.mapNotNull(AccountSheetEvidence::rowHandle).toSet()
             if (descendants.size >= 900 || handles != setOf(XIdentityDetector.normalizeUsername(username))) return false
             if (AccountRowSelectionEvidence.isSelected(descendants, username)) return true
             current = row.parent
@@ -64,12 +57,8 @@ object AccountSwitcherInspector {
         }
     }
 
-    fun looksLikeAccountSwitcher(root: AccessibilityNodeInfo?): Boolean {
-        if (root == null) return false
-        val handles = switcherHandleNodes(root)
-        if (handles.isEmpty()) return false
-        return findSwitcherTitleNode(root) != null || hasAccountListEndActions(root) || handles.size > 1
-    }
+    fun looksLikeAccountSwitcher(root: AccessibilityNodeInfo?): Boolean =
+        switcherRows(root).isNotEmpty()
 
     fun looksLikeAccountDrawer(root: AccessibilityNodeInfo?): Boolean {
         if (root == null || looksLikeAccountSwitcher(root)) return false
@@ -119,43 +108,17 @@ object AccountSwitcherInspector {
         )
     }
 
-    private fun findSwitcherTitleNode(root: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-        if (root == null) return null
-        return AccessibilityTree.nodes(root, maxNodes = 900).firstOrNull { node ->
-            nodeLabels(node).map(XUiVocabulary::normalize).any { own ->
-                XUiVocabulary.accountSwitcherLabels.any { label -> own == label || own.contains(label) }
-            }
-        }
-    }
-
-    private fun switcherHandleNodes(
-        root: AccessibilityNodeInfo?,
-        titleNode: AccessibilityNodeInfo? = findSwitcherTitleNode(root),
-    ): List<AccessibilityNodeInfo> {
-        if (root == null) return emptyList()
+    private fun switcherRows(root: AccessibilityNodeInfo?): List<Pair<String, AccessibilityNodeInfo>> {
         val all = AccessibilityTree.nodes(root, maxNodes = 900)
-        val screen = android.graphics.Rect().also(root::getBoundsInScreen)
-        val candidates = all.filter { node ->
-            if (nodeLabels(node).none { dedicatedHandle(it) != null }) return@filter false
-            if (node.isVisibleToUser) return@filter true
-            val bounds = android.graphics.Rect().also(node::getBoundsInScreen)
-            !bounds.isEmpty && android.graphics.Rect.intersects(screen, bounds)
+        val snapshots = all.map { it.toSnapshot() }
+        return AccountSheetEvidence.rows(snapshots, ScreenDetector.looksLikeDialog(snapshots)).map { row ->
+            row.handle to all[row.index]
         }
-        if (titleNode == null) return candidates
-
-        // Başlık bulunduğunda onun üstündeki durum çubuğu/arka plan etiketlerini dışarıda bırak.
-        val titleIndex = all.indexOf(titleNode)
-        return candidates.filter { all.indexOf(it) > titleIndex }
     }
 
-    private fun findSwitcherHandleNode(
-        root: AccessibilityNodeInfo?,
-        username: String,
-    ): AccessibilityNodeInfo? {
+    internal fun findSwitcherHandleNode(root: AccessibilityNodeInfo?, username: String): AccessibilityNodeInfo? {
         val wanted = XIdentityDetector.normalizeUsername(username)
-        return switcherHandleNodes(root).firstOrNull { node ->
-            nodeLabels(node).mapNotNull(::dedicatedHandle).any { it == wanted }
-        }
+        return switcherRows(root).firstOrNull { it.first == wanted }?.second
     }
 
     private fun findDisplayNameNearHandle(
