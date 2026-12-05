@@ -51,24 +51,35 @@ private fun PilotPhoto(path: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun PilotScreen(modifier: Modifier = Modifier) {
+    val accounts by AppServices.repository.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
+    Column(modifier.fillMaxSize()) {
+        AccountChoice(accounts) { account ->
+            val pilot = AppServices.pilotFor(androidx.compose.ui.platform.LocalContext.current, account.id)
+            PilotAccountPane(pilot, Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun PilotAccountPane(pilot: com.atmacanext.app.ai.PilotChatCoordinator, modifier: Modifier) {
     val runtime by AutomationController.state.collectAsStateWithLifecycle()
-    val chat by AppServices.pilotChat.state.collectAsStateWithLifecycle()
+    val chat by pilot.state.collectAsStateWithLifecycle()
     val settings by AppServices.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     var draft by remember { mutableStateOf("") }
     val list = rememberLazyListState()
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let(AppServices.pilotChat::attachImage)
+        uri?.let(pilot::attachImage)
     }
     LaunchedEffect(chat.lines.size) { if (chat.lines.isNotEmpty()) list.animateScrollToItem(chat.lines.lastIndex) }
     Column(modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text("Pilot", fontWeight = FontWeight.Bold, fontSize = 22.sp)
         Text(if (settings.pilotEnabled) "Görev denetimi açık" else "Hızlı görev denetimi kapalı", color = TextSecondary, fontSize = 12.sp)
-        Text("${runtime.status} · Tweet: ${chat.poolCount} · Hazır yorum: ${chat.replyCount}", color = TextSecondary, fontSize = 12.sp)
+        Text("${runtime.status} · Tweet: ${chat.poolCount}", color = TextSecondary, fontSize = 12.sp)
         chat.generation?.let { job ->
             Text("${job.pool.title}: ${job.saved}/${job.requested} kaydedildi", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             if (job.active) {
                 LinearProgressIndicator(progress = { job.saved.toFloat() / job.requested.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
-                TextButton(onClick = { AppServices.pilotChat.stopGeneration() }) { Text("Üretimi durdur") }
+                TextButton(onClick = { pilot.stopGeneration() }) { Text("Üretimi durdur") }
             }
         }
         LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -99,7 +110,7 @@ fun PilotScreen(modifier: Modifier = Modifier) {
         chat.pendingImage?.let { selected ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PilotPhoto(selected.path, Modifier.height(96.dp).weight(1f))
-                IconButton(onClick = { AppServices.pilotChat.clearImage() }) { Icon(Icons.Filled.Close, "Resmi kaldır") }
+                IconButton(onClick = { pilot.clearImage() }) { Icon(Icons.Filled.Close, "Resmi kaldır") }
             }
         }
         Row(verticalAlignment = Alignment.Bottom) {
@@ -109,7 +120,7 @@ fun PilotScreen(modifier: Modifier = Modifier) {
             OutlinedTextField(value = draft, onValueChange = { draft = it.take(4_000) },
                 modifier = Modifier.weight(1f), minLines = 1, maxLines = 5)
             IconButton(enabled = !chat.imageLoading && (draft.isNotBlank() || chat.pendingImage != null), onClick = {
-                val text = draft; draft = ""; AppServices.pilotChat.send(text)
+                val text = draft; draft = ""; pilot.send(text)
             }) { Icon(Icons.Filled.Send, "Gönder", tint = AtmacaBlue) }
         }
     }

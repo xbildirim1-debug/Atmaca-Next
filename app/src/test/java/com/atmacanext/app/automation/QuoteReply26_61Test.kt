@@ -161,63 +161,13 @@ class QuoteReply26_61Test {
     @Test fun aDifferentPendingPostCannotBorrowThisRepliesProof() {
         assertFalse(QuoteReplyFlowPolicy.newReplyVisible(detail() + ownReply(), XScreen.TWEET_DETAIL, expected, "other-key", "own", comment, emptySet()))
     }
-    private fun field(name: String) = AutomationController.javaClass.getDeclaredField(name).apply { isAccessible = true }
-    private fun reservation(issued: Boolean) {
+    @Test fun legacyCommentJobsCannotStartEvenWithValidInput() {
         AutomationController.stop()
-        assertTrue(AutomationController.start(ScheduledTask("quote", "1", "own", type = TaskType.COMMENT_QUOTE_TARGETS,
-            contentText = comment, limit = 1, quoteTargets = "target")))
-        @Suppress("UNCHECKED_CAST")
-        val state = field("_state").get(AutomationController) as MutableStateFlow<AutomationRuntimeState>
-        state.value = state.value.copy(status = RuntimeStatus.PAUSED, flowStage = XFlowStage.SUBMIT_COMPOSER, quotePendingKey = expected.key)
-        field("quoteReplyPost").set(AutomationController, expected)
-        field("quoteCheckpointToken").set(AutomationController, state.value.sessionId + ":" + expected.key)
-        field("quoteSubmitIssued").setBoolean(AutomationController, issued)
-    }
-    @Test fun aManuallyPausedPreSubmitReservationCanResumeWithoutResettingTheTask() {
-        try {
-            reservation(false)
-            val session = AutomationController.state.value.sessionId
-            AutomationController.resume()
-            assertEquals(RuntimeStatus.RUNNING, AutomationController.state.value.status)
-            assertEquals(session, AutomationController.state.value.sessionId)
-            assertEquals(expected.key, AutomationController.state.value.quotePendingKey)
-        } finally { AutomationController.stop() }
-    }
-    @Test fun losingAPendingActionAfterAnIssuedTapDoesNotAllowResubmission() {
-        try {
-            reservation(true)
-            AutomationController.resume()
-            assertEquals(RuntimeStatus.PAUSED, AutomationController.state.value.status)
-            assertEquals(0, AutomationController.state.value.verifiedCount)
-        } finally { AutomationController.stop() }
-    }
-    @Test fun theRealSuccessPathPersistsThePostKeyAndCompletesOnlyTheConfirmedQuota() {
-        val directory = java.nio.file.Files.createTempDirectory("atmaca-quote-stats-test").toFile()
-        val context = object : android.content.ContextWrapper(null) {
-            override fun getApplicationContext(): android.content.Context = this
-            override fun getFilesDir(): java.io.File = directory
+        for (type in listOf(TaskType.COMMENT, TaskType.COMMENT_QUOTE_TARGETS, TaskType.COMMENTER_FOLLOW, TaskType.RETWEETER_FOLLOW)) {
+            val task = ScheduledTask("legacy", "1", "own", type = type, contentText = comment, limit = 1,
+                quoteTargets = "target", targetUrl = "https://x.com/target/status/1")
+            assertFalse(AutomationController.start(task, listOf("target")))
+            assertNull(AutomationController.state.value.taskId)
         }
-        val service = object : AtmacaAccessibilityService() {
-            override fun getApplicationContext(): android.content.Context = context
-        }
-        try {
-            reservation(true)
-            @Suppress("UNCHECKED_CAST")
-            val state = field("_state").get(AutomationController) as MutableStateFlow<AutomationRuntimeState>
-            state.value = state.value.copy(status = RuntimeStatus.VERIFYING)
-            field("discoveryTweetKey").set(AutomationController, expected.key)
-            AutomationController.javaClass.getDeclaredMethod("recordSuccess", AtmacaAccessibilityService::class.java,
-                String::class.java).apply { isAccessible = true }.invoke(AutomationController, service, expected.key)
-            // 27.x performs an optional like after the confirmed reply. The
-            // reply quota is already committed and must not be counted twice.
-            assertEquals(XFlowStage.LIKE_SENT_REPLY, state.value.flowStage)
-            assertEquals(1, state.value.verifiedCount)
-            assertEquals(expected.key, state.value.quotePostedKeys)
-            assertNull(state.value.quotePendingKey)
-            AutomationController.javaClass.getDeclaredMethod("leaveAfterReplyLike", AtmacaAccessibilityService::class.java,
-                Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(AutomationController, service, false)
-            assertEquals(RuntimeStatus.COMPLETED, state.value.status)
-            assertEquals(1, state.value.verifiedCount)
-        } finally { AutomationController.stop(); directory.deleteRecursively() }
     }
 }

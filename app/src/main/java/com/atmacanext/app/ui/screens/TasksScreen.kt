@@ -106,7 +106,6 @@ import com.atmacanext.app.domain.model.QueueStatus
 import com.atmacanext.app.domain.model.ScheduledTask
 import com.atmacanext.app.domain.model.TaskStatus
 import com.atmacanext.app.domain.model.TaskType
-import com.atmacanext.app.domain.engine.QuoteTaskSetupPolicy
 import com.atmacanext.app.service.AutomationForegroundService
 import com.atmacanext.app.ui.components.AtmacaWindowClass
 import com.atmacanext.app.ui.components.StatusPill
@@ -131,8 +130,8 @@ internal enum class TaskGroup(val title: String, val shortTitle: String) {
     FOLLOW("Takip İşlemleri", "Takip"),
     ENGAGEMENT("Etkileşim", "Etkileşim"),
     TWEET("Tweet", "Tweet"),
-    QUOTE_COMMENT("Yorum Alıntısı", "Yorum"),
     BULK("Toplu görev", "Toplu"),
+    CROSS_ACCOUNT("Hesaplar Arası Etkileşim", "Hesaplar Arası"),
 }
 
 internal val TASK_TYPES_BY_GROUP = mapOf(
@@ -140,24 +139,19 @@ internal val TASK_TYPES_BY_GROUP = mapOf(
         TaskType.UNFOLLOW,
         TaskType.UNFOLLOW_NON_FOLLOWERS,
         TaskType.VERIFIED_FOLLOW,
-        TaskType.COMMENTER_FOLLOW,
-        TaskType.RETWEETER_FOLLOW,
     ),
     TaskGroup.ENGAGEMENT to listOf(
         TaskType.FOLLOW,
         TaskType.LIKE,
         TaskType.RETWEET,
         TaskType.BOOKMARK,
-        TaskType.COMMENT,
     ),
+    TaskGroup.CROSS_ACCOUNT to listOf(TaskType.ACCOUNT_ENGAGEMENT),
     TaskGroup.TWEET to listOf(TaskType.TEXT_TWEET),
-    TaskGroup.QUOTE_COMMENT to listOf(TaskType.COMMENT_QUOTE_TARGETS),
     TaskGroup.BULK to listOf(
         TaskType.FOLLOW,
         TaskType.TEXT_TWEET,
-        TaskType.COMMENT_QUOTE_TARGETS,
         TaskType.LIKE,
-        TaskType.COMMENT,
     ),
 )
 
@@ -226,7 +220,7 @@ fun TasksScreen(modifier: Modifier = Modifier, initialGroup: String? = null) {
     val accounts by AppServices.repository.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
     val settings by AppServices.settings.settings.collectAsStateWithLifecycle(initialValue = com.atmacanext.app.data.settings.AppSettings())
     var selectedKeys by remember { mutableStateOf(emptySet<String>()) }
-    var activeFilter by remember(initialGroup) { mutableStateOf(TaskGroup.entries.firstOrNull { it.name == initialGroup }) }
+    var activeFilter by remember(initialGroup) { mutableStateOf(TASK_TYPES_BY_GROUP.keys.firstOrNull { it.name == initialGroup }) }
     var showCreate by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<LogicalTask?>(null) }
@@ -511,7 +505,7 @@ private fun TaskFilterBar(selected: TaskGroup?, tasks: List<ScheduledTask>, onSe
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CategoryFilterChip("Tümü", tasks.size, selected == null) { onSelected(null) }
-                TaskGroup.entries.filter { it != TaskGroup.BULK }.forEach { group ->
+                TASK_TYPES_BY_GROUP.keys.filter { it != TaskGroup.BULK }.forEach { group ->
                     CategoryFilterChip(
                         group.shortTitle,
                         tasks.count { taskGroup(it.type) == group },
@@ -786,6 +780,10 @@ private fun TaskCard(
                 TaskMetric("Limit", task.limit.toString(), Icons.Filled.TaskAlt, Modifier.weight(1f))
                 TaskMetric("Aralık", "${task.intervalMinutes} dk", Icons.Filled.Schedule, Modifier.weight(1f))
             }
+            if (task.type == TaskType.ACCOUNT_ENGAGEMENT) {
+                Spacer(Modifier.height(7.dp))
+                Text("Her hedefte: Beğeni + Yeniden gönder + Kaydet • Hedef başına üç işlem doğrulanır", color = TextSecondary, fontSize = 10.sp)
+            }
             if (task.targetUrl?.isNotBlank() == true) {
                 Spacer(Modifier.height(9.dp))
                 Surface(shape = RoundedCornerShape(12.dp), color = AppBackground) {
@@ -892,7 +890,6 @@ private fun TaskEditorDialog(
     val editorListState = rememberLazyListState()
     val editorMaxHeight = (configuration.screenHeightDp * if (windowClass == AtmacaWindowClass.COMPACT) 0.68f else 0.74f).dp
     val availableAccounts = accounts.distinctBy { it.username.lowercase() }.take(10)
-    val quoteTargets by AppServices.repository.targetAccounts.collectAsStateWithLifecycle(initialValue = emptyList())
     var selectedAccountIds by remember(originals, availableAccounts) {
         mutableStateOf(originals?.mapTo(linkedSetOf(), ScheduledTask::accountId) ?: setOfNotNull(availableAccounts.firstOrNull { it.isCurrent }?.id ?: availableAccounts.firstOrNull()?.id))
     }
@@ -900,7 +897,7 @@ private fun TaskEditorDialog(
     var selectedTypes by remember(original) { mutableStateOf(setOf(original?.type ?: TASK_TYPES_BY_GROUP.getValue(editorGroup).first())) }
     var limitText by remember(original) {
         mutableStateOf(
-            (original?.limit ?: if (editorGroup == TaskGroup.QUOTE_COMMENT) 1 else if (selectedTypes.any { it.isUnfollowAction }) defaultUnfollowLimit else defaultFollowLimit).toString(),
+            (original?.limit ?: if (selectedTypes.any { it.isUnfollowAction }) defaultUnfollowLimit else defaultFollowLimit).toString(),
         )
     }
     var repeatText by remember(original) { mutableStateOf((original?.repeatCount ?: 1).toString()) }
@@ -908,9 +905,6 @@ private fun TaskEditorDialog(
     var targetUrl by remember(original) { mutableStateOf(original?.targetUrl.orEmpty()) }
     var prompt by remember(original) { mutableStateOf(original?.contentPrompt.orEmpty()) }
     var content by remember(original) { mutableStateOf(original?.contentText.orEmpty()) }
-    var poolCount by remember { mutableStateOf(com.atmacanext.app.data.settings.ReplyTextPool.count(context)) }
-    var poolCursor by remember { mutableStateOf(com.atmacanext.app.data.settings.ReplyTextPool.cursor(context)) }
-    var poolSample by remember { mutableStateOf(com.atmacanext.app.data.settings.ReplyTextPool.sample(context)) }
     var mediaUri by remember(original) { mutableStateOf(original?.mediaUri) }
     var useGemini by remember(original) { mutableStateOf(false) }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -920,29 +914,27 @@ private fun TaskEditorDialog(
         }
     }
 
+    val needsPostLink = selectedTypes.any { it in setOf(TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK) }
     val needsLink = selectedTypes.any(TaskType::requiresLink)
     val needsContent = selectedTypes.any(TaskType::supportsGemini)
+    val crossAccount = TaskType.ACCOUNT_ENGAGEMENT in selectedTypes
     val needsImage = TaskType.IMAGE_TWEET in selectedTypes
     val scalable = selectedTypes.any { it in SCALABLE_TYPES }
-    val needsQuoteTargets = TaskType.COMMENT_QUOTE_TARGETS in selectedTypes
-    val quoteHandlesByAccount = availableAccounts.associate { account ->
-        val existing = originals?.firstOrNull { it.accountId == account.id && it.type == TaskType.COMMENT_QUOTE_TARGETS }
-        account.id to (existing?.quoteTargetHandles?.takeIf { it.isNotEmpty() }
-            ?: QuoteTaskSetupPolicy.activeHandles(account.id, quoteTargets))
-    }
     val limit = limitText.toIntOrNull()
     val repeats = repeatText.toIntOrNull()
     val interval = intervalText.toIntOrNull()
-    val tweetPool = com.atmacanext.app.data.settings.TweetTextPool.count(context)
-    val poolCoversContent = (needsQuoteTargets && poolCount > 0) ||
-        (TaskType.TEXT_TWEET in selectedTypes && tweetPool > 0 &&
+    val poolRevision by com.atmacanext.app.data.settings.ContentPoolStore.revision.collectAsStateWithLifecycle()
+    val tweetPool = remember(selectedAccountIds, poolRevision) {
+        selectedAccountIds.minOfOrNull { com.atmacanext.app.data.settings.TweetTextPool.count(context, it) } ?: 0
+    }
+    val poolCoversContent = (TaskType.TEXT_TWEET in selectedTypes && tweetPool > 0 &&
             selectedTypes.none { it.supportsGemini && it != TaskType.TEXT_TWEET && it != TaskType.COMMENT_QUOTE_TARGETS })
     val valid = selectedAccountIds.isNotEmpty() && selectedTypes.isNotEmpty() &&
         limit != null && limit in 1..100 && repeats != null && repeats in 1..100 && interval != null && interval in 1..1_440 &&
+        (!crossAccount || (selectedTypes.size == 1 && selectedAccountIds.size >= 2 && availableAccounts.filter { it.id in selectedAccountIds }.all { it.active })) &&
         (!needsLink || validXUrl(targetUrl)) &&
+        (!needsPostLink || com.atmacanext.app.automation.AccountEngagementTweetPolicy.validTweetUrl(targetUrl)) &&
         (!needsContent || if (useGemini) prompt.isNotBlank() else content.isNotBlank() || poolCoversContent) &&
-        (!needsQuoteTargets || (limit in 1..QuoteTaskSetupPolicy.MAX_POSTS_PER_TARGET &&
-            selectedAccountIds.all { quoteHandlesByAccount[it].orEmpty().isNotEmpty() })) &&
         (!needsImage || !mediaUri.isNullOrBlank())
 
     AlertDialog(
@@ -989,10 +981,6 @@ private fun TaskEditorDialog(
                             enabled = account.active,
                         )
                         Text(account.username, modifier = Modifier.weight(1f))
-                        if (needsQuoteTargets) {
-                            val count = quoteHandlesByAccount[account.id].orEmpty().size
-                            Text(if (count == 0) "Hedef ekle" else "$count hedef", color = if (count == 0) MaterialTheme.colorScheme.error else Success, fontSize = 10.sp)
-                        }
                         if (account.isCurrent) Text("X'te açık", color = Success, fontSize = 9.sp)
                     }
                 }
@@ -1001,11 +989,11 @@ private fun TaskEditorDialog(
                     HorizontalDivider()
                     Spacer(Modifier.height(5.dp))
                     Text("Görev türleri", fontWeight = FontWeight.Bold)
-                    Text("${TaskGroup.entries.size} kategori • ${selectedTypes.size} tür seçili", color = TextSecondary, fontSize = 9.sp)
+                    Text("${TASK_TYPES_BY_GROUP.keys.size} kategori • ${selectedTypes.size} tür seçili", color = TextSecondary, fontSize = 9.sp)
                 }
                 item(key = "category-tabs") {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        TaskGroup.entries.forEach { group ->
+                        TASK_TYPES_BY_GROUP.keys.forEach { group ->
                             FilterChip(selected = editorGroup == group,
                                 onClick = { editorGroup = group },
                                 label = { Text(group.shortTitle, fontSize = 11.sp, maxLines = 1) })
@@ -1029,8 +1017,8 @@ private fun TaskEditorDialog(
                                             TaskGroup.FOLLOW -> "Kitle büyütme ve takip temizliği"
                                             TaskGroup.ENGAGEMENT -> "Bağlantı üzerinden tekil X işlemleri"
                                             TaskGroup.TWEET -> "Hesaptan sıradaki hazır tweet"
-                                            TaskGroup.QUOTE_COMMENT -> "Her hesabın Alıntı Hedeflerine yorum"
-                                            TaskGroup.BULK -> "Takip, tweet ve yorumu aynı akışta seç"
+                                            TaskGroup.BULK -> "Takip, tweet ve beğeni görevlerini seç"
+                                            TaskGroup.CROSS_ACCOUNT -> "Seçili hesapların son tweetine beğeni, RT ve kaydetme"
                                         },
                                         color = TextSecondary,
                                         fontSize = 8.sp,
@@ -1050,7 +1038,7 @@ private fun TaskEditorDialog(
                             color = if (checked) taskSoftColor(type) else CardBackground,
                             border = BorderStroke(1.dp, if (checked) taskColor(type).copy(alpha = 0.32f) else Divider),
                             modifier = Modifier.fillMaxWidth().clickable(enabled = original == null) {
-                                selectedTypes = if (checked) selectedTypes - type else selectedTypes + type
+                                selectedTypes = if (checked) selectedTypes - type else if (type == TaskType.ACCOUNT_ENGAGEMENT) setOf(type) else (selectedTypes - TaskType.ACCOUNT_ENGAGEMENT) + type
                             },
                         ) {
                             Row(
@@ -1060,7 +1048,7 @@ private fun TaskEditorDialog(
                                 Checkbox(
                                     checked = checked,
                                     onCheckedChange = {
-                                        if (original == null) selectedTypes = if (checked) selectedTypes - type else selectedTypes + type
+                                        if (original == null) selectedTypes = if (checked) selectedTypes - type else if (type == TaskType.ACCOUNT_ENGAGEMENT) setOf(type) else (selectedTypes - TaskType.ACCOUNT_ENGAGEMENT) + type
                                     },
                                     enabled = original == null,
                                 )
@@ -1079,39 +1067,28 @@ private fun TaskEditorDialog(
                     }
                 }
 
-                if (needsQuoteTargets) {
-                    item(key = "quote-targets-help") {
-                        Text("Hesaplar > Alıntı Hedefleri listesini kullanır. Limit, her hedefin son kaç gönderisine yorum yazılacağıdır (1–20).", color = TextSecondary, fontSize = 10.sp)
-                    }
-                    item(key = "reply-pool") {
-                        Text(
-                            if (poolCount == 0) "Hazır metinleri Ayarlar'dan metin dosyası olarak yükle. Yorum: hazır satır, bir boşluk, sonra bu kutudaki ek."
-                            else "$poolCount hazır metin Ayarlar'da duruyor. Sıradaki ${poolCursor + 1}. Yoruma hazır satır, boşluk ve bu kutudaki ek yazılır.",
-                            color = TextSecondary,
-                            fontSize = 10.sp,
-                        )
-                    }
-                }
-
                 if (TaskType.TEXT_TWEET in selectedTypes) {
                     item(key = "tweet-pool") {
                         Text(
                             if (tweetPool == 0) "Tweet metinlerini Ayarlar'dan yükle, ya da aşağıya bir metin yaz."
-                            else "$tweetPool hazır tweet Ayarlar'da duruyor. Toplu seçimde takip, tweet ve yorum aynı akışta sırayla çalışır.",
+                            else "Seçilen her hesabın havuzunda en az $tweetPool tweet var.",
                             color = TextSecondary,
                             fontSize = 10.sp,
                         )
                     }
                 }
 
+                if (crossAccount) {
+                    item(key = "cross-account-help") { Text("En az 2 hesap seç. Her hesap diğer seçili hesapların en yeni özgün gönderisine beğeni, yeniden gönder ve kaydet işlemlerini yapar. Kendi hesabı atlanır. Her turda hesaplar sırayla çalışır; yapılmış işlemler geri alınmaz.", color = TextSecondary, fontSize = 11.sp) }
+                }
                 if (needsLink) {
                     item(key = "target-link") {
                         OutlinedTextField(
                             value = targetUrl,
                             onValueChange = { targetUrl = it.trim() },
-                            label = { Text("X bağlantısı") },
+                            label = { Text(if (needsPostLink) "X gönderi bağlantısı" else "X bağlantısı") },
                             placeholder = { Text("https://x.com/.../status/...") },
-                            isError = targetUrl.isNotBlank() && !validXUrl(targetUrl),
+                            isError = targetUrl.isNotBlank() && (!validXUrl(targetUrl) || (needsPostLink && !com.atmacanext.app.automation.AccountEngagementTweetPolicy.validTweetUrl(targetUrl))),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                         )
@@ -1131,10 +1108,10 @@ private fun TaskEditorDialog(
                         } else {
                             OutlinedTextField(
                                 value = content,
-                                onValueChange = { content = it.take(if (needsQuoteTargets && poolCount > 0) 80 else 280) },
-                                label = { Text(if (needsQuoteTargets && poolCount > 0) "Hazır metnin yanına eklenecek" else if (needsQuoteTargets) "Yazılacak yorum" else "Yayınlanacak metin") },
+                                onValueChange = { content = it.take(280) },
+                                label = { Text("Yayınlanacak metin") },
                                 supportingText = {
-                                    Text(if (needsQuoteTargets && poolCount > 0) "Örnek: ${poolSample.take(40)} ${content}".trim() else "${content.length}/280")
+                                    Text("${content.length}/280")
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 minLines = 2,
@@ -1157,9 +1134,9 @@ private fun TaskEditorDialog(
                     val fields: @Composable (Modifier) -> Unit = { fieldModifier ->
                         Column(fieldModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
-                            value = if (scalable) limitText else "1",
+                            value = if (crossAccount) (selectedAccountIds.size - 1).coerceAtLeast(0).toString() else if (scalable) limitText else "1",
                             onValueChange = { if (scalable) limitText = it.filter(Char::isDigit).take(3) },
-                            label = { Text("Limit") },
+                            label = { Text(if (crossAccount) "Diğer hesap sayısı" else "Limit") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             enabled = scalable,
                             singleLine = true,
@@ -1188,9 +1165,9 @@ private fun TaskEditorDialog(
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
-                                value = if (scalable) limitText else "1",
+                                value = if (crossAccount) (selectedAccountIds.size - 1).coerceAtLeast(0).toString() else if (scalable) limitText else "1",
                                 onValueChange = { if (scalable) limitText = it.filter(Char::isDigit).take(3) },
-                                label = { Text("Limit") },
+                                label = { Text(if (crossAccount) "Diğer hesap sayısı" else "Limit") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 enabled = scalable,
                                 singleLine = true,
@@ -1230,7 +1207,10 @@ private fun TaskEditorDialog(
                 shape = RoundedCornerShape(13.dp),
                 onClick = {
                     val selectedAccounts = availableAccounts.filter { it.id in selectedAccountIds }
-                    val tasks = if (original != null) {
+                    val tasks = if (crossAccount) {
+                        com.atmacanext.app.domain.engine.AccountEngagementPolicy.create(selectedAccounts, repeats!!, interval!!,
+                            originals?.firstOrNull()?.time?.takeIf { it.startsWith(LOGICAL_TASK_PREFIX) } ?: "$LOGICAL_TASK_PREFIX${UUID.randomUUID()}:ACCOUNT_ENGAGEMENT", originals.orEmpty())
+                    } else if (original != null) {
                         val perCycle = if (scalable) limit!! else 1
                         val existingByAccount = originals.orEmpty().associateBy(ScheduledTask::accountId)
                         val groupKey = originals.orEmpty().firstNotNullOfOrNull { it.time.takeIf { value -> value.startsWith(LOGICAL_TASK_PREFIX) } }
@@ -1251,7 +1231,7 @@ private fun TaskEditorDialog(
                                 useGemini = useGemini,
                                 progress = (existing?.progress ?: 0).coerceAtMost(perCycle * repeats!!),
                             )
-                            QuoteTaskSetupPolicy.bindAccount(updated, quoteTargets, existing)
+                            updated
                         }
                     } else {
                         val batchId = UUID.randomUUID().toString()
@@ -1261,7 +1241,7 @@ private fun TaskEditorDialog(
                                 selectedAccounts.forEach { account ->
                                     val perCycle = if (type in SCALABLE_TYPES) limit!! else 1
                                     add(
-                                        QuoteTaskSetupPolicy.bindAccount(ScheduledTask(
+                                        ScheduledTask(
                                             id = UUID.randomUUID().toString(),
                                             accountId = account.id,
                                             username = account.username,
@@ -1277,7 +1257,7 @@ private fun TaskEditorDialog(
                                             contentText = content.takeIf { type.supportsGemini && it.isNotBlank() },
                                             mediaUri = mediaUri.takeIf { type == TaskType.IMAGE_TWEET },
                                             useGemini = type.supportsGemini && useGemini,
-                                        ), quoteTargets)
+                                        )
                                     )
                                 }
                             }
@@ -1329,7 +1309,8 @@ private fun taskGroup(type: TaskType): TaskGroup = when (type) {
     TaskType.BOOKMARK,
     TaskType.COMMENT -> TaskGroup.ENGAGEMENT
 
-    TaskType.COMMENT_QUOTE_TARGETS -> TaskGroup.QUOTE_COMMENT
+    TaskType.ACCOUNT_ENGAGEMENT -> TaskGroup.CROSS_ACCOUNT
+    TaskType.COMMENT_QUOTE_TARGETS -> TaskGroup.ENGAGEMENT
     TaskType.TEXT_TWEET, TaskType.IMAGE_TWEET, TaskType.PUBLISH -> TaskGroup.TWEET
 
     else -> TaskGroup.ENGAGEMENT
@@ -1339,32 +1320,32 @@ private fun groupIcon(group: TaskGroup): ImageVector = when (group) {
     TaskGroup.FOLLOW -> Icons.Filled.Groups
     TaskGroup.ENGAGEMENT -> Icons.Filled.Bolt
     TaskGroup.TWEET -> Icons.Filled.Send
-    TaskGroup.QUOTE_COMMENT -> Icons.Filled.ChatBubble
     TaskGroup.BULK -> Icons.Filled.AutoAwesome
+    TaskGroup.CROSS_ACCOUNT -> Icons.Filled.Groups
 }
 
 private fun taskGroupColor(group: TaskGroup): Color = when (group) {
     TaskGroup.FOLLOW -> Teal
     TaskGroup.ENGAGEMENT -> AtmacaBlue
     TaskGroup.TWEET -> Purple
-    TaskGroup.QUOTE_COMMENT -> Purple
     TaskGroup.BULK -> BrandGreen
+    TaskGroup.CROSS_ACCOUNT -> Teal
 }
 
 private fun taskGroupSoftColor(group: TaskGroup): Color = when (group) {
     TaskGroup.FOLLOW -> SoftGreen
     TaskGroup.ENGAGEMENT -> SoftBlue
     TaskGroup.TWEET -> SoftPurple
-    TaskGroup.QUOTE_COMMENT -> SoftPurple
     TaskGroup.BULK -> SoftGreen
+    TaskGroup.CROSS_ACCOUNT -> SoftBlue
 }
 
 private fun taskSoftColor(type: TaskType): Color = when (taskGroup(type)) {
     TaskGroup.FOLLOW -> if (type.isUnfollowAction) SoftOrange else SoftGreen
     TaskGroup.ENGAGEMENT -> if (type == TaskType.LIKE) Color(0xFF352431) else SoftBlue
     TaskGroup.TWEET -> SoftPurple
-    TaskGroup.QUOTE_COMMENT -> SoftPurple
     TaskGroup.BULK -> SoftGreen
+    TaskGroup.CROSS_ACCOUNT -> SoftBlue
 }
 
 private fun statusLabel(status: TaskStatus): String = when (status) {

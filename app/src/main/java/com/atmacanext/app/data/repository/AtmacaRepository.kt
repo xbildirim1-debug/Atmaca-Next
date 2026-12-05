@@ -22,7 +22,7 @@ import java.util.UUID
 
 class AtmacaRepository(private val db: AtmacaDatabase) {
     val accounts: Flow<List<Account>> = db.accountDao().observeAll().map { rows -> rows.map { it.toDomain() } }
-    val tasks: Flow<List<ScheduledTask>> = db.taskDao().observeAll().map { rows -> rows.map { it.toDomain() } }
+    val tasks: Flow<List<ScheduledTask>> = db.taskDao().observeAll().map { rows -> rows.map { it.toDomain() }.filterNot { it.type.retired } }
     val recentLogs: Flow<List<AutomationLogEntity>> = db.automationLogDao().observeRecent(1_000)
     val targetAccounts: Flow<List<TargetAccount>> = db.targetAccountDao().observeAll().map { rows -> rows.map { it.toDomain() } }
     val accountHealth: Flow<List<AccountHealthSnapshot>> = combine(accounts, tasks, recentLogs) { accountRows, taskRows, logRows -> accountRows.map { AccountHealthCalculator.calculate(it, taskRows, logRows) }.sortedBy { it.score } }
@@ -73,13 +73,9 @@ class AtmacaRepository(private val db: AtmacaDatabase) {
     }
 
     suspend fun upsertTask(task: ScheduledTask) {
+        require(!task.type.retired) { "Bu görev sürümden kaldırıldı." }
         val existing = db.taskDao().getById(task.id)
-        val saved = if (task.type == TaskType.COMMENT_QUOTE_TARGETS && task.quoteTargets.isNullOrBlank()) {
-            val handles = getActiveQuoteTargets(task.accountId).map { it.handle }
-            require(handles.isNotEmpty()) { "Bu hesap için önce Alıntı Hedefleri ekle" }
-            task.copy(quoteTargets = handles.joinToString("\n"))
-        } else task
-        db.taskDao().upsert(saved.toEntity().copy(lastTarget = existing?.lastTarget, lastActionAt = existing?.lastActionAt))
+        db.taskDao().upsert(task.toEntity().copy(lastTarget = existing?.lastTarget, lastActionAt = existing?.lastActionAt))
         log("INFO", "TASK", task.id, task.username, "Görev kaydedildi: ${task.type.title}", "repeat=${task.repeatCount}; interval=${task.intervalMinutes}m; perCycle=${task.limit}")
     }
     suspend fun upsertTasks(tasks: List<ScheduledTask>) = db.withTransaction { tasks.forEach { upsertTask(it) } }
@@ -126,7 +122,7 @@ class AtmacaRepository(private val db: AtmacaDatabase) {
         db.runtimeCheckpointDao().clear(); db.queueItemDao().clear(); db.queueCheckpointDao().clear()
     }
     suspend fun clearRuntimeCheckpoint() = db.runtimeCheckpointDao().clear()
-    suspend fun getTaskById(id: String): ScheduledTask? = db.taskDao().getById(id)?.toDomain()
+    suspend fun getTaskById(id: String): ScheduledTask? = db.taskDao().getById(id)?.toDomain()?.takeUnless { it.type.retired }
 
     suspend fun persistQueue(state: AutomationQueueState) { val now = System.currentTimeMillis(); db.withTransaction {
         db.queueCheckpointDao().upsert(com.atmacanext.app.data.local.QueueCheckpointEntity(

@@ -83,7 +83,7 @@ class DiscoveryHandoff26_26Test {
         }
         fun get(name: String): Any? = controller.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(controller)
         val first = com.atmacanext.app.domain.model.ScheduledTask("first", "account1", "first_account",
-            type = com.atmacanext.app.domain.model.TaskType.RETWEETER_FOLLOW, progress = 1, limit = 1)
+            type = com.atmacanext.app.domain.model.TaskType.QUOTER_FOLLOW, progress = 1, limit = 1)
         controller.stop()
         try {
             assertTrue(controller.start(first, listOf("first_target")))

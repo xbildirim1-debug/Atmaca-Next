@@ -35,12 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atmacanext.app.core.AppServices
-import com.atmacanext.app.data.settings.ReplyTextPool
 import com.atmacanext.app.data.settings.TweetTextPool
 import com.atmacanext.app.domain.model.Account
 import com.atmacanext.app.domain.model.QueueStatus
 import com.atmacanext.app.domain.model.ScheduledTask
-import com.atmacanext.app.domain.model.TargetKind
 import com.atmacanext.app.domain.model.TaskStatus
 import com.atmacanext.app.domain.model.TaskType
 import com.atmacanext.app.ui.theme.Success
@@ -53,11 +51,8 @@ private enum class BulkKind(
     val type: TaskType,
     val needsLink: Boolean = false,
     val needsTweetPool: Boolean = false,
-    val needsCommentPool: Boolean = false,
-    val needsQuoteTargets: Boolean = false,
 ) {
     TWEET("Tweet", TaskType.TEXT_TWEET, needsTweetPool = true),
-    COMMENT("Yorum", TaskType.COMMENT_QUOTE_TARGETS, needsCommentPool = true, needsQuoteTargets = true),
     FOLLOW("Takip", TaskType.FOLLOW, needsLink = true),
     LIKE("Beğeni", TaskType.LIKE, needsLink = true),
     RETWEET("Retweet", TaskType.RETWEET, needsLink = true),
@@ -80,7 +75,6 @@ private fun BulkTaskBody(modifier: Modifier, accounts: List<Account>, locked: Bo
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val tasks by AppServices.repository.tasks.collectAsStateWithLifecycle(initialValue = emptyList())
-    val targets by AppServices.repository.targetAccounts.collectAsStateWithLifecycle(initialValue = emptyList())
     val queue by AppServices.orchestrator.state.collectAsStateWithLifecycle()
     val available = accounts.filter { it.active }.distinctBy { it.username.lowercase() }.take(10)
     var kind by remember { mutableStateOf(focus ?: BulkKind.TWEET) }
@@ -90,26 +84,19 @@ private fun BulkTaskBody(modifier: Modifier, accounts: List<Account>, locked: Bo
     }
     var limitText by remember { mutableStateOf("1") }
     var link by remember { mutableStateOf("") }
-    var extra by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
-    val limit = limitText.toIntOrNull()
-    val linkOk = !activeKind.needsLink || link.trim().let { it.startsWith("http") && (it.contains("x.com") || it.contains("twitter.com")) }
-    val poolOk = when {
-        activeKind.needsTweetPool -> TweetTextPool.count(context) > 0
-        activeKind.needsCommentPool -> ReplyTextPool.count(context) > 0 || extra.isNotBlank()
-        else -> true
-    }
-    val targetsOk = !activeKind.needsQuoteTargets || selected.all { id ->
-        targets.any { it.ownerAccountId == id && it.kind == TargetKind.QUOTE && it.active }
-    }
-    val valid = !locked && selected.isNotEmpty() && limit != null && limit in 1..20 && linkOk && poolOk && targetsOk
+    val singlePost = activeKind.type in setOf(TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK)
+    val limit = if (singlePost) 1 else limitText.toIntOrNull()
+    val linkOk = !activeKind.needsLink || if (singlePost) com.atmacanext.app.automation.AccountEngagementTweetPolicy.validTweetUrl(link) else link.trim().let { it.startsWith("http") && (it.contains("x.com") || it.contains("twitter.com")) }
+    val poolOk = !activeKind.needsTweetPool || selected.all { TweetTextPool.count(context, it) > 0 }
+    val valid = !locked && selected.isNotEmpty() && limit != null && limit in 1..20 && linkOk && poolOk
     val mine = tasks.filter { it.type == activeKind.type }
 
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(if (focus == BulkKind.TWEET) "Tweet" else "Toplu görev", fontWeight = FontWeight.Bold, fontSize = 20.sp)
         Text(
-            if (focus == BulkKind.TWEET) "Seçilen her hesap, ayarlardaki sıradaki tweeti atar."
-            else "Seçtiğin hesaplara aynı görevi yazar. Tweet, yorum, takip, beğeni, retweet, çıkarma ve onaylı takip.",
+            if (focus == BulkKind.TWEET) "Seçilen her hesap, kendi havuzundaki sıradaki tweeti atar."
+            else "Seçtiğin hesaplara aynı görevi yazar. Tweet, takip, beğeni, retweet, çıkarma ve onaylı takip.",
             color = TextSecondary,
             fontSize = 12.sp,
         )
@@ -120,11 +107,8 @@ private fun BulkTaskBody(modifier: Modifier, accounts: List<Account>, locked: Bo
                 }
             }
         }
-        if (activeKind.needsTweetPool && TweetTextPool.count(context) == 0) {
-            Text("Önce Ayarlar'dan tweet dosyası yükle.", color = TextSecondary, fontSize = 12.sp)
-        }
-        if (activeKind.needsCommentPool && ReplyTextPool.count(context) == 0) {
-            Text("Yorum havuzu boşsa aşağıya bir cümle yaz.", color = TextSecondary, fontSize = 12.sp)
+        if (activeKind.needsTweetPool && !poolOk) {
+            Text("Önce seçili her hesabın tweet havuzuna metin ekle.", color = TextSecondary, fontSize = 12.sp)
         }
         available.forEach { account ->
             val checked = account.id in selected
@@ -133,31 +117,20 @@ private fun BulkTaskBody(modifier: Modifier, accounts: List<Account>, locked: Bo
                     selected = if (checked) selected - account.id else selected + account.id
                 })
                 Text(account.username, fontSize = 14.sp)
-                if (activeKind.needsQuoteTargets && targets.none { it.ownerAccountId == account.id && it.kind == TargetKind.QUOTE && it.active }) {
-                    Spacer(Modifier.width(8.dp))
-                    Text("hedef yok", color = androidx.compose.material3.MaterialTheme.colorScheme.error, fontSize = 11.sp)
-                }
             }
         }
         if (activeKind.needsLink) {
             OutlinedTextField(
                 value = link,
                 onValueChange = { link = it.take(240) },
-                label = { Text("X bağlantısı") },
+                label = { Text(if (singlePost) "X gönderi bağlantısı" else "X bağlantısı") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (activeKind.needsCommentPool) {
-            OutlinedTextField(
-                value = extra,
-                onValueChange = { extra = it.take(280) },
-                label = { Text("Yorumun sonuna eklenecek söz, boş kalabilir") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
         OutlinedTextField(
-            value = limitText,
+            value = if (singlePost) "1" else limitText,
+            enabled = !singlePost,
             onValueChange = { limitText = it.filter(Char::isDigit).take(2) },
             label = { Text("Adet") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -180,7 +153,6 @@ private fun BulkTaskBody(modifier: Modifier, accounts: List<Account>, locked: Bo
                         repeatCount = 1,
                         intervalMinutes = 1,
                         targetUrl = link.trim().ifBlank { null },
-                        contentText = extra.trim(),
                     )
                 }
                 scope.launch {

@@ -162,7 +162,7 @@ class SyncChainSpeed26_54Test {
     @Test fun snapshotReadRecoveryPreservesAccountStageAndCounterForEveryTask() {
         val service = AtmacaAccessibilityService()
         try {
-            for (type in TaskType.entries.filter { it !in setOf(TaskType.SYNC, TaskType.PUBLISH, TaskType.TREND, TaskType.COMMUNITY) }) {
+            for (type in TaskType.entries.filter { !it.retired && it !in setOf(TaskType.SYNC, TaskType.PUBLISH, TaskType.TREND, TaskType.COMMUNITY) }) {
                 AutomationController.stop()
                 putState(state(type))
                 AutomationController.onSnapshotReadFailure(service)
@@ -181,8 +181,8 @@ class SyncChainSpeed26_54Test {
             AutomationController.stop(); putState(state().copy(status = RuntimeStatus.VERIFYING))
             val kind = Class.forName("com.atmacanext.app.automation.AutomationController\$PendingKind").enumConstants.first { it.toString() == "FOLLOW" }
             val clazz = Class.forName("com.atmacanext.app.automation.AutomationController\$PendingAction")
-            val constructor = clazz.declaredConstructors.first { it.parameterCount == 9 }.apply { isAccessible = true }
-            val pending = constructor.newInstance(kind, "ipekinthetardis", System.currentTimeMillis(), false, null, false, emptySet<String>(), null, null)
+            val constructor = clazz.declaredConstructors.first { it.parameterCount == 10 }.apply { isAccessible = true }
+            val pending = constructor.newInstance(kind, "ipekinthetardis", System.currentTimeMillis(), false, null, false, emptySet<String>(), false, null, null)
             field("pendingAction").set(AutomationController, pending)
             AutomationController.onSnapshotReadFailure(service)
             assertSame(pending, field("pendingAction").get(AutomationController))
@@ -219,11 +219,12 @@ class SyncChainSpeed26_54Test {
     }
     @Test fun secondAccountStartsWithCleanStallAndSourceHistoryForAllSupportedTasks() {
         try {
-            for (type in TaskType.entries.filter { it !in setOf(TaskType.SYNC, TaskType.PUBLISH, TaskType.TREND, TaskType.COMMUNITY) }) {
+            for (type in TaskType.entries.filter { !it.retired && it !in setOf(TaskType.SYNC, TaskType.PUBLISH, TaskType.TREND, TaskType.COMMUNITY) }) {
                 AutomationController.stop()
                 field("stallRecoveryAttempts").setInt(AutomationController, 3)
                 field("stallRecoverySignature").set(AutomationController, "old-account")
-                assertTrue(AutomationController.start(ScheduledTask("second-$type", "2", "@account2", type = type, limit = 15,
+                assertTrue(AutomationController.start(ScheduledTask("second-$type", "2", "@account2", type = type, limit = if (type == TaskType.ACCOUNT_ENGAGEMENT) 1 else 15,
+                    contentPrompt = if (type == TaskType.ACCOUNT_ENGAGEMENT) "pusholder" else null,
                     targetUrl = "https://x.com/pusholder/status/1", contentText = "Metin", mediaUri = "content://image", quoteTargets = "pusholder"), listOf("pusholder")))
                 assertEquals(0, field("stallRecoveryAttempts").getInt(AutomationController))
                 assertEquals("", field("stallRecoverySignature").get(AutomationController))

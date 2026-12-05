@@ -81,41 +81,6 @@ fun AccountSettingsScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0)
             showWorkSettings = false
         }
     }
-    var poolCount by remember { mutableStateOf(ReplyTextPool.count(context)) }
-    var poolCursor by remember { mutableStateOf(ReplyTextPool.cursor(context)) }
-    var poolSample by remember { mutableStateOf(ReplyTextPool.sample(context)) }
-    var tweetCount by remember { mutableStateOf(TweetTextPool.count(context)) }
-    var tweetCursor by remember { mutableStateOf(TweetTextPool.cursor(context)) }
-    var tweetSample by remember { mutableStateOf(TweetTextPool.sample(context)) }
-    val poolFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val raw = runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.getOrNull().orEmpty()
-        poolCount = ReplyTextPool.replace(context, raw)
-        poolCursor = 0
-        poolSample = ReplyTextPool.sample(context)
-        Toast.makeText(
-            context,
-            if (poolCount == 0) "Dosyada satır yok" else "$poolCount hazır metin kaydedildi",
-            Toast.LENGTH_SHORT,
-        ).show()
-    }
-    val tweetFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val raw = runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.getOrNull().orEmpty()
-        tweetCount = TweetTextPool.replace(context, raw)
-        tweetCursor = 0
-        tweetSample = TweetTextPool.sample(context)
-        Toast.makeText(
-            context,
-            if (tweetCount == 0) "Dosyada tweet yok" else "$tweetCount tweet kaydedildi",
-            Toast.LENGTH_SHORT,
-        ).show()
-    }
-
     if (logs) {
         Column(modifier) {
             TextButton(onClick = { logs = false }) {
@@ -201,69 +166,7 @@ fun AccountSettingsScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0)
 
         GeminiKeyCard26_42(enabled = !sync.active && !queue.isActive)
 
-        Card {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Hazır yorum metinleri", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "Metin dosyası yükle. Her satır bir hazır yorumdur, 500 satıra kadar telefonda kalır. Yorum atılırken hazır satırın yanına bir boşluk koyulur, sonra görev kutusuna yazdığın ek gelir. Hesaplar aynı sırayı kullanır, bitince 1. satıra döner.",
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                )
-                Text(
-                    if (poolCount == 0) "Henüz dosya yok." else "$poolCount satır kayıtlı. Sıradaki ${poolCursor + 1}.",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                )
-                if (poolSample.isNotBlank()) {
-                    Text("İlk satır: ${poolSample.take(80)}", color = TextSecondary, fontSize = 12.sp)
-                }
-                Button(onClick = { poolFile.launch(arrayOf("text/plain", "text/*", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (poolCount == 0) "Metin dosyası yükle" else "Metin dosyasını değiştir")
-                }
-                if (poolCount > 0) {
-                    OutlinedButton(
-                        onClick = {
-                            poolCount = ReplyTextPool.replace(context, "")
-                            poolCursor = 0
-                            poolSample = ""
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Havuzu sil") }
-                }
-            }
-        }
-
-        Card {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Toplu tweet metinleri", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "Metin dosyası yükle. Her satır bir tweet, 500 satıra kadar. Görev sırayla atar, bitince 1. satıra döner. Hesaplar aynı sırayı kullanır.",
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                )
-                Text(
-                    if (tweetCount == 0) "Henüz dosya yok." else "$tweetCount tweet kayıtlı. Sıradaki ${tweetCursor + 1}.",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                )
-                if (tweetSample.isNotBlank()) {
-                    Text("İlk satır: ${tweetSample.take(80)}", color = TextSecondary, fontSize = 12.sp)
-                }
-                Button(onClick = { tweetFile.launch(arrayOf("text/plain", "text/*", "*/*")) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (tweetCount == 0) "Tweet dosyası yükle" else "Tweet dosyasını değiştir")
-                }
-                if (tweetCount > 0) {
-                    OutlinedButton(
-                        onClick = {
-                            tweetCount = TweetTextPool.replace(context, "")
-                            tweetCursor = 0
-                            tweetSample = ""
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Tweet havuzunu sil") }
-                }
-            }
-        }
+        AccountPublishingSettings(enabled = !queue.isActive && !sync.active)
 
         Card {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

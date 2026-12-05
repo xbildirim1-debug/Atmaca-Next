@@ -6,12 +6,11 @@ import com.atmacanext.app.automation.ReplyTextPoolPolicy
 
 object TweetTextPool {
     private val pool = ContentPool.TWEET
-    fun lines(context: Context): List<String> = ContentPoolStore.lines(context, pool)
-    fun count(context: Context): Int = lines(context).size
-    fun cursor(context: Context): Int = ContentPoolStore.cursor(context, pool)
-    fun sample(context: Context): String = lines(context).firstOrNull().orEmpty()
-    fun replace(context: Context, raw: String): Int = ContentPoolStore.replace(context, pool, raw)
-    fun append(context: Context, raw: String): Int = appendBatch(context, raw.lines()).size
-    fun appendBatch(context: Context, values: List<String>): List<String> = ContentPoolStore.append(context, pool, values)
-    fun advance(context: Context): Int = ContentPoolStore.advance(context, pool)
+    private fun settings(context: Context, id: String) = context.getSharedPreferences("tweet_concept_$id", Context.MODE_PRIVATE)
+    fun concept(context: Context, id: String): String = settings(context, id).getString("concept", "").orEmpty()
+    fun setConcept(context: Context, id: String, value: String) = settings(context, id).edit().putString("concept", value.trim().take(1500)).apply()
+    fun lines(context: Context, id: String) = ContentPoolStore.lines(context, pool, id)
+    fun count(context: Context, id: String) = ContentPoolStore.count(context, pool, id)
+    fun cursor(context: Context, id: String) = ContentPoolStore.cursor(context, pool, id)
+    fun advance(context: Context, id: String) = ContentPoolStore.advance(context, pool, id)
 }

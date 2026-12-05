@@ -16,6 +16,7 @@ data class RangeChart(val gained: List<Long>, val tweets: List<Int>, val comment
 
 /** Counts that survive restarts. Daily, weekly and monthly use the event log. */
 object ActivityStats {
+    private var lastCompaction = 0L
     private val revisionState = MutableStateFlow(0)
     val revision = revisionState.asStateFlow()
 
@@ -25,7 +26,7 @@ object ActivityStats {
 
     fun noteTweet(context: Context, username: String?) = append(context, "T", username, 1)
 
-    fun seedBaselines(context: Context, accounts: List<String>, now: Long = System.currentTimeMillis()) {
+    @Synchronized fun seedBaselines(context: Context, accounts: List<String>, now: Long = System.currentTimeMillis()) {
         val start = startOf(StatsRange.DAY, now)
         val known = read(context).filter { it.kind == "F" }
         var wrote = false
@@ -34,7 +35,7 @@ object ActivityStats {
             val count = AccountPulse.read(context, username).followers ?: return@forEach
             val mine = known.filter { it.user == user }
             if (mine.any { it.time < start } || mine.any { it.time >= start }) return@forEach
-            file(context).appendText("${start}\tF\t$user\t$count\n")
+            file(context).appendText("\n${start}\tF\t$user\t$count\n")
             wrote = true
         }
         if (wrote) revisionState.value = revisionState.value + 1
@@ -115,6 +116,24 @@ object ActivityStats {
         return RangeChart(gained.toList(), tweets.toList(), comments.toList(), starts)
     }
 
+    fun goalProgress(context: Context, username: String, today: LocalDate): Map<GoalPeriod, Pair<Long?, Long>> {
+        val zone = ZoneId.systemDefault()
+        val user = username.trim().removePrefix("@").lowercase()
+        val events = read(context).filter { it.user == user }
+        val end = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return GoalPeriod.entries.associateWith { period ->
+            val date = period.start(today)
+            val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+            val precedingDay = date.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val scans = events.filter { it.kind == "F" && it.time in precedingDay until end }
+            val measured = scans.filter { it.time >= start }
+            val baseline = scans.lastOrNull { it.time < start } ?: measured.firstOrNull()
+            val last = measured.lastOrNull()
+            val gain = if (baseline != null && last != null && baseline.time < last.time) last.value - baseline.value else null
+            gain to events.count { it.kind == "T" && it.time in start until end }.toLong()
+        }
+    }
+
     fun clear(context: Context) {
         file(context).delete()
         revisionState.value = revisionState.value + 1
@@ -130,23 +149,49 @@ object ActivityStats {
         }
     }
 
-    private fun append(context: Context, kind: String, username: String?, value: Long) {
+    @Synchronized private fun append(context: Context, kind: String, username: String?, value: Long) {
         val user = username?.removePrefix("@")?.trim()?.lowercase()?.ifBlank { null } ?: return
         val file = file(context)
-        val lines = file.takeIf { it.exists() }?.readLines().orEmpty().takeLast(3_000).toMutableList()
-        lines += "${System.currentTimeMillis()}\t$kind\t$user\t$value"
-        file.writeText(lines.joinToString("\n"))
+        // Old logs sometimes lack a trailing newline. Prefix each record to support both formats.
+        file.appendText("\n${System.currentTimeMillis()}\t$kind\t$user\t$value")
+        if (file.length() > 768_000 && System.currentTimeMillis() - lastCompaction > 86_400_000L) {
+            lastCompaction = System.currentTimeMillis()
+            val keepFrom = System.currentTimeMillis() - 370L * 86_400_000
+            val retained = file.useLines { lines -> lines.filter {
+                (it.substringBefore('\t').toLongOrNull() ?: 0L) >= keepFrom
+            }.toList() }
+            val temp = File(file.parentFile, "activity_stats.tmp")
+            temp.writeText(retained.joinToString("\n"))
+            temp.renameTo(file)
+        }
         revisionState.value = revisionState.value + 1
     }
 
     private data class Event(val time: Long, val kind: String, val user: String, val value: Long)
 
-    private fun read(context: Context): List<Event> =
-        file(context).takeIf { it.exists() }?.readLines().orEmpty().mapNotNull { line ->
-            val parts = line.split('\t')
-            if (parts.size < 4) return@mapNotNull null
-            Event(parts[0].toLongOrNull() ?: return@mapNotNull null, parts[1], parts[2], parts[3].toLongOrNull() ?: 0L)
+    private var cachedPath = ""
+    private var cachedLength = -1L
+    private var cachedModified = -1L
+    private var cachedEvents: List<Event> = emptyList()
+
+    @Synchronized private fun read(context: Context): List<Event> {
+        val file = file(context)
+        val size = file.length()
+        val modified = file.lastModified()
+        if (file.path == cachedPath && size == cachedLength && modified == cachedModified) return cachedEvents
+        val events = if (!file.exists()) emptyList() else file.useLines { lines ->
+            lines.mapNotNull { line ->
+                val parts = line.split('\t')
+                if (parts.size < 4) return@mapNotNull null
+                Event(parts[0].toLongOrNull() ?: return@mapNotNull null, parts[1], parts[2], parts[3].toLongOrNull() ?: return@mapNotNull null)
+            }.toList()
         }
+        cachedPath = file.path
+        cachedLength = size
+        cachedModified = modified
+        cachedEvents = events
+        return events
+    }
 
     private fun file(context: Context) = File(context.applicationContext.filesDir, "activity_stats.log")
 }

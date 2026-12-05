@@ -39,7 +39,12 @@ enum class TaskType(val title: String) {
     PUBLISH("Eski içerik paylaşımı"),
     TREND("Trend paylaşımı"),
     COMMUNITY("Topluluk etkileşimi"),
-    SYNC("Hesap senkronizasyonu");
+    SYNC("Hesap senkronizasyonu"),
+    ACCOUNT_ENGAGEMENT("Hesaplar arası etkileşim");
+
+    val retired: Boolean
+        get() = this == COMMENT_QUOTE_TARGETS || this == COMMENTER_FOLLOW ||
+            this == RETWEETER_FOLLOW || this == COMMENT
 
     val isUnfollowAction: Boolean
         get() = this == UNFOLLOW || this == UNFOLLOW_NON_FOLLOWERS

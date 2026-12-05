@@ -149,6 +149,7 @@ class BatchCommentReturn26_53Test {
             val tasks = (1..2).map { ScheduledTask("$type-$it", "$it", "@account$it", type = type, limit = 1,
                 quoteTargets = "pusholder", contentText = "Metin", targetUrl = "https://x.com/pusholder/status/1", mediaUri = "content://image") }
             val queue = TaskQueuePlanner.build(accounts, tasks)
+            if (type.retired) { assertTrue(queue.isEmpty()); continue }
             assertEquals(type.toString(), 2, queue.size)
             val firstDone = queue.mapIndexed { i, row -> if (i == 0) row.copy(status = QueueItemStatus.COMPLETED) else row }
             assertEquals(type.toString(), 1, TaskQueuePlanner.nextRunnableIndex(firstDone, 0))
@@ -170,7 +171,10 @@ class BatchCommentReturn26_53Test {
                 field("engagerReturnLastBackAt").setLong(controller, 1400)
                 field("engagerParentAuthor").set(controller, "oldparent")
                 val started = controller.start(ScheduledTask("new-$type", "2", "account2", type = type,
+                    limit = if (type == TaskType.ACCOUNT_ENGAGEMENT) 1 else 35,
+                    contentPrompt = if (type == TaskType.ACCOUNT_ENGAGEMENT) "pusholder" else null,
                     contentText = "Metin", quoteTargets = "pusholder", targetUrl = "https://x.com/pusholder/status/1", mediaUri = "content://image"), listOf("pusholder"))
+                if (type.retired) { assertFalse(started); continue }
                 assertTrue(type.toString(), started)
                 assertFalse(controller.state.value.accountVerified)
                 assertEquals(0L, field("accountReturnStartedAt").getLong(controller))
@@ -191,7 +195,7 @@ class BatchCommentReturn26_53Test {
     }
     @Test fun allLinkedTaskTypesStartAndRetainRequestedAccountBeforeVerification() {
         try {
-            for (type in listOf(TaskType.FOLLOW, TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK, TaskType.COMMENT, TaskType.QUOTE)) {
+            for (type in listOf(TaskType.FOLLOW, TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK, TaskType.QUOTE)) {
                 AutomationController.stop()
                 assertTrue(type.toString(), AutomationController.start(ScheduledTask("link-$type", "2", "account2", type = type,
                     targetUrl = "https://x.com/pusholder/status/123", contentText = "Metin")))

@@ -36,8 +36,10 @@ object AppServices {
         private set
     lateinit var pilotDirector: com.atmacanext.app.ai.PilotDirector
         private set
-    lateinit var pilotChat: com.atmacanext.app.ai.PilotChatCoordinator
-        private set
+    private val pilots = mutableMapOf<String, com.atmacanext.app.ai.PilotChatCoordinator>()
+    @Synchronized fun pilotFor(context: Context, id: String) = pilots.getOrPut(id) {
+        com.atmacanext.app.ai.PilotChatCoordinator(context.applicationContext, id)
+    }
     lateinit var notifications: com.atmacanext.app.data.notifications.NotificationStore
         private set
     lateinit var orchestrator: TaskOrchestrator
@@ -65,7 +67,6 @@ object AppServices {
         notifications = com.atmacanext.app.data.notifications.NotificationStore(appContext)
         com.atmacanext.app.automation.TaskAlerts.attach(appContext)
         orchestrator = TaskOrchestrator(repository, contentService, settings.settings, scope, notifications, appContext)
-        pilotChat = com.atmacanext.app.ai.PilotChatCoordinator(appContext)
         reportExporter = ErrorReportExporter(appContext, repository, settings)
         queueContinuityGuard = BatchQueueContinuityGuard(repository, orchestrator, scope).also { it.start() }
 
