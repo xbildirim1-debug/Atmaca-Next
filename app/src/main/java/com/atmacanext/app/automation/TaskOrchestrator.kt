@@ -287,16 +287,27 @@ class TaskOrchestrator(
             state.status == QueueStatus.PREPARING
         AccessibilityServiceState.refreshEnabled(appContext)
         var access = AccessibilityServiceState.health.value
-        if (access.enabled && !access.connected) {
+        val awaitingBind = access.enabled && !access.connected
+        if (awaitingBind) {
             mutate { if (preparing(it)) it.copy(message = "Ekran okuma bağlantısı bekleniyor") else it }
             // Suspend until Android binds again, the permission changes or the user leaves this task.
             access = combine(AccessibilityServiceState.health, state) { health, live -> health to live }
                 .first { (health, live) -> health.connected || !health.enabled || !preparing(live) }.first
         }
         if (!preparing(state.value)) return
-        if (!access.connected) {
-            mutate { if (preparing(it)) it.copy(status = QueueStatus.PAUSED,
-                message = "Ekran okuma izni kapalı. Android ayarlarından açabilirsin.") else it }
+        val blocked = when {
+            !access.connected -> "Ekran okuma izni kapalı. Android ayarlarından açabilirsin."
+            awaitingBind -> com.atmacanext.app.scheduling.DeviceReadinessChecker.read(appContext).let {
+                when {
+                    !it.interactive -> "Ekran kapandı. Devam etmek için ekranı aç."
+                    !it.unlocked -> "Cihaz kilitli. Devam etmek için kilidi aç."
+                    else -> null
+                }
+            }
+            else -> null
+        }
+        if (blocked != null) {
+            mutate { if (preparing(it)) it.copy(status = QueueStatus.PAUSED, message = blocked) else it }
             return
         }
         var claimed = false
