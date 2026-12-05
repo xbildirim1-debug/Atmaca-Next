@@ -70,7 +70,10 @@ object ScreenDetector {
                 // While the detail settles or scrolls, Compose may temporarily omit
                 // the toolbar/back semantics. Real post/reply rows still separate
                 // this inline field from the full-screen composer.
-                visibleTweetRows.isNotEmpty() || visibleTimedAuthors >= 2 || openedDetailAuthor != null
+                visibleTweetRows.isNotEmpty() || visibleTimedAuthors >= 2 || openedDetailAuthor != null ||
+                // With the app bar collapsed, the time/date and View quotes above the
+                // fixed reply field distinguish the detail from a full-screen editor.
+                (labels.any(EngagementListEvidence::openLabel) && LinkedPostViewport.collapsedDetail(nodes))
             )
         if (inlineTweetDetail) return XScreen.TWEET_DETAIL
         // Keyboard covers the Gönderi title. The inline field id is still the detail composer.

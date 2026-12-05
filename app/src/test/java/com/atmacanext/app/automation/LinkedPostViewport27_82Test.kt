@@ -31,6 +31,19 @@ class LinkedPostViewport27_82Test {
         assertEquals(Step.Wait, read(lower, 2000))
     }
 
+    @Test fun detectorKeepsTheCollapsedDetailWithAnEditableInlineComposer() {
+        val editor = lower.last().copy(viewId = "reply_composer", editable = true, className = "EditText")
+        val frame = lower.dropLast(1) + editor + n("Yanıtla", 5, 626, id = "reply_button")
+        val initial = ScreenDetector.detect(top)
+        assertEquals(XScreen.TWEET_DETAIL, initial)
+        assertEquals(Step.Scroll, read(top, 1000, initial))
+        assertEquals(XScreen.TWEET_DETAIL, ScreenDetector.detect(frame))
+        assertEquals(Step.Tap(3, "Kaydet"), read(frame, 1650, ScreenDetector.detect(frame)))
+        val composing = listOf(editor, n("Gönder", 320, 25, id = "post_button"))
+        assertEquals(XScreen.COMPOSER, ScreenDetector.detect(composing))
+        assertEquals(Step.Wait, read(composing, 1900, XScreen.COMPOSER))
+    }
+
     @Test fun realHomeOrAnotherWindowNeverUsesCollapsedControls() {
         assertEquals(Step.Scroll, read(top, 1000))
         assertEquals(Step.Wait, read(lower, 1700, XScreen.HOME, 10))

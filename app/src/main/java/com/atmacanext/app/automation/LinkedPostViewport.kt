@@ -40,6 +40,13 @@ internal object LinkedPostViewport {
                 setOf("post-detail-reply", "reply-text-field"))
     }.minByOrNull { it.bounds.bottom - it.bounds.top }?.bounds?.top ?: Int.MAX_VALUE
 
+    fun collapsedDetail(nodes: List<NodeSnapshot>): Boolean {
+        val footer = marker(nodes, composerTop(nodes), allowViewsOnly = false) ?: return false
+        return nodes.none { n -> n.visible && n.bounds.top < footer.bounds.top &&
+            n.viewId?.substringAfterLast('/') in setOf("tweet_button", "post_button", "reply_button") &&
+            labels(n).any { XUiVocabulary.normalize(it) in setOf("gönder", "post", "reply", "yanıtla") } }
+    }
+
     fun splitReplyTop(nodes: List<NodeSnapshot>, header: CommentDetailEvidence.Header?, bottom: Int): Int =
         nodes.asSequence().filter { n ->
             n.visible && !n.editable && n.bounds.top < bottom &&
