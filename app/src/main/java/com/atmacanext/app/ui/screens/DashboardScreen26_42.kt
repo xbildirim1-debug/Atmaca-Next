@@ -242,7 +242,7 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
                 }
             }
 
-            if (!accessibility.enabled) {
+            if (accessibility.needsInitialSetup) {
                 item {
                     AtmacaCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -336,7 +336,6 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
                 }
             }
 
-            if (accounts.isNotEmpty()) item { AccountGoalChart(accounts, today, goalRevision, progress) }
 
             item {
                 PeriodBoard(
@@ -347,8 +346,14 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
                     tweets = totals.tweets,
                     followers = totals.followers,
                     totalFollowers = followerTotal,
-                    lines = chart,
                 )
+            }
+
+            if (accounts.isNotEmpty()) item(key = "goals") { AccountGoalChart(accounts, today, goalRevision, progress) }
+            item {
+                Surface(Modifier.fillMaxWidth(), color = CardBackground, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(14.dp)) { MultiSeriesChart(chart) }
+                }
             }
 
             if (yieldRows.isNotEmpty()) {
@@ -404,7 +409,6 @@ private fun PeriodBoard(
     tweets: Int,
     followers: Long,
     totalFollowers: Long,
-    lines: List<ChartLine>,
 ) {
     val slices = listOf(
         RingSlice("Takip", follow.toString(), follow.toFloat(), AtmacaBlue),
@@ -422,8 +426,6 @@ private fun PeriodBoard(
             Spacer(Modifier.height(8.dp))
             MetricRing(slices)
             Text("Toplam takipçi ${grouped(totalFollowers)}", color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
-            Spacer(Modifier.height(8.dp))
-            MultiSeriesChart(lines)
         }
     }
 }

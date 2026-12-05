@@ -109,7 +109,9 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
                     }
                     Button(onClick = {
                         AccessibilityServiceState.refreshEnabled(context)
-                        if (!AccessibilityServiceState.health.value.enabled) context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        val access = AccessibilityServiceState.health.value
+                        if (access.needsInitialSetup) context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        else if (!access.enabled) error = "Android ekran okuma hizmetini kapatmış. Ayarlar’dan yeniden açabilirsin."
                         else scope.launch {
                             connecting = true
                             try {

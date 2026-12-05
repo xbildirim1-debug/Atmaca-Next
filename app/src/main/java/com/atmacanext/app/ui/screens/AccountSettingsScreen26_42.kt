@@ -219,8 +219,9 @@ fun AccountSettingsScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0)
                     ConnectionStatusLabel26_42(
                         when {
                             health.connected -> "Bağlı ve hazır"
-                            health.revoked -> "Telefon servisi kapatmış · yeniden aç"
+                            health.revoked -> "Android ayarlarında kapalı"
                             health.enabled -> "İzin açık · bağlantı bekleniyor"
+                            !health.checked -> "Kontrol ediliyor"
                             else -> "İzin kapalı"
                         },
                         health.connected,
@@ -232,13 +233,7 @@ fun AccountSettingsScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0)
                 ) { Text("Ayar") }
             }
         }
-        if (health.revoked || health.enabled) {
-            Text(
-                "Uygulamayı son uygulamalardan kaydırma. Bildirim durduğu sürece erişilebilirlik açık kalır. Kaydırınca bazı telefonlar servisi kapatır.",
-                color = TextSecondary,
-                fontSize = 11.sp,
-            )
-        }
+
     }
 }
 

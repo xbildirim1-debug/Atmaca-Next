@@ -51,3 +51,37 @@ object AccountGoals {
 
 internal fun goalReached(measured: Long?, target: Long): Boolean =
     target > 0 && measured != null && measured >= target
+
+internal data class AccountGoalReading(val targets: GoalTargets, val progress: Map<GoalPeriod, GoalProgress>)
+
+internal data class PeriodGoal(
+    val target: Long, val measured: Long, val measuredAccounts: Int, val accounts: Int,
+) {
+    val completeReading get() = accounts > 0 && measuredAccounts == accounts
+    val reached get() = completeReading && goalReached(measured, target)
+    val remaining: Long? get() = if (completeReading) (target - measured).coerceAtLeast(0L) else null
+    val fraction: Float get() = if (measuredAccounts == 0 || target <= 0) 0f
+        else (measured.toDouble() / target).coerceIn(0.0, 1.0).toFloat()
+    val percent: Int? get() = if (measuredAccounts == 0 || target <= 0) null
+        else (100.0 * measured / target).coerceIn(0.0, 100.0).toInt()
+}
+
+internal fun summarizeGoal(readings: List<AccountGoalReading>, metric: GoalMetric,
+                           period: GoalPeriod, today: LocalDate): PeriodGoal {
+    var target = 0L
+    var measured = 0L
+    var known = 0
+    var participating = 0
+    for (account in readings) {
+        val amount = account.targets.target(period, today)
+        if (amount <= 0) continue
+        participating++
+        target += amount
+        val value = account.progress[period]?.let { if (metric == GoalMetric.FOLLOWERS) it.followers else it.tweets }
+        if (value != null) {
+            known++
+            measured += value
+        }
+    }
+    return PeriodGoal(target, measured, known, participating)
+}

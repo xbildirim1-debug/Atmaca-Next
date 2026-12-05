@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -209,7 +210,7 @@ class TaskOrchestrator(
             return@withLock false
         }
         val now = System.currentTimeMillis()
-        mutate {
+        val prepared = mutate {
             AutomationQueueState(
                 sessionId = UUID.randomUUID().toString(),
                 status = QueueStatus.PREPARING,
@@ -221,12 +222,13 @@ class TaskOrchestrator(
             )
         }
         repository.log("INFO", "QUEUE_START", items.first().taskId, items.first().username, source, "tasks=${items.size}")
-        launchCurrent()
+        scope.launch { launchCurrent(prepared) }
         return@withLock true
     }
 
-    private suspend fun launchCurrent() {
-        val queue = _state.value
+    private suspend fun launchCurrent(queue: AutomationQueueState = _state.value) {
+        val live = _state.value
+        if (live.sessionId != queue.sessionId || live.currentIndex != queue.currentIndex || live.status != QueueStatus.PREPARING) return
         val item = queue.currentItem ?: return finishQueue("Seçili görevlerin tamamı işlendi")
         if (item.status !in RUNNABLE_ITEM_STATUSES) return advanceNow()
         val original = repository.getTaskById(item.taskId) ?: return skipAndAdvance("Görev veritabanında bulunamadı")
@@ -280,13 +282,36 @@ class TaskOrchestrator(
             else -> emptyList()
         }
 
+        fun preparing(state: AutomationQueueState) = state.sessionId == queue.sessionId &&
+            state.currentIndex == queue.currentIndex && state.currentItem?.taskId == item.taskId &&
+            state.status == QueueStatus.PREPARING
+        AccessibilityServiceState.refreshEnabled(appContext)
+        var access = AccessibilityServiceState.health.value
+        if (access.enabled && !access.connected) {
+            mutate { if (preparing(it)) it.copy(message = "Ekran okuma bağlantısı bekleniyor") else it }
+            // Suspend until Android binds again, the permission changes or the user leaves this task.
+            access = combine(AccessibilityServiceState.health, state) { health, live -> health to live }
+                .first { (health, live) -> health.connected || !health.enabled || !preparing(live) }.first
+        }
+        if (!preparing(state.value)) return
+        if (!access.connected) {
+            mutate { if (preparing(it)) it.copy(status = QueueStatus.PAUSED,
+                message = "Ekran okuma izni kapalı. Android ayarlarından açabilirsin.") else it }
+            return
+        }
+        var claimed = false
         mutate { state ->
+            if (!preparing(state)) return@mutate state
+            claimed = true
             state.copy(
                 status = QueueStatus.RUNNING,
                 items = state.items.mapIndexed { index, row -> if (index == state.currentIndex) row.copy(status = QueueItemStatus.RUNNING, note = null) else row },
                 message = "${task.username} • ${task.type.title} başlatılıyor (${state.currentIndex + 1}/${state.items.size})",
             )
         }
+        val running = state.value
+        if (!claimed || running.status != QueueStatus.RUNNING || running.sessionId != queue.sessionId ||
+            running.currentIndex != queue.currentIndex || running.currentItem?.taskId != item.taskId) return
         lastVerifiedAccountSession = null
         val started = AutomationController.start(
             task = task,

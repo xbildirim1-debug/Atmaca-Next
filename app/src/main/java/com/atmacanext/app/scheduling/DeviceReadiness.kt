@@ -2,6 +2,8 @@ package com.atmacanext.app.scheduling
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
+import android.content.ComponentName
+import com.atmacanext.app.automation.AtmacaAccessibilityService
 import android.content.Context
 import android.os.PowerManager
 import android.provider.Settings
@@ -30,10 +32,10 @@ object DeviceReadinessChecker {
         val power = context.getSystemService(PowerManager::class.java)
         val keyguard = context.getSystemService(KeyguardManager::class.java)
         val accessibilityManager = context.getSystemService(AccessibilityManager::class.java)
-        val packageName = context.packageName
+        val service = ComponentName(context, AtmacaAccessibilityService::class.java)
         val enabledByManager = accessibilityManager
             ?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            ?.any { it.resolveInfo?.serviceInfo?.packageName == packageName }
+            ?.any { it.resolveInfo?.serviceInfo?.let { info -> ComponentName(info.packageName, info.name) } == service }
             ?: false
         // MIUI can keep the service enabled in Settings while the manager list
         // is briefly empty after a process restart. The persisted component list
@@ -43,7 +45,7 @@ object DeviceReadinessChecker {
             context.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
         )?.split(':')?.any { component ->
-            component.substringBefore('/').equals(packageName, ignoreCase = true)
+            ComponentName.unflattenFromString(component) == service
         } == true
         val enabled = enabledByManager || enabledBySettings
         return DeviceReadiness(

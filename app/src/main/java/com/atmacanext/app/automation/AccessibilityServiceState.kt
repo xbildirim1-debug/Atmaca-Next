@@ -15,14 +15,18 @@ data class AccessibilityHealth(
     val activeScreen: XScreen = XScreen.UNKNOWN,
     val popup: PopupType = PopupType.NONE,
     val revoked: Boolean = false,
-)
+    val checked: Boolean = false,
+) {
+    val needsInitialSetup: Boolean get() = checked && !enabled && !connected && !revoked
+}
 
 object AccessibilityServiceState {
     private val _health = MutableStateFlow(AccessibilityHealth())
     val health = _health.asStateFlow()
 
-    fun onConnected() {
-        _health.update { it.copy(enabled = true, connected = true, operational = true, revoked = false) }
+    @Synchronized fun onConnected(context: Context) {
+        rememberGrant(context)
+        _health.update { it.copy(enabled = true, connected = true, operational = true, revoked = false, checked = true) }
     }
 
     fun onDisconnected() {
@@ -38,24 +42,25 @@ object AccessibilityServiceState {
             activePackage = packageName,
             activeScreen = screen,
             popup = popup,
+            revoked = false,
+            checked = true,
         ) }
     }
 
     /** Android ayarındaki kalıcı yetki ile proses içindeki canlı bağlantı aynı şey değildir. */
-    fun refreshEnabled(context: Context) {
-        val enabled = DeviceReadinessChecker.read(context.applicationContext).accessibilityEnabled
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val wasEnabled = prefs.getBoolean(KEY_WAS_ENABLED, false)
-        if (enabled) prefs.edit().putBoolean(KEY_WAS_ENABLED, true).apply()
+    @Synchronized fun refreshEnabled(context: Context) {
+        val granted = DeviceReadinessChecker.read(context).accessibilityEnabled
         val alive = AtmacaAccessibilityService.peek() != null
-        _health.update { current ->
-            current.copy(
-                enabled = enabled,
-                connected = if (enabled) current.connected || alive else false,
-                operational = enabled && (current.connected || alive),
-                revoked = wasEnabled && !enabled,
-            )
-        }
+        val enabled = granted || alive
+        if (enabled) rememberGrant(context)
+        val wasEnabled = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_WAS_ENABLED, false)
+        _health.update { it.copy(enabled = enabled, connected = alive, operational = alive,
+            revoked = wasEnabled && !enabled, checked = true) }
+    }
+
+    private fun rememberGrant(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_WAS_ENABLED, false)) prefs.edit().putBoolean(KEY_WAS_ENABLED, true).apply()
     }
 
     private const val PREFS = "atmaca_a11y"

@@ -1,10 +1,10 @@
 package com.atmacanext.app
 
 import android.os.Bundle
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import com.atmacanext.app.automation.AppForegroundState
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,7 +16,11 @@ import com.atmacanext.app.ui.theme.AppThemeStore
 import com.atmacanext.app.ui.theme.AtmacaNextTheme
 
 class MainActivity : ComponentActivity() {
-    private var connectionCheck: Job? = null
+    private val accessObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            AccessibilityServiceState.refreshEnabled(this@MainActivity)
+        }
+    }
     private var askedNotificationPermission = false
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,7 +38,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         AppForegroundState.resumed = false
-        connectionCheck?.cancel()
+        contentResolver.unregisterContentObserver(accessObserver)
         super.onPause()
     }
 
@@ -42,14 +46,9 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         AppForegroundState.resumed = true
         getSystemService(android.app.NotificationManager::class.java)?.cancel(1210)
-        connectionCheck?.cancel()
-        connectionCheck = lifecycleScope.launch {
-            repeat(40) {
-                AccessibilityServiceState.refreshEnabled(this@MainActivity)
-                if (AccessibilityServiceState.health.value.connected) return@launch
-                delay(500L)
-            }
-        }
+        contentResolver.registerContentObserver(
+            Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, accessObserver)
+        AccessibilityServiceState.refreshEnabled(this)
     }
 
     private fun requestNotificationPermission() {
