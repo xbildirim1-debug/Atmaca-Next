@@ -8,8 +8,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         data class Tap(val index: Int, val label: String) : Step
         data class Stop(val reason: String) : Step
         data object CloseAccountDrawer : Step
-        data object OpenNative : Step
-        data object OpenHttps : Step
+        data class Open(val route: PostLink.Route) : Step
         data object CloseMenu : Step
         data object Scroll : Step
         data object Wait : Step
@@ -26,9 +25,11 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     private var confirmedMenu = false
     private var alreadyReposted = false
     val reachedPost: Boolean get() = author != null
-    private var fallbackUsed = false
-    private var nativeAt: Long? = null
-    private var nativeRejected = false
+    private var requestedRoute: PostLink.Route? = null
+    private var waitingForActivity = false
+    private var dispatchedAt = 0L
+    private var launchRejected = false
+    val opening: Boolean get() = requestedRoute != null && !reachedPost
     private var awaitingDeparture = true
     private var clearSurface: Pair<XScreen, Int>? = null
     private var clearSince = 0L
@@ -39,30 +40,62 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     private var lastViewport: Int? = null
     private var unchanged = 0
 
-    fun nativeRequestRejected() {
-        nativeRejected = true
+    private fun requestRoute(route: PostLink.Route, now: Long): Step.Open {
+        requestedRoute = route
+        waitingForActivity = true
+        deadline = now + FOREGROUND_TIMEOUT
+        return Step.Open(route)
+    }
+
+    fun activityResult(route: PostLink.Route, accepted: Boolean, now: Long) {
+        if (route != requestedRoute || !waitingForActivity) return
+        waitingForActivity = false
+        launchRejected = !accepted
+        dispatchedAt = now
+        deadline = now + OPEN_TIMEOUT
     }
 
     private fun waitForPost(now: Long): Step {
-        val dispatchedAt = nativeAt ?: return Step.Wait
-        if (reachedPost || fallbackUsed || (!nativeRejected && now - dispatchedAt < NATIVE_WAIT)) return Step.Wait
-        fallbackUsed = true
-        deadline = now + OPEN_TIMEOUT
-        return Step.OpenHttps
+        if (waitingForActivity || reachedPost) return Step.Wait
+        if (requestedRoute == PostLink.Route.NATIVE && launchRejected)
+            return Step.Stop("X iki gönderi bağlantısını da açamadı. Gönderi ${link.id}.")
+        if (requestedRoute == PostLink.Route.HTTPS && (launchRejected || now - dispatchedAt >= ROUTE_WAIT))
+            return requestRoute(PostLink.Route.NATIVE, now)
+        return Step.Wait
+    }
+
+    private fun timeout(now: Long, surface: String): Step.Stop? {
+        if (now < deadline) return null
+        val reason = when {
+            waitingForActivity -> "Bağlantıyı açmak için Atmaca penceresi hazır olmadı"
+            requestedRoute == null || awaitingDeparture -> "Gönderiyi açmak için hesap menüsünden çıkış doğrulanamadı"
+            reachedPost -> "Gönderide işlem sonucu doğrulanamadı"
+            else -> "Hedef gönderi açılamadı"
+        }
+        return Step.Stop("$reason. Gönderi ${link.id}, ekran $surface.")
+    }
+
+    /** The foreground Activity and the Android task switch are expected during link navigation. */
+    fun outsideBeforeArrival(now: Long, surface: String, atHost: Boolean): Step {
+        timeout(now, surface)?.let { return it }
+        return if (atHost) waitForPost(now) else Step.Wait
     }
 
     fun read(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?, now: Long): Step {
-        if (now >= deadline) {
-            val reason = when {
-                nativeAt == null || awaitingDeparture -> "Gönderiyi açmak için hesap menüsünden çıkış doğrulanamadı"
-                reachedPost -> "Gönderide işlem sonucu doğrulanamadı"
-                else -> "Hedef gönderi açılamadı"
-            }
-            return Step.Stop("$reason. Gönderi ${link.id}, ekran $screen. X ekranını kontrol et.")
-        }
+        timeout(now, screen.name)?.let { return it }
         val repostPending = position == sequence.lastIndex && pending
         if (popup !in setOf(PopupType.NONE, PopupType.UNKNOWN_DIALOG, PopupType.ACTION_CONFIRMATION))
             return Step.Stop("X bir uyarı gösterdi ($popup). Gönderiyi kontrol et.")
+        if (screen == XScreen.ACCOUNT_SWITCHER && popup == PopupType.NONE)
+            return Step.Stop("Hesap seçici açıldı. Devam etmek için görev hesabını doğrula.")
+        if (waitingForActivity) {
+            if (screen == XScreen.ACCOUNT_DRAWER) {
+                val handle = AccountSwitcherInspector.visibleDrawerHandle(nodes)
+                if (handle != null && handle != actor)
+                    return Step.Stop("Görev hesabı @$actor, açık hesap @$handle. Görev duraklatıldı.")
+            }
+            return Step.Wait
+        }
         if (popup != PopupType.NONE || windowId == null) clearSurface = null
         if (screen == XScreen.ACCOUNT_DRAWER) {
             clearSurface = null
@@ -76,15 +109,13 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             nextCloseAt = now + 1_500L
             return Step.CloseAccountDrawer
         }
-        if (screen == XScreen.ACCOUNT_SWITCHER && popup == PopupType.NONE)
-            return Step.Stop("Hesap seçici açıldı. Devam etmek için görev hesabını doğrula.")
         if (awaitingDeparture) {
             val ready = when (screen) {
                 XScreen.HOME -> true
                 XScreen.PROFILE -> nodes.any { it.visible && labels(it).any { label ->
                     XUiVocabulary.normalize(label) in XUiVocabulary.ownProfileSignals
                 } } && ProfileSurfaceEvidence.read(nodes)?.handle == actor
-                XScreen.TWEET_DETAIL -> nativeAt != null
+                XScreen.TWEET_DETAIL -> requestedRoute != null
                 else -> false
             }
             if (!ready || popup != PopupType.NONE || windowId == null) {
@@ -99,11 +130,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             }
             if (now - clearSince < 300L) return Step.Wait
             awaitingDeparture = false
-            if (nativeAt == null) {
-                nativeAt = now
-                deadline = now + OPEN_TIMEOUT
-                return Step.OpenNative
-            }
+            if (requestedRoute == null) return requestRoute(PostLink.Route.HTTPS, now)
         }
         if (repostPending && TweetEngagementEvidence.repostSheet(nodes)) {
             if (confirmedMenu) return Step.Wait
@@ -221,7 +248,8 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
 
     private companion object {
         const val DEPARTURE_TIMEOUT = 10_000L
-        const val NATIVE_WAIT = 4_000L
+        const val FOREGROUND_TIMEOUT = 12_000L
+        const val ROUTE_WAIT = 4_000L
         const val OPEN_TIMEOUT = 15_000L
         const val ACTION_TIMEOUT = 8_000L
         const val SEARCH_TIMEOUT = 40_000L

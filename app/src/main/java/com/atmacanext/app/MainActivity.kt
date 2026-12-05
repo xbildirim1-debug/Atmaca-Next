@@ -1,6 +1,10 @@
 package com.atmacanext.app
 
 import android.os.Bundle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import com.atmacanext.app.automation.ForegroundPostOpener
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
@@ -26,6 +30,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AccessibilityServiceState.refreshEnabled(this)
         AppThemeStore.load(this)
+        lifecycleScope.launch { ForegroundPostOpener.pending.collect { openPendingPost() } }
         requestNotificationPermission()
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
@@ -34,6 +39,21 @@ class MainActivity : ComponentActivity() {
                 AtmacaNextApp()
             }
         }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) openPendingPost()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        openPendingPost()
+    }
+
+    private fun openPendingPost() {
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && hasWindowFocus() && !isFinishing)
+            ForegroundPostOpener.dispatch(this)
     }
 
     override fun onPause() {

@@ -248,15 +248,6 @@ open class AtmacaAccessibilityService : AccessibilityService() {
     fun launchXFollowing(handle:String):Boolean=launchXUrl(handle,"following") { "https://x.com/$it/following" }
     fun launchXFollowers(handle:String):Boolean=launchXUrl(handle,"followers") { "https://x.com/$it/followers" }
 
-    internal fun launchLinkedPost(link: PostLink, route: PostLink.Route): Boolean {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link.uri(route))).apply {
-            setPackage(X_PACKAGE)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
-        // Each attempt belongs to a verified account. Two accounts may open the very same post.
-        return startSafely(intent, "post/$route/${link.id}", throttle = false)
-    }
-
     fun launchXWebUrl(url: String, key: String = "target"): Boolean {
         val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return false
         if (uri.scheme !in setOf("https", "http") || uri.host?.lowercase() !in setOf("x.com", "www.x.com", "twitter.com", "www.twitter.com")) return false
@@ -300,11 +291,14 @@ open class AtmacaAccessibilityService : AccessibilityService() {
     fun runOnAutomationThread(action: () -> Unit): Boolean =
         workerHandler?.post { action() } == true
 
-    fun launchAtmaca(onResult: ((Boolean) -> Unit)? = null): Boolean {
+    fun launchAtmaca(onResult: ((Boolean) -> Unit)? = null): Boolean =
+        bringAtmacaWhile({ true }, true, onResult)
+
+    internal fun bringAtmacaWhile(stillNeeded: () -> Boolean, notifyOnFailure: Boolean = false, onResult: ((Boolean) -> Unit)?): Boolean {
         val launchEpoch = lastLaunchAt
         val token = returnGeneration.incrementAndGet()
         fun attempt(index: Int) {
-            if (token != returnGeneration.get() || lastLaunchAt != launchEpoch) return
+            if (!stillNeeded() || token != returnGeneration.get() || lastLaunchAt != launchEpoch) return
             if (AppForegroundState.resumed || isAtmacaForeground()) {
                 OperationLog.i("NAV", "Atmaca Next'e dönüş doğrulandı")
                 onResult?.invoke(true)
@@ -324,7 +318,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
             }
             if (index >= 4) {
                 OperationLog.e("NAV", "Atmaca dönüşü doğrudan ve son uygulamalar yoluyla doğrulanamadı")
-                runCatching {
+                if (notifyOnFailure) runCatching {
                     val notification = com.atmacanext.app.service.AutomationNotification.build(this, "İşlem sona erdi", "Atmaca Next'e dönmek için dokun", includeActions = false)
                     if (android.os.Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                         getSystemService(android.app.NotificationManager::class.java)?.notify(1210, notification)
@@ -683,6 +677,13 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         missingFreshRootSince = 0L
         val resolvedPackage=root?.packageName?.toString() ?: packageName
         if (resolvedPackage!=X_PACKAGE) {
+            if (runtime.flowStage == XFlowStage.OPEN_TARGET_LINK && runtime.taskType == com.atmacanext.app.domain.model.TaskType.LINK_ENGAGEMENT) {
+                val key = "linkOutside/$resolvedPackage"
+                if (lastUiLogKey != key) {
+                    lastUiLogKey = key
+                    OperationLog.i("LINK_OPEN", "Gönderi açılırken ön plan paketi=$resolvedPackage")
+                }
+            }
             val now = SystemClock.uptimeMillis()
             if (outsideReadSince == 0L) outsideReadSince = now
             if (ForegroundReadPolicy.wait(resolvedPackage, now - outsideReadSince)) {
