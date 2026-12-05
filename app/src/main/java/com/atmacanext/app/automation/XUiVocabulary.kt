@@ -87,6 +87,6 @@ object XUiVocabulary {
         addAll(drawerSignals); addAll(homeSignals); addAll(emptyListSignals); addAll(safeDismissLabels); addAll(forbiddenProfilePhrases)
     }
 
-    fun normalize(raw: String?): String = raw.orEmpty().lowercase(Locale.ROOT).trim()
+    fun normalize(raw: String?): String = raw.orEmpty().lowercase(Locale.ROOT).replace("i\u0307", "i").trim()
     fun containsExact(labels: Collection<String>, vocabulary: Set<String>): Boolean = labels.any { normalize(it) in vocabulary }
 }
