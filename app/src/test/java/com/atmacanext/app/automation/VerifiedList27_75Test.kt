@@ -64,6 +64,15 @@ class VerifiedList27_75Test {
         val conflict = frame(handle("one", 350), pill("Follow @two", 350))
         for (p in listOf(ambiguous, conflict)) { assertTrue(p.unresolved); assertNull(target(p)) }
     }
+    @Test fun childCannotOverrideMergedParentFollowBackOrFollowingState() {
+        for (label in listOf("Geri takip et", "Takip ediliyor")) {
+            val row = node("Kişi\n@one\n$label", 0, 280, 1080, 540, clickable = true)
+            val child = node("Takip et", 800, 330, 1030, 390, parent = 2)
+            val page = frame(row, child)
+            assertTrue(page.unresolved)
+            assertTrue(page.rows.isEmpty())
+        }
+    }
     @Test fun sameHandleWithConflictingActionsCannotBeReportedToHealthMonitor() {
         val page = frame(handle("one", 350), pill("Takip et", 350), pill("Beklemede", 350))
         assertTrue(page.unresolved)

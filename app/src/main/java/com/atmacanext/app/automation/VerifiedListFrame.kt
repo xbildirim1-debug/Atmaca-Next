@@ -49,7 +49,8 @@ internal data class VerifiedListFrame(
             for ((i, name) in anchors) owners[i].add(name)
             for (i in nodes.indices.reversed()) tree[i].parentIndex?.let { owners[it].addAll(owners[i]) }
             val found = mutableListOf<VerifiedListRow>()
-            val merged = mutableSetOf<String>()
+            val merged = mutableMapOf<String, MutableSet<String>>()
+            val conflicting = mutableSetOf<String>()
             var unresolved = false
             var explicitEmpty = false
             for ((i, n) in nodes.withIndex()) {
@@ -73,9 +74,10 @@ internal data class VerifiedListFrame(
                 val b = n.bounds
                 // A merged row can announce the action. Its centre opens the profile.
                 if (b.left < middle || b.right > viewport.right) {
-                    if (plain && (n.clickable || owners[i].size == 1)) {
-                        owners[i].singleOrNull()?.let(merged::add) ?: run { unresolved = true }
-                    }
+                    val handle = owners[i].singleOrNull()
+                    if (handle != null && !n.scrollable)
+                        merged.getOrPut(handle) { mutableSetOf() }.addAll(parts)
+                    else if (plain && n.clickable) unresolved = true
                     continue
                 }
                 val direct = labels(n).flatMap { label -> mention.findAll(label).map { it.value.drop(1).lowercase() }.toList() }.toSet()
@@ -112,16 +114,26 @@ internal data class VerifiedListFrame(
                 } }.toSet()
                 if (owner == null || states.size != 1 || (plain && !n.enabled) ||
                     (plain && parts.any { it in XUiVocabulary.followActions && it !in VerifiedFollowPolicy.plainFollowLabels })) {
+                    if (owner != null && (plain || states.size != 1)) conflicting.add(owner)
                     if (plain) unresolved = true
                     continue
                 }
                 found += VerifiedListRow(owner, states.single(), plain, b)
             }
-            val rows = found.groupBy { it.handle }.mapNotNull { (_, group) ->
-                if (group.map { it.state to it.plain }.distinct().size != 1) { unresolved = true; null }
+            val rows = found.groupBy { it.handle }.mapNotNull { (handle, group) ->
+                val expected = when (group.first().state) {
+                    FollowButton.FOLLOWING -> XUiVocabulary.followingActions
+                    FollowButton.REQUESTED -> XUiVocabulary.requestedActions
+                    FollowButton.AVAILABLE -> if (group.first().plain) VerifiedFollowPolicy.plainFollowLabels
+                        else XUiVocabulary.followActions - VerifiedFollowPolicy.plainFollowLabels
+                    FollowButton.UNKNOWN -> emptySet()
+                }
+                if (handle in conflicting || merged[handle].orEmpty().any { it !in expected } ||
+                    group.map { it.state to it.plain }.distinct().size != 1) { unresolved = true; null }
                 else group.minBy { it.bounds.bottom - it.bounds.top }
             }.sortedBy { it.bounds.top }
-            if (!rows.filter { it.plain }.map { it.handle }.containsAll(merged)) unresolved = true
+            val announcedFollows = merged.filterValues { parts -> parts.any { it in VerifiedFollowPolicy.plainFollowLabels } }
+            if (!rows.filter { it.plain }.map { it.handle }.containsAll(announcedFollows.keys)) unresolved = true
             return VerifiedListFrame(rows, unresolved, explicitEmpty && rows.isEmpty() && anchors.isEmpty(),
                 (anchors.values + rows.map { it.handle }).distinct())
         }

@@ -1749,7 +1749,7 @@ object AutomationController {
                 service.requestAutomationTickExact(160L)
             }
             XFlowStage.OPEN_SOURCE_PROFILE -> {
-                val source = sourceHandle ?: return nextVerifiedSource(service, "Kaynak takipçi kayboldu")
+                val source = sourceHandle ?: return pause("Kaynak kullanıcı adı kayboldu. İlerleme korundu.")
                 if (screen == XScreen.PROFILE && XIdentityDetector.detectProfileHandle(root) == source) {
                     sourceHandles += source
                     if (performStep(service, root, screen, "open_source_followers", source) { XUiActions.clickProfileFollowers(service, root) }) {
@@ -1781,7 +1781,7 @@ object AutomationController {
                     RelationshipTabInspector.selectedTab(root) == RelationshipTabInspector.OTHER) {
                     moveStage(XFlowStage.OPEN_VERIFIED_TAB, "Onaylı Takipçiler sekmesi aranıyor")
                     service.requestAutomationTick(150L)
-                } else if (stageTimedOut(now)) nextVerifiedSource(service, "Kaynak takipçinin takipçileri açılamadı")
+                } else if (stageTimedOut(now)) pause("Kaynak takipçinin listesi açılamadı. İlerleme korundu.")
                 else service.requestAutomationTick(TICK_MS)
             }
             XFlowStage.OPEN_VERIFIED_TAB -> {
