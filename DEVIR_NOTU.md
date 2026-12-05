@@ -1,3 +1,15 @@
+# Atmaca Next 27.74 · 5 Aralık 2026
+
+Paket com.atmacanext.v258, versionCode 222. Kaynak ve test commit’i 2cc922bc0d760404c4df88aaf0e8133c57614590. Çalışma dalı feature/27.74-takipci-hedefleri. Ana dal için PR 16 https://github.com/xbildirim1-debug/Atmaca-Next/pull/16
+
+Onaylı takip. Bir kişinin Takip ediliyor düğmesi aynı hesapta yeniden Takip et veya Geri takip et olarak görünürse motor yeni takip göndermeyi bekletir. Aynı kişinin erişilebilir düğmesi ikinci okumada, en az yarım saniye sonra hâlâ o durumdaysa o hesap için kuyruktaki onaylı takip işleri atlanır. Diğer işlemler ve hesaplar sırada kalır. Bildirimler ekranına hesap ve hedef kullanıcı adıyla kayıt eklenir. Android izni ve kanal açıksa telefonda da bildirim gösterilir. Kalan işler Atmaca’ya dönüş doğrulandıktan sonra sürer. Dönüş doğrulanamazsa kuyruk duraklatılır. Görevde görülen önceki takipler ve her hesabın Atmaca ile doğrulanan son 512 takibi yerel olarak kontrol edilir. Atmaca ile takipten çıkılan kayıt silinir. 220 ms sonunda koşulsuz başarı sayan yol kaldırıldı. Bekleyen istek ayrı ele alınır. Bu denetim ek X sayfası açmaz.
+
+Hedefler. Mevcut ve yeni her hesap günlük 300 net takipçiyle başlar. Ayarlar’da günlük değer hesap bazında değiştirilebilir veya sıfırla kapatılabilir. Hafta pazartesi başlar ve yedi gün üzerinden hesaplanır. Ay hedefi günlük değer çarpı takvimdeki ay uzunluğudur. Aralık 2026 için 9.300, haftalık 2.100. Ana sayfada tamamlanan dönemin yanında ve günlük takipçi hedefine ulaşan hesabın yanında yeşil tik gösterilir. X’in üç aylık görüntülenme ve etkileşim oranı kartı, veri okuyucusu ve tarama adımı kaldırıldı. Hedefler mevcut takipçi ölçümlerini ve yerel etkinlik kayıtlarını kullanıyor.
+
+AccountSyncController, AccountGoals, ActivityStats ve ana sayfa ile hedef ayarları güncellendi. Takip doğrulaması AutomationRuntime, VerifiedFollowHealth, NonFollowerFollowingInspector ve VerifiedFollowPolicy içinde. TaskOrchestrator ve TaskQueuePlanner atlanan işlerin kapsamını ve uygulamaya dönüşü yürütür. AutomationNotification Android uyarısını gösterir. Testler aynı kimlik, komşu satır, geciken geri dönüş, kararsız düğme, hesaplar arası ayrım, takipten çıkış, kuyruk kapsamı, ay uzunluğu ve hedef eşiklerini kapsar.
+
+Kullanıcı 27.73 hesap geçişinin cihazda çalıştığını bildirdi. 27.74 fiziksel Android/X üzerinde denenmedi. Birim testlerinin 982 adedi geçti, başarısız, hatalı veya atlanan test yok. Lint hata ve kritik hata sayısı sıfır. İki eski SQLite şemasının geçiş denetimi geçti. APK imzası 27.73 ile aynı. APK SHA-256 45c1fe311b686d84dc404a1ad4f14ed6e2217adc04766e4f2653de74ab7f85ea. GitHub Releases varlık yüklemesi için ayrı oturum gerekir.
+
 # Atmaca Next 27.73 · 5 Aralık 2026
 
 Paket com.atmacanext.v258, versionCode 221. Uygulama ve test kaynağı d496302efd6b797e1aef92e33cf66fc811d522de. Çalışma dalı fix/27.73-hesap-secici. Ana dal için PR 15 https://github.com/xbildirim1-debug/Atmaca-Next/pull/15

@@ -68,8 +68,10 @@ class PublicProfileFlowTest {
         val next = VerifiedFollowPolicy.nextSource(listOf("changing", "next"), "own", setOf(chosen))!!
         assertNotNull(SourceProfileTarget.index(verified, next))
         assertEquals(next, ProfileSurfaceEvidence.read(profile(next))?.handle)
-        var streak = 0
-        repeat(3) { streak = VerifiedFollowPolicy.nextStreak(streak, VerifiedFollowPolicy.outcome(true, false, true, 0, 900)) }
-        assertTrue(VerifiedFollowPolicy.stopAccount(streak))
+        val guard = VerifiedFollowHealth()
+        val available = mapOf(next to FollowButton.AVAILABLE)
+        assertTrue(guard.check(available, setOf(next), 900))
+        assertTrue(guard.check(available, setOf(next), 1500))
+        assertEquals(next, guard.confirmedReversion)
     }
 }

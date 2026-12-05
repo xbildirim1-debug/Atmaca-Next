@@ -124,6 +124,11 @@ class TaskOrchestrator(
                 scheduleRoundResume()
                 return@launch
             }
+            if (current.currentItem?.status == QueueItemStatus.SKIPPED) {
+                mutate { it.copy(status = QueueStatus.BETWEEN_TASKS, message = "Kalan görevler hazırlanıyor") }
+                scheduleAdvance(300L)
+                return@launch
+            }
             if (current.currentItem?.taskId in deferredCycleTasks) {
                 mutate { it.copy(status = QueueStatus.BETWEEN_TASKS, message = "Diğer hesapların turu sürdürülüyor") }
                 scheduleAdvance(300L)
@@ -313,20 +318,33 @@ class TaskOrchestrator(
             return
         }
 
-        if (runtime.verifiedFollowAccountStopped) {
-            if (item.status in RUNNABLE_ITEM_STATUSES) {
-                val nextAccount = queue.items.drop(queue.currentIndex + 1).firstOrNull {
-                    it.accountId != item.accountId && it.status in RUNNABLE_ITEM_STATUSES
-                }?.username
-                val continuation = nextAccount?.let { "Sıradaki hesap: $it." } ?: "Kuyrukta başka hesap kalmadı."
-                val message = "Üç farklı kullanıcı art arda Takip ediliyor durumundan Takip et durumuna döndü. " +
-                    "Bu hesabın onaylı takibi durduruldu. Doğrulanan: ${runtime.verifiedCount}/${runtime.limit}. $continuation"
-                val saved = notifications.add(com.atmacanext.app.data.notifications.AccountNotification(
-                    id = "verified-reverts:${queue.sessionId}:${item.accountId}", username = item.username,
-                    message = message, createdAt = System.currentTimeMillis()))
-                repository.log(if (saved) "WARN" else "ERROR", "ACCOUNT_NOTIFICATION", item.taskId, item.username,
-                    message, if (saved) "Bildirim kaydedildi" else "Bildirim gösterildi; kalıcı kayıt başarısız")
-                skipAndAdvance(runtime.message, skipAccount = true)
+        if (runtime.verifiedFollowAccountStopped && item.taskType == TaskType.VERIFIED_FOLLOW) {
+            val message = runtime.message
+            val id = "verified-revert:${queue.sessionId}:${item.accountId}:${item.taskId}"
+            val next = mutate { state ->
+                if (state.sessionId != queue.sessionId || state.currentItem?.taskId != item.taskId ||
+                    state.status in TERMINAL_QUEUE) state
+                else state.copy(status = QueueStatus.BETWEEN_TASKS, message = message,
+                    items = TaskQueuePlanner.skipVerifiedFollows(state.items, item.accountId, message))
+            }
+            if (next.sessionId != queue.sessionId || next.currentItem?.status != QueueItemStatus.SKIPPED ||
+                next.status != QueueStatus.BETWEEN_TASKS) return
+            val saved = notifications.add(com.atmacanext.app.data.notifications.AccountNotification(
+                id = id, username = item.username, message = message, createdAt = System.currentTimeMillis()))
+            runCatching { com.atmacanext.app.service.AutomationNotification.followHealth(appContext, id, item.username, message) }
+            repository.log(if (saved) "WARN" else "ERROR", "ACCOUNT_NOTIFICATION", item.taskId, item.username, message)
+            if (next.items.none { it.status in RUNNABLE_ITEM_STATUSES }) {
+                finishQueue(message)
+            } else {
+                AutomationController.returnToAtmaca { returned ->
+                    scope.launch {
+                        val live = _state.value
+                        if (live.sessionId != next.sessionId || live.currentIndex != next.currentIndex ||
+                            live.status != QueueStatus.BETWEEN_TASKS) return@launch
+                        if (returned) scheduleAdvance(300L)
+                        else mutate { it.copy(status = QueueStatus.PAUSED, message = "$message Atmaca’yı açıp diğer görevleri sürdürebilirsin.") }
+                    }
+                }
             }
             return
         }

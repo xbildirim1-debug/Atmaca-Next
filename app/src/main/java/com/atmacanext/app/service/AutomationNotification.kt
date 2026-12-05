@@ -73,6 +73,22 @@ object AutomationNotification {
         return builder.build()
     }
 
+    fun followHealth(context: Context, eventId: String, username: String, detail: String) {
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val channel = "atmaca_follow_health"
+        manager.createNotificationChannel(NotificationChannel(channel, "Hesap takip uyarıları", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(context, 10, Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val alert = NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_atmaca)
+            .setContentTitle("$username takip yapamıyor").setContentText(detail)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(detail)).setContentIntent(open)
+            .setAutoCancel(true).setOnlyAlertOnce(true).build()
+        manager.notify(eventId, 1211, alert)
+    }
+
     @Suppress("UNUSED_PARAMETER")
     fun alert(context: Context, title: String, text: String) {
         // Task alerts stay on the in-app Bildirimler page. No heads-up banner.

@@ -147,9 +147,16 @@ private fun GoalSettings(account: Account) {
         var monthly by rememberSaveable { mutableStateOf(display(stored.monthly)) }
         var saved by remember { mutableStateOf(false) }
         GoalNumber("Günlük hedef", daily) { daily = it; saved = false }
-        GoalNumber("Haftalık hedef", weekly) { weekly = it; saved = false }
-        GoalNumber("Aylık hedef", monthly) { monthly = it; saved = false }
-        Text("Hafta veya ay hedefini boş bırakırsan günlük hedef, dönemdeki gün sayısıyla çarpılır. Üç alanı da boşaltarak hedefi kapatabilirsin.", style = MaterialTheme.typography.bodySmall)
+        if (metric == GoalMetric.FOLLOWERS) {
+            val today = currentGoalDay()
+            val targets = GoalTargets(daily.toIntOrNull() ?: 0)
+            Text("Haftalık hedef  ${grouped(targets.target(GoalPeriod.WEEK, today))}")
+            Text("Aylık hedef (${today.lengthOfMonth()} gün)  ${grouped(targets.target(GoalPeriod.MONTH, today))}")
+        } else {
+            GoalNumber("Haftalık hedef", weekly) { weekly = it; saved = false }
+            GoalNumber("Aylık hedef", monthly) { monthly = it; saved = false }
+            Text("Boş bırakılan hafta ve ay hedefleri günlük hedeften hesaplanır.", style = MaterialTheme.typography.bodySmall)
+        }
         Button(onClick = {
             AccountGoals.save(context, account.id, metric, GoalTargets(daily.toIntOrNull() ?: 0, weekly.toIntOrNull() ?: 0, monthly.toIntOrNull() ?: 0))
             saved = true

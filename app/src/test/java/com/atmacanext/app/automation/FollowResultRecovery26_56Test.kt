@@ -25,7 +25,7 @@ class FollowResultRecovery26_56Test {
     @Test fun missingRowIsNotNoEffectOrSuccess() { assertEquals(VerifiedFollowOutcome.UNKNOWN,result(unchanged=3000)) }
     @Test fun conflictingStatusesRemainUnresolved() { assertEquals(VerifiedFollowOutcome.UNKNOWN,result(following=true,available=true,unchanged=3000)) }
     @Test fun actualFollowingRevertKeepsExistingLimitProtection() { assertEquals(VerifiedFollowOutcome.REVERTED,result(observed=true,available=true,unchanged=1000)) }
-    @Test fun noEffectDoesNotIncreaseRevertStreak() { assertEquals(0,VerifiedFollowPolicy.nextStreak(2,VerifiedFollowOutcome.NO_EFFECT)) }
+    @Test fun availableWithoutPriorFollowDoesNotStopAccount() { assertFalse(VerifiedFollowHealth().check(mapOf("new" to FollowButton.AVAILABLE), emptySet(), 8000)) }
     @Test fun watchdogDeadlineIsTenSeconds() {
         assertEquals(10000L,AutomationStallPolicy.TIMEOUT_MS)
         val watch=AutomationWatchdog(AutomationStallPolicy.TIMEOUT_MS)

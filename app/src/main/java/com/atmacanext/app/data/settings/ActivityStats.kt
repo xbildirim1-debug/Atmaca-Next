@@ -116,21 +116,25 @@ object ActivityStats {
         return RangeChart(gained.toList(), tweets.toList(), comments.toList(), starts)
     }
 
-    fun goalProgress(context: Context, username: String, today: LocalDate): Map<GoalPeriod, Pair<Long?, Long>> {
+    fun goalProgress(context: Context, usernames: List<String>, today: LocalDate): Map<String, Map<GoalPeriod, GoalProgress>> {
         val zone = ZoneId.systemDefault()
-        val user = username.trim().removePrefix("@").lowercase()
-        val events = read(context).filter { it.user == user }
         val end = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        return GoalPeriod.entries.associateWith { period ->
-            val date = period.start(today)
-            val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
-            val precedingDay = date.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-            val scans = events.filter { it.kind == "F" && it.time in precedingDay until end }
-            val measured = scans.filter { it.time >= start }
-            val baseline = scans.lastOrNull { it.time < start } ?: measured.firstOrNull()
-            val last = measured.lastOrNull()
-            val gain = if (baseline != null && last != null && baseline.time < last.time) last.value - baseline.value else null
-            gain to events.count { it.kind == "T" && it.time in start until end }.toLong()
+        val earliest = minOf(GoalPeriod.WEEK.start(today), GoalPeriod.MONTH.start(today)).minusDays(1)
+            .atStartOfDay(zone).toInstant().toEpochMilli()
+        val eventsByUser = read(context).asSequence().filter { it.time in earliest until end }.groupBy { it.user }
+        return usernames.associateWith { username ->
+            val events = eventsByUser[username.trim().removePrefix("@").lowercase()].orEmpty()
+            GoalPeriod.entries.associateWith { period ->
+                val date = period.start(today)
+                val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+                val precedingDay = date.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                val scans = events.filter { it.kind == "F" && it.time >= precedingDay }
+                val measured = scans.filter { it.time >= start }
+                val baseline = scans.lastOrNull { it.time < start } ?: measured.firstOrNull()
+                val last = measured.lastOrNull()
+                val gain = if (baseline != null && last != null && baseline.time < last.time) last.value - baseline.value else null
+                GoalProgress(gain, events.count { it.kind == "T" && it.time >= start }.toLong())
+            }
         }
     }
 

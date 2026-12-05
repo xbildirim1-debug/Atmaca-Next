@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import com.atmacanext.app.ai.ContentPool
-import com.atmacanext.app.automation.AnalyticsLabels
-import com.atmacanext.app.automation.AnalyticsValues
 import java.io.File
 import java.lang.reflect.Proxy
 import java.time.LocalDate
@@ -44,6 +42,16 @@ class AccountFeatures27_72Test {
             }
         } as SharedPreferences
     }
+    @Test fun priorFollowEvidenceIsScopedToTheActingAccountAndClearedAfterUnfollow() {
+        val history = com.atmacanext.app.automation.ConfirmedVerifiedFollows
+        history.update(context, "@First", "@person", true)
+        assertTrue("person" in history.known(context, "first"))
+        assertTrue(history.known(context, "second").isEmpty())
+        assertTrue("person" in history.known(context, "@FIRST"))
+        history.update(context, "first", "@person", false)
+        assertTrue(history.known(context, "first").isEmpty())
+    }
+
     @Test fun dailyTargetsScaleWithTheActualMonthAndSupportOverrides() {
         val leap = LocalDate.of(2028, 2, 20)
         val g = GoalTargets(300)
@@ -58,7 +66,7 @@ class AccountFeatures27_72Test {
         AccountGoals.save(context, "one", GoalMetric.FOLLOWERS, GoalTargets(300))
         AccountGoals.save(context, "two", GoalMetric.TWEETS, GoalTargets(2, 16))
         assertEquals(GoalTargets(), AccountGoals.read(context, "one", GoalMetric.TWEETS))
-        assertEquals(GoalTargets(), AccountGoals.read(context, "two", GoalMetric.FOLLOWERS))
+        assertEquals(GoalTargets(300), AccountGoals.read(context, "two", GoalMetric.FOLLOWERS))
         assertEquals(300, AccountGoals.read(context, "one", GoalMetric.FOLLOWERS).daily)
         assertEquals(16, AccountGoals.read(context, "two", GoalMetric.TWEETS).weekly)
     }
@@ -69,10 +77,11 @@ class AccountFeatures27_72Test {
             "${start - 1}\tF\tone\t100", "$start\tF\tone\t98", "${start + 1}\tF\ttwo\t900",
             "$start\tT\ttwo\t1", "${start + 2}\tT\tone\t1"
         ).joinToString("\n"))
-        val first = ActivityStats.goalProgress(context, "@One", day)
-        assertEquals(-2L to 1L, first[GoalPeriod.DAY])
-        assertEquals(null to 1L, ActivityStats.goalProgress(context, "two", day)[GoalPeriod.DAY])
-        assertEquals(null to 0L, ActivityStats.goalProgress(context, "one", day.plusDays(1))[GoalPeriod.DAY])
+        val first = ActivityStats.goalProgress(context, listOf("@One", "two"), day)
+        assertEquals(GoalProgress(-2L, 1L), first.getValue("@One")[GoalPeriod.DAY])
+        assertEquals(GoalProgress(null, 1L), first.getValue("two")[GoalPeriod.DAY])
+        val tomorrow = ActivityStats.goalProgress(context, listOf("one"), day.plusDays(1))
+        assertEquals(GoalProgress(null, 0L), tomorrow.getValue("one")[GoalPeriod.DAY])
     }
     @Test fun legacyPoolIsOnlyCopiedByExplicitImportAndCursorsAreIndependent() {
         val pool = ContentPool.TWEET
@@ -96,23 +105,54 @@ class AccountFeatures27_72Test {
         assertEquals("Sanat", TweetTextPool.concept(context, "one"))
         assertEquals("Spor", TweetTextPool.concept(context, "two"))
     }
-    @Test fun analyticsNeedBothExactMetricsAndAnExplicitQuarter() {
-        assertTrue(AnalyticsLabels.quarter("Son 3 ay"))
-        assertTrue(AnalyticsLabels.quarter("90 days"))
-        assertFalse(AnalyticsLabels.quarter("28 gün"))
-        assertFalse(AnalyticsLabels.quarter("3 minutes"))
-        assertEquals(AnalyticsValues("18,2 B", "%2,7"), AnalyticsLabels.values(listOf("Gösterimler", "18,2 B", "Etkileşim oranı: %2,7")))
-        assertEquals(AnalyticsValues("0", "0%"), AnalyticsLabels.values(listOf("Impressions", "0", "Engagement rate", "0%")))
-        assertNull(AnalyticsLabels.values(listOf("Video views", "400", "Engagement rate", "1%")))
-        assertNull(AnalyticsLabels.values(listOf("Impressions", "400", "Engagements", "15")))
+    @Test fun followerTargetsStartAt300ForNewAndPreviouslyConfiguredAccounts() {
+        context.getSharedPreferences("account_goals_old", 0).edit()
+            .putInt("FOLLOWERS.day", 50).putInt("FOLLOWERS.week", 90).putInt("FOLLOWERS.month", 200).apply()
+        for (id in listOf("old", "new"))
+            assertEquals(GoalTargets(300), AccountGoals.read(context, id, GoalMetric.FOLLOWERS))
+        AccountGoals.save(context, "old", GoalMetric.FOLLOWERS, GoalTargets(200, 999, 1000))
+        assertEquals(GoalTargets(200), AccountGoals.read(context, "old", GoalMetric.FOLLOWERS))
+        assertEquals(GoalTargets(300), AccountGoals.read(context, "new", GoalMetric.FOLLOWERS))
+        AccountGoals.save(context, "old", GoalMetric.FOLLOWERS, GoalTargets())
+        assertEquals(GoalTargets(), AccountGoals.read(context, "old", GoalMetric.FOLLOWERS))
     }
-    @Test fun failedReadPreservesOnlyTheSameAccountsPreviousQuarter() {
-        AccountAnalytics.record(context, "@One", AnalyticsValues("120K", "3.5%"))
-        AccountAnalytics.record(context, "one", null)
-        AccountAnalytics.record(context, "two", null)
-        assertEquals("120K", AccountAnalytics.read(context, "one").views)
-        assertEquals("3.5%", AccountAnalytics.read(context, "@ONE").rate)
-        assertNull(AccountAnalytics.read(context, "two").views)
-        assertEquals(0L, AccountAnalytics.read(context, "two").sampled)
+
+    @Test fun monthlyTargetFollowsCalendarIncludingLeapYears() {
+        for ((month, expected) in listOf("2026-02-28" to 8400L, "2028-02-29" to 8700L,
+                "2026-04-01" to 9000L, "2026-12-31" to 9300L)) {
+            val date = LocalDate.parse(month)
+            assertEquals(2100L, GoalTargets(300).target(GoalPeriod.WEEK, date))
+            assertEquals(expected, GoalTargets(300).target(GoalPeriod.MONTH, date))
+        }
+    }
+
+    @Test fun greenCheckRequiresAPositiveTargetAndMeasuredNetGain() {
+        assertFalse(goalReached(null, 300))
+        assertFalse(goalReached(0, 0))
+        assertFalse(goalReached(-30, 300))
+        assertFalse(goalReached(299, 300))
+        assertTrue(goalReached(300, 300))
+        assertTrue(goalReached(301, 300))
+    }
+
+    @Test fun dailyWeeklyAndMonthlyCompletionAreIndependentAcrossAccountsAndCalendarReset() {
+        val day = LocalDate.of(2026, 5, 31)
+        val zone = ZoneId.systemDefault()
+        fun time(date: LocalDate) = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val events = listOf(day.withDayOfMonth(1).minusDays(1) to 1000,
+            GoalPeriod.WEEK.start(day).minusDays(1) to 8000, day.minusDays(1) to 9900, day to 10200)
+        File(context.filesDir, "activity_stats.log").writeText(events.joinToString("\n") { (date, n) ->
+            "${time(date)}\tF\tone\t$n"
+        } + "\n${time(day)}\tF\ttwo\t30000")
+        val goals = GoalTargets(300)
+        val readings = ActivityStats.goalProgress(context, listOf("one", "two"), day)
+        fun reached(user: String, period: GoalPeriod) =
+            goalReached(readings.getValue(user).getValue(period).followers, goals.target(period, day))
+        assertTrue(reached("one", GoalPeriod.DAY))
+        assertTrue(reached("one", GoalPeriod.WEEK))
+        assertFalse(reached("one", GoalPeriod.MONTH))
+        assertFalse(reached("two", GoalPeriod.DAY))
+        val fresh = ActivityStats.goalProgress(context, listOf("one"), day.plusDays(1)).getValue("one")
+        assertTrue(fresh.values.all { it.followers == null })
     }
 }

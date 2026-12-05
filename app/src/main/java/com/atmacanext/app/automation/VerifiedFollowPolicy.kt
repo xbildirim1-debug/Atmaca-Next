@@ -31,12 +31,6 @@ internal object VerifiedFollowPolicy {
         elapsedMs >= 7_000L -> VerifiedFollowOutcome.UNKNOWN
         else -> VerifiedFollowOutcome.WAIT
     }
-    fun nextStreak(previous: Int, outcome: VerifiedFollowOutcome): Int = when (outcome) {
-        VerifiedFollowOutcome.REVERTED -> previous + 1
-        VerifiedFollowOutcome.SUCCESS, VerifiedFollowOutcome.NO_EFFECT, VerifiedFollowOutcome.UNKNOWN -> 0
-        VerifiedFollowOutcome.WAIT -> previous
-    }
-    fun stopAccount(streak: Int): Boolean = streak >= 3
     fun nextSource(candidates: Collection<String>, own: String, visited: Set<String>,
                    random: kotlin.random.Random = kotlin.random.Random.Default): String? =
         candidates.filter { it.isNotBlank() && it != own && it !in visited }.distinct().randomOrNull(random)
