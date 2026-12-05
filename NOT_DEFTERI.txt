@@ -1,3 +1,16 @@
+# Atmaca Next 27.82 · 6 Aralık 2026
+
+Android 13 cihaz kaydında uzun videonun altında işlem çubuğu gizli. Yaklaşık 53. saniyedeki kısa kaydırma üst başlığı ekran dışına taşıyor. Görünen sıra gönderinin saat ve görüntülenme satırı, eylem düğmeleri, Alakalı ve Alıntıları görüntüle, sabit yanıt alanı. Videoda erişilebilirlik ağacı ve çalışma günlüğü bulunmadığından önceki bekleyişin tek bir nedeni doğrulanamıyor.
+
+Bağlantıyla açılmış gönderide üst başlık gizlenince motor aynı X penceresini ve sabit yanıt alanını kontrol eder. Uzun medyada kısa dikey sürüklemeler kullanır. Parmağı kaldırmadan kısa bir süre tutar ve sonraki adımı güncel ekrandan belirler. Gönderi zamanı görünüyorsa kaydırma mesafesi küçülür. Ayrı metin öğelerine bölünmüş saat ve tarih aynı satırda okunabilir. İşlemler ana gönderinin zaman bilgisinin hemen altına, yanıt alanının ve ilk yorumun üstüne sınırlandırılır. Başlıkta Abone ol görülen akış kartında paylaşım bağlantısı doğrulandıktan sonra tekrar başa kaydırmak gerekmez. Uygulama gerçek görünür Takip et düğmesini önceki sırayla işler. Bağlantı görevinde ekran ağacı tıklanacak düğmeyi bulmak için ikinci kez dolaşılmaz.
+
+Kaynak commit'i 9902a6066fc4b9e80e39028271249492b91bd361. Kaynak dalı fix/27.82-gonderi-kaydirma. Değişen akış LinkedPostEngagement, LinkedPostViewport, ListGesture ve ilgili erişilebilirlik çağrıları. Yeni regresyonlar uzun video, başlığın gizlenmesi, kaydırma bitişi, kısmen örtülü düğmeler, bölünmüş zaman satırı ve yorum sınırını kapsar.
+
+Uygulama com.atmacanext.v258 sürüm 27.82 (230). 1058 birim testi geçti, 11 yeni test. Lint hata sayısı 0, uyarı sayısı 63. İki tarihi v5 şeması için geçiş testi başarılı. APK 27.81 ile aynı yayın sertifikasına sahiptir. Android 13 için APK imzası, v2/v3 şemaları, manifest ve 16 KiB hizalama doğrulandı. Bu sürüm fiziksel telefonda canlı X ile denenmedi. Telefonda işlem süresi ölçülmedi. İmzalı dosyalar sohbet teslimi için hazırlandı.
+
+APK SHA-256 ed7b574edf6468b0c0608c8a1da5b83eb7d6540430a8989a39ab7535fc7c7822
+Yayın sertifikası SHA-256 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765
+
 # Atmaca Next 27.81 · Yeni imza · 6 Aralık 2026
 
 Kullanıcının isteğiyle sürüm 27.81 için yeni bir Android uygulama imza anahtarı oluşturuldu. Mevcut 27.80 ve kullanıcı tarafından sağlanan 27.73 APK aynı eski sertifikaya sahip. Yeni APK'nın paket adı com.atmacanext.v258 ve sürüm kodu 229. Kurulu 27.80 bu APK'yı yerinde güncelleme olarak kabul etmez. Eski kurulum kaldırılırsa Atmaca'nın yerel görevleri ve ayarları silinir.
