@@ -3,10 +3,11 @@ package com.atmacanext.app.automation
 import com.atmacanext.app.automation.TweetEngagementEvidence.Action
 
 /** One instance per opened link and acting account. A tap is issued once and verified on a later frame. */
-internal class LinkedPostEngagement(private val link: PostLink, startedAt: Long) {
+internal class LinkedPostEngagement(val link: PostLink, startedAt: Long) {
     sealed interface Step {
         data class Tap(val index: Int, val label: String) : Step
         data class Stop(val reason: String) : Step
+        data object OpenHttps : Step
         data object CloseMenu : Step
         data object Scroll : Step
         data object Wait : Step
@@ -22,13 +23,29 @@ internal class LinkedPostEngagement(private val link: PostLink, startedAt: Long)
     private var pending = false
     private var confirmedMenu = false
     private var alreadyReposted = false
+    val reachedPost: Boolean get() = author != null
+    private var fallbackUsed = false
+    private val fallbackAt = startedAt + NATIVE_WAIT
     private var deadline = startedAt + OPEN_TIMEOUT
     private var scrolls = 0
     private var lastViewport: Int? = null
     private var unchanged = 0
 
+    fun openHttps(now: Long): Step {
+        if (fallbackUsed || reachedPost) return Step.Wait
+        fallbackUsed = true
+        deadline = now + OPEN_TIMEOUT
+        return Step.OpenHttps
+    }
+
+    private fun waitForPost(now: Long): Step =
+        if (!reachedPost && !fallbackUsed && now >= fallbackAt) openHttps(now) else Step.Wait
+
     fun read(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?, now: Long): Step {
-        if (now >= deadline) return Step.Stop("Gönderi veya işlem sonucu doğrulanamadı. X ekranını kontrol et.")
+        if (now >= deadline) {
+            val reason = if (reachedPost) "Gönderide işlem sonucu doğrulanamadı" else "Hedef gönderi açılamadı"
+            return Step.Stop("$reason. Gönderi ${link.id}, ekran $screen. X ekranını kontrol et.")
+        }
         val repostPending = position == sequence.lastIndex && pending
         if (popup !in setOf(PopupType.NONE, PopupType.UNKNOWN_DIALOG, PopupType.ACTION_CONFIRMATION))
             return Step.Stop("X bir uyarı gösterdi ($popup). Gönderiyi kontrol et.")
@@ -44,20 +61,21 @@ internal class LinkedPostEngagement(private val link: PostLink, startedAt: Long)
             deadline = now + ACTION_TIMEOUT
             return Step.Tap(index, "Yeniden gönder onayı")
         }
-        if (popup != PopupType.NONE || screen !in setOf(XScreen.TWEET_DETAIL, XScreen.UNKNOWN) || windowId == null) return Step.Wait
-        if (nodes.none { it.visible && labels(it).any(CommentDetailEvidence::isTitle) }) return Step.Wait
+        if (popup != PopupType.NONE || screen in setOf(XScreen.ACCOUNT_SWITCHER, XScreen.DIALOG) || windowId == null) return Step.Wait
+        if (screen !in setOf(XScreen.TWEET_DETAIL, XScreen.UNKNOWN)) return waitForPost(now)
+        if (nodes.none { it.visible && labels(it).any(CommentDetailEvidence::isTitle) }) return waitForPost(now)
         if (window != null && window != windowId) return Step.Wait
 
         val explicitLinks = nodes.asSequence().filter { it.visible &&
             it.viewId?.substringAfterLast('/') in setOf("tweet_detail_permalink", "post_detail_permalink") }
             .flatMap { labels(it).asSequence() }.mapNotNull(PostLink::parse)
-        if (explicitLinks.any { it.id != link.id }) return Step.Wait
+        if (explicitLinks.any { it.id != link.id }) return waitForPost(now)
         val header = CommentDetailEvidence.header(nodes)
         if (headerChecked && header != null && header.handle != author) return Step.Wait
         if (alreadyReposted) return Step.Done
         if (!headerChecked) {
-            if (header == null) return Step.Wait
-            if (link.author != null && link.author != header.handle || author != null && author != header.handle) return Step.Wait
+            if (header == null) return waitForPost(now)
+            if (link.author != null && link.author != header.handle || author != null && author != header.handle) return waitForPost(now)
             author = header.handle
             window = windowId
             val follow = CommentDetailEvidence.actionIndex(nodes, header.handle, VerifiedFollowPolicy.plainFollowLabels)
@@ -144,6 +162,7 @@ internal class LinkedPostEngagement(private val link: PostLink, startedAt: Long)
     private fun labels(n: NodeSnapshot) = listOfNotNull(n.text, n.contentDescription)
 
     private companion object {
+        const val NATIVE_WAIT = 4_000L
         const val OPEN_TIMEOUT = 15_000L
         const val ACTION_TIMEOUT = 8_000L
         const val SEARCH_TIMEOUT = 40_000L

@@ -6,6 +6,13 @@ import java.util.Locale
 internal data class PostLink(val author: String?, val id: String) {
     val url get() = "https://x.com/${author ?: "i"}/status/$id"
 
+    enum class Route { NATIVE, HTTPS }
+
+    fun uri(route: Route): String = when (route) {
+        Route.NATIVE -> "twitter://status?status_id=$id"
+        Route.HTTPS -> url
+    }
+
     companion object {
         private val hosts = setOf("x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com")
         private val path = Regex("^/([A-Za-z0-9_]{1,15}|i/web)/status/([1-9][0-9]{0,19})/?$")

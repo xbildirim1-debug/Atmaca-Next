@@ -766,7 +766,8 @@ object AutomationController {
             return
         }
 
-        if (linkedPost != null && current.accountVerified && current.flowStage == XFlowStage.OPEN_TARGET_LINK) {
+        if (linkedPost != null && current.accountVerified &&
+            current.flowStage in setOf(XFlowStage.OPEN_TARGET_LINK, XFlowStage.PERFORM_LINK_ACTION)) {
             handleLinkedPost(service, root, screen, popup, now)
             return
         }
@@ -1003,9 +1004,17 @@ object AutomationController {
                 } else waitForAccountNavigation(service, now, XScreen.ACCOUNT_DRAWER)
             }
             XScreen.ACCOUNT_DRAWER -> {
-                val activeDrawerAccount = AccountSwitcherInspector.readActiveDrawerAccount(root).username
+                val linkedActor = if (current.taskType == TaskType.LINK_ENGAGEMENT)
+                    AccountSwitcherInspector.visibleDrawerHandle(AccessibilityTree.snapshots(root)) else null
+                val activeDrawerAccount = linkedActor ?: AccountSwitcherInspector.readActiveDrawerAccount(root).username
                 val targetConfirmed = activeDrawerAccount == target
                 if (targetConfirmed) {
+                    // The account switcher's rows are candidates. This is the active account in the drawer.
+                    if (linkedActor == target) {
+                        OperationLog.i("LINK_OPEN", "Hesap menüsünde doğrulandı @$target")
+                        markAccountVerified(service, target)
+                        return
+                    }
                     if (current.taskType == TaskType.COMMENT_QUOTE_TARGETS ||
                         current.taskType == TaskType.TEXT_TWEET ||
                         current.taskType == TaskType.IMAGE_TWEET ||
@@ -1066,7 +1075,7 @@ object AutomationController {
             leavePreviousAccountList(service, screen, now)
             return
         }
-        if (type?.isDiscoveryFollow == true && screen in DISCOVERY_HANDOFF_SCREENS) {
+        if ((type?.isDiscoveryFollow == true || type == TaskType.LINK_ENGAGEMENT) && screen in DISCOVERY_HANDOFF_SCREENS) {
             leavePreviousAccountList(service, screen, now)
             return
         }
@@ -1154,7 +1163,8 @@ object AutomationController {
      *  the task and leaves the finished account's tweet on screen, so the worker
      *  walks that screen off one step at a time. Launch only when X is not in front. */
     private fun openHomeForTask(service: AtmacaAccessibilityService): Boolean {
-        val handoff = _state.value.taskType == TaskType.VERIFIED_FOLLOW || _state.value.taskType?.isDiscoveryFollow == true
+        val type = _state.value.taskType
+        val handoff = type == TaskType.VERIFIED_FOLLOW || type == TaskType.LINK_ENGAGEMENT || type?.isDiscoveryFollow == true
         if (!handoff) return service.launchXHome()
         val root = service.rootInActiveWindow
         return if (root?.packageName?.toString() == "com.twitter.android") true else service.launchXHomeFresh()
@@ -1199,9 +1209,14 @@ object AutomationController {
             TaskType.COMMENTER_FOLLOW, TaskType.RETWEETER_FOLLOW, TaskType.QUOTER_FOLLOW, TaskType.COMMENT_QUOTE_TARGETS -> openDiscoveryTarget(service)
             TaskType.LINK_ENGAGEMENT -> {
                 val link = PostLink.parse(activeTask?.targetUrl) ?: return fail("Gönderi bağlantısı geçersiz")
-                linkedPost = LinkedPostEngagement(link, System.currentTimeMillis())
-                moveStage(XFlowStage.OPEN_TARGET_LINK, "Gönderi bağlantısı X içinde açılıyor")
-                if (!service.launchXWebUrl(link.url, "post")) fail("Gönderi X içinde açılamadı")
+                val flow = LinkedPostEngagement(link, System.currentTimeMillis())
+                linkedPost = flow
+                moveStage(XFlowStage.OPEN_TARGET_LINK, "Hedef gönderi ${link.id} X içinde açılıyor")
+                if (!launchPostRoute(service, link, PostLink.Route.NATIVE)) {
+                    flow.openHttps(System.currentTimeMillis())
+                    if (!launchPostRoute(service, link, PostLink.Route.HTTPS))
+                        return pause("X, gönderi ${link.id} için iki bağlantıyı da açamadı. Bağlantıyı kontrol et.")
+                }
             }
             TaskType.ACCOUNT_ENGAGEMENT -> openPeerProfile(service)
             TaskType.TEXT_TWEET -> {
@@ -1223,11 +1238,27 @@ object AutomationController {
         service.requestAutomationTick(700L)
     }
 
+    private fun launchPostRoute(service: AtmacaAccessibilityService, link: PostLink, route: PostLink.Route): Boolean {
+        val accepted = service.launchLinkedPost(link, route)
+        val current = _state.value
+        OperationLog.i("LINK_OPEN", "hesap=${current.username} gönderi=${link.id} yol=$route istekKabul=$accepted ekran=${current.activeScreen}")
+        return accepted
+    }
+
     private fun handleLinkedPost(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, popup: PopupType, now: Long) {
         val flow = linkedPost ?: return
         val live = AccessibilityTree.nodes(root)
         val nodes = live.map { it.toSnapshot() }
-        val delay = when (val step = flow.read(nodes, screen, popup, root?.windowId, now)) {
+        val step = flow.read(nodes, screen, popup, root?.windowId, now)
+        if (flow.reachedPost && _state.value.flowStage == XFlowStage.OPEN_TARGET_LINK) {
+            moveStage(XFlowStage.PERFORM_LINK_ACTION, "Hedef gönderi ${flow.link.id} açıldı, gönderinin işlemleri kontrol ediliyor")
+        }
+        val delay = when (step) {
+            LinkedPostEngagement.Step.OpenHttps -> {
+                if (!launchPostRoute(service, flow.link, PostLink.Route.HTTPS))
+                    return pause("Hedef gönderinin HTTPS bağlantısı X içinde açılamadı. Bağlantıyı kontrol et.")
+                500L
+            }
             is LinkedPostEngagement.Step.Tap -> {
                 val control = live.getOrNull(step.index)
                 if (control == null || !control.isVisibleToUser || !control.isEnabled || !GestureClick.clickNodeOnly(service, control))
