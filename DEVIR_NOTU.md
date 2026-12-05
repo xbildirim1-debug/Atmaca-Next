@@ -1,3 +1,15 @@
+# Atmaca Next 27.75 · 5 Aralık 2026
+
+Beş hesaplı toplu görevde, dördüncü hesap açık onaylanmış takipçiler listesinde görünür Takip et düğmelerini kaydırarak geçti ve başka profiller açtı. Video davranışı gösteriyor. Paylaşılan 13.44–13.48 kayıtları hesap taraması ve tek görevli farklı bir başlatmayı içeriyor. Dördüncü hesabın erişilebilirlik ağacı kaydedilmemiş.
+
+Onaylı takip artık düğme ile kullanıcıyı aynı görünür satırda eşleştiriyor. Düğme sağda ve kullanıcı adı alt satırdaysa da tanınabiliyor. Satırın tamamı profil açabileceği için yalnız düğmenin kendi sınırına dokunuluyor. Bekleyen istek, geri takip ve zaten takip edilen durumlar ayrı okunuyor. Görev ancak karşılık gelen kişinin sonucu doğrulandığında sayacı artırıyor. Bilinen bir takip geri alınırsa önceki hesap sağlığı denetimi çalışıyor.
+
+Görünür bir düğmenin sahibi belirsizse motor aynı sayfayı tekrar okuyor. Dört saniye boyunca çözülemeyen satır veya yedi saniyede doğrulanamayan dokunma sonrasında ilerleme korunarak görev duraklatılıyor. Kaynak değişimi için açıkça boş bir liste veya uygun hedef görülmeden ardışık iki yerinde kalan kaydırma gerekiyor. Android’in kabul ettiği her kaydırmadan sonra en az 750 ms bekleniyor. Başka profil seçmeden önce liste bir kez daha okunuyor. Doğrulanamayan sekme geçişi liste sonu sayılmıyor. Ek ağ servisi veya arka plan taraması eklenmedi.
+
+Uygulama ve test kaynağı 820959e5fbb694d643c2a0b05a70bd61814ac87d. Çalışma dalı fix/27.75-onayli-liste. Ana dala aktarım PR 17 üzerinden izlenir (https://github.com/xbildirim1-debug/Atmaca-Next/pull/17). AutomationRuntime, NonFollowerFollowingInspector ve yeni VerifiedListFrame takip akışını yürütür. VerifiedList27_75Test satır eşleştirme, hesap sağlığı, kararsız ekran ve kaynak değişim kararlarını kapsar. Derleme sürümü, CI paket isimleri ve teslim kontrolü güncellendi.
+
+Android paketi com.atmacanext.v258, sürüm kodu 223. 995 birim testi geçti, 13 yeni test dahil. Başarısız, hatalı veya atlanan test yok. Lint kritik hata ve hata sayısı sıfır, uyarı sayısı 59. SQLite v5 için iki şema geçişi doğrulandı. APK önceki 27.74 ile aynı sertifikayı taşıyor, v2 imzası ve 16 KiB hizalaması doğrulandı. APK SHA-256 d25d63d897201f73f0b3d66467b17e26e5d60e8a165da61e78d9ea8f115c5bf9. Güncelleme APK’sı ve tam paket sohbet teslimi için hazırlandı. GitHub Releases dosya yüklemesi ayrı yayın oturumu bekliyor. 27.75 fiziksel Android cihazda ve beş canlı X hesabında test edilmedi.
+
 # Atmaca Next 27.74 · 5 Aralık 2026
 
 Paket com.atmacanext.v258, versionCode 222. Kaynak ve test commit’i 2cc922bc0d760404c4df88aaf0e8133c57614590. Çalışma dalı feature/27.74-takipci-hedefleri. Ana dal için PR 16 https://github.com/xbildirim1-debug/Atmaca-Next/pull/16

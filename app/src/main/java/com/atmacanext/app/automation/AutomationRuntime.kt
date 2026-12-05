@@ -268,6 +268,7 @@ object AutomationController {
     private val verifiedSourceCandidates = LinkedHashSet<String>()
     private var verifiedFollowingObservedAt = 0L
     private var verifiedFollowingStableAt = 0L
+    private val verifiedPaging = VerifiedListPaging()
     private var followHealth = VerifiedFollowHealth()
     private var knownVerifiedFollows: Set<String>? = null
     private var cycleStartProgress = 0
@@ -764,6 +765,12 @@ object AutomationController {
                 return
             }
             if (loadingSince == 0L) loadingSince = now
+            if (current.taskType == TaskType.VERIFIED_FOLLOW && current.flowStage == XFlowStage.PROCESS_VERIFIED_FOLLOW) {
+                verifiedPaging.reset()
+                if (now - loadingSince >= 8_000L) pause("X onaylı listesini yükleyemedi. Kaynak ve ilerleme korundu.")
+                else service.requestAutomationTickExact(450L)
+                return
+            }
             if (current.taskType == TaskType.COMMENTER_FOLLOW && current.flowStage == XFlowStage.OPEN_ENGAGER_PROFILE) {
                 if (now - loadingSince >= 8_000L) retryNavigationWithDeadline(service, "Yorumcu ekranı yüklenmedi; kullanıcı atlanmadı, ilerleme korundu", System.currentTimeMillis())
                 else service.requestAutomationTick(450L)
@@ -859,15 +866,15 @@ object AutomationController {
             return
         }
 
-        var verifiedListNodes: List<NodeSnapshot>? = null
+        var verifiedFrame: VerifiedListFrame? = null
         if (current.taskType == TaskType.VERIFIED_FOLLOW && current.accountVerified &&
             current.flowStage == XFlowStage.PROCESS_VERIFIED_FOLLOW) {
             val owner = current.username.orEmpty()
             val history = knownVerifiedFollows ?: ConfirmedVerifiedFollows.known(service, owner).also { knownVerifiedFollows = it }
             val buttons = if (screen == XScreen.VERIFIED_FOLLOWERS_LIST) {
-                val list = NonFollowerFollowingInspector.read(root)
-                verifiedListNodes = list.snapshots
-                list.rows.filter { it.evidence.visible && it.evidence.treeComplete }.associate { it.evidence.handle to it.button }
+                val frame = VerifiedListFrame.read(NonFollowerFollowingInspector.capture(root))
+                verifiedFrame = frame
+                frame.rows.associate { it.handle to it.state }
             } else emptyMap()
             if (followHealth.check(buttons, history, now)) {
                 val reverted = followHealth.confirmedReversion
@@ -899,7 +906,7 @@ object AutomationController {
 
         when (current.taskType) {
             TaskType.UNFOLLOW, TaskType.UNFOLLOW_NON_FOLLOWERS -> handleUnfollow(service, root, screen, now)
-            TaskType.VERIFIED_FOLLOW -> handleVerifiedFollow(service, root, screen, now, verifiedListNodes)
+            TaskType.VERIFIED_FOLLOW -> handleVerifiedFollow(service, root, screen, now, verifiedFrame)
             TaskType.COMMENTER_FOLLOW, TaskType.RETWEETER_FOLLOW, TaskType.QUOTER_FOLLOW, TaskType.COMMENT_QUOTE_TARGETS -> handleDiscoveryFollow(service, root, screen, now)
             TaskType.ACCOUNT_ENGAGEMENT -> handleAccountEngagement(service, root, screen, now)
             TaskType.TEXT_TWEET, TaskType.IMAGE_TWEET -> handlePost(service, root, screen, now)
@@ -1589,7 +1596,7 @@ object AutomationController {
     }
 
     private fun handleVerifiedFollow(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen,
-                                     now: Long, verifiedListNodes: List<NodeSnapshot>?) {
+                                     now: Long, verifiedFrame: VerifiedListFrame?) {
         val current = _state.value
         when (current.flowStage) {
             XFlowStage.OPEN_VERIFIED_OWN_PROFILE -> {
@@ -1700,7 +1707,15 @@ object AutomationController {
                     return
                 }
                 val own = XIdentityDetector.normalizeUsername(current.username.orEmpty())
-                val nodes = AccessibilityTree.snapshots(root)
+                val tree = NonFollowerFollowingInspector.capture(root)
+                val frame = VerifiedListFrame.read(tree)
+                if (frame.target(own, processedHandles, skippedHandles) != null || frame.unresolved ||
+                    frame.rows.isEmpty() && !frame.empty) {
+                    moveStage(XFlowStage.PROCESS_VERIFIED_FOLLOW, "Kaynak değiştirmeden önce güncellenen onaylı liste okunuyor")
+                    service.requestAutomationTickExact(150L)
+                    return
+                }
+                val nodes = tree.map { it.snapshot }
                 val viewport = root?.let { android.graphics.Rect().also(it::getBoundsInScreen) }
                 val visible = VerifiedSourcePolicy.visible(nodes, own, sourceHandles, viewport)
                 val source = VerifiedSourcePolicy.choose(visible, verifiedSourceCandidates, own, sourceHandles)
@@ -1734,7 +1749,7 @@ object AutomationController {
                 service.requestAutomationTickExact(160L)
             }
             XFlowStage.OPEN_SOURCE_PROFILE -> {
-                val source = sourceHandle ?: return nextVerifiedSource(service, "Kaynak takipçi kayboldu")
+                val source = sourceHandle ?: return pause("Kaynak kullanıcı adı kayboldu. İlerleme korundu.")
                 if (screen == XScreen.PROFILE && XIdentityDetector.detectProfileHandle(root) == source) {
                     sourceHandles += source
                     if (performStep(service, root, screen, "open_source_followers", source) { XUiActions.clickProfileFollowers(service, root) }) {
@@ -1766,26 +1781,29 @@ object AutomationController {
                     RelationshipTabInspector.selectedTab(root) == RelationshipTabInspector.OTHER) {
                     moveStage(XFlowStage.OPEN_VERIFIED_TAB, "Onaylı Takipçiler sekmesi aranıyor")
                     service.requestAutomationTick(150L)
-                } else if (stageTimedOut(now)) nextVerifiedSource(service, "Kaynak takipçinin takipçileri açılamadı")
+                } else if (stageTimedOut(now)) pause("Kaynak takipçinin listesi açılamadı. İlerleme korundu.")
                 else service.requestAutomationTick(TICK_MS)
             }
             XFlowStage.OPEN_VERIFIED_TAB -> {
                 if (screen == XScreen.VERIFIED_FOLLOWERS_LIST) {
                     moveStage(XFlowStage.PROCESS_VERIFIED_FOLLOW, "Onaylı Takipçiler doğrulandı; yalnız Takip Et düğmeleri işlenecek")
                     service.requestAutomationTick(150L)
-                } else if (stageAttempts >= 6) {
-                    nextVerifiedSource(service, "Bu kaynakta Onaylı Takipçiler sekmesi açılamadı")
+                } else if (now - stageStartedAt >= 10_000L) {
+                    pause("Onaylı Takipçiler sekmesi doğrulanamadı. Kaynak ve ilerleme korundu.")
+                } else if (stageAttempts >= 3 || RelationshipTabInspector.selectedTab(root) == RelationshipTabInspector.VERIFIED) {
+                    service.requestAutomationTick(500L)
                 } else {
                     stageAttempts++
                     val clicked = XUiActions.clickVerifiedTab(service, root)
                     val swiped = if (!clicked) ListGesture.right(service, root) else false
                     OperationLog.i("NAV", "onaylı sekme click=$clicked swipe=$swiped attempt=$stageAttempts")
-                    nextActionNotBefore = now + 160L
-                    service.requestAutomationTickExact(160L)
+                    nextActionNotBefore = now + 900L
+                    service.requestAutomationTickExact(900L)
                 }
             }
             XFlowStage.PROCESS_VERIFIED_FOLLOW -> {
                 if (screen != XScreen.VERIFIED_FOLLOWERS_LIST) {
+                    verifiedPaging.reset()
                     if (screen == XScreen.UNKNOWN ||
                         RelationshipTabInspector.selectedTab(root) == RelationshipTabInspector.VERIFIED) {
                         service.requestAutomationTick(400L)
@@ -1808,34 +1826,43 @@ object AutomationController {
                     finishCycleOrTask(service, "Onaylı takip döngü limiti tamamlandı")
                     return
                 }
-                VerifiedSourcePolicy.visible(verifiedListNodes ?: AccessibilityTree.snapshots(root),
-                    XIdentityDetector.normalizeUsername(current.username.orEmpty()), sourceHandles).forEach { handle ->
-                    if (verifiedSourceCandidates.size < 200) verifiedSourceCandidates += handle
+                val frame = verifiedFrame ?: return pause("Onaylı liste okunamadı. İlerleme korundu.")
+                val own = XIdentityDetector.normalizeUsername(current.username.orEmpty())
+                frame.handles.forEach { handle ->
+                    if (handle != own && handle !in sourceHandles && verifiedSourceCandidates.size < 200)
+                        verifiedSourceCandidates.add(handle)
                 }
-                val target = XUiActions.findRelationshipTarget(
-                    root,
-                    acceptedLabels = VerifiedFollowPolicy.plainFollowLabels,
-                    excludedHandles = processedHandles + skippedHandles,
-                    fromBottom = false,
-                )
-                if (target != null) {
-                    if (performStep(service, root, screen, "follow_verified", target.handle) { XUiActions.clickRelationship(service, target) }) {
+                val target = frame.target(own, processedHandles, skippedHandles)
+                when (verifiedPaging.decide(frame, target, now)) {
+                    VerifiedListPaging.Action.TAP -> {
+                        val row = requireNotNull(target)
+                        val bounds = row.bounds
+                        val accepted = GestureClick.gestureTapAt(service, bounds.exactCenterX(), bounds.exactCenterY())
+                        OperationLog.i("VERIFIED_LIST", "hesap=@$own hedef=@${row.handle} düğmeyeDokunma=$accepted")
+                        if (!accepted) return pause("@${row.handle} için takip düğmesine dokunulamadı. Liste korundu.")
                         verifiedFollowingObservedAt = 0L
                         verifiedFollowingStableAt = 0L
-                        pendingAction = PendingAction(PendingKind.FOLLOW, target.handle)
-                        _state.value = current.copy(status = RuntimeStatus.VERIFYING, lastActionAt = now, message = "@${target.handle} takip sonucu doğrulanıyor")
-                        service.requestAutomationTickExact(40L)
+                        pendingAction = PendingAction(PendingKind.FOLLOW, row.handle)
+                        _state.value = current.copy(status = RuntimeStatus.VERIFYING, lastActionAt = now,
+                            message = "@${row.handle} takip sonucu doğrulanıyor")
+                        service.requestAutomationTickExact(300L)
                     }
-                    return
-                }
-                val moved = scrollForwardAndTrack(service, root)
-                if (!moved) {
-                    listEndStable++
-                    if (listEndStable >= 2) {
-                        nextVerifiedSource(service, "Bu kaynakta Takip Et kalmadı")
+                    VerifiedListPaging.Action.WAIT -> service.requestAutomationTickExact(350L)
+                    VerifiedListPaging.Action.PAUSE -> {
+                        OperationLog.w("VERIFIED_LIST", "hesap=@$own eşleşen=${frame.rows.size} belirsiz=${frame.unresolved}")
+                        pause("Onaylı listedeki düğmeler kullanıcı adlarıyla eşleştirilemedi. İlerleme korundu.")
                     }
+                    VerifiedListPaging.Action.SCROLL -> {
+                        if (!dispatchListScroll(service, root, forward = true))
+                            return pause("Android listeyi kaydıramadı. Onaylı liste ve ilerleme korundu.")
+                        verifiedPaging.dispatched(frame.signature, now)
+                        listScrolls++
+                        _state.value = current.copy(status = RuntimeStatus.RUNNING, listScrolls = listScrolls)
+                        nextActionNotBefore = now + VerifiedListPaging.SETTLE_MS
+                        service.requestAutomationTickExact(VerifiedListPaging.SETTLE_MS)
+                    }
+                    VerifiedListPaging.Action.END -> nextVerifiedSource(service, "Onaylı listenin sonu doğrulandı")
                 }
-                service.requestAutomationTickExact(80L)
             }
             else -> recoverOperation(service, "Onaylı takip state'i tutarsızlaştı")
         }
@@ -2983,11 +3010,9 @@ object AutomationController {
                 recordSuccess(service, "@$handle")
             }
             VerifiedFollowOutcome.NO_EFFECT, VerifiedFollowOutcome.UNKNOWN -> {
-                skippedHandles.add(handle)
                 pendingAction = null
-                _state.value = _state.value.copy(status = RuntimeStatus.RUNNING,
-                    message = "@$handle takip sonucu doğrulanamadı, işlem sayılmadı")
-                service.requestAutomationTickExact(300L)
+                OperationLog.w("VERIFIED_LIST", "@$handle takip doğrulanamadı durum=$button sonuç=$outcome")
+                pause("@$handle için takip sonucu doğrulanamadı. İşlem sayılmadı, liste ve ilerleme korundu.")
             }
             VerifiedFollowOutcome.WAIT, VerifiedFollowOutcome.REVERTED -> service.requestAutomationTickExact(300L)
         }
@@ -3804,6 +3829,7 @@ object AutomationController {
     }
 
     private fun moveStage(stage: XFlowStage, message: String) {
+        verifiedPaging.reset()
         discoveryPageGeneration++; discoveryPagination.reset(); discoveryPageResult = null
         stageStartedAt = System.currentTimeMillis()
         stageAttempts = 0
@@ -4019,6 +4045,7 @@ object AutomationController {
     }
 
     private fun resetOperationNavigation() {
+        verifiedPaging.reset()
         resetNonFollowerNavigation()
         discoveryPageGeneration++; discoveryPagination.reset(); discoveryPageResult = null; repostListWindow = null
         quoteReplyPost = null
