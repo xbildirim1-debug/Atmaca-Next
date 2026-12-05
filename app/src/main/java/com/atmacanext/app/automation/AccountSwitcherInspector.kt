@@ -73,6 +73,20 @@ object AccountSwitcherInspector {
     fun parseDrawerStats(rawLabels: List<String>): ProfileStats =
         ProfileStatParser.parse(rawLabels).let { ProfileStats(it.followers, it.following) }
 
+    /** Restrict an acting-account shortcut to the header above the drawer's Profile entry. */
+    internal fun visibleDrawerHandle(nodes: List<NodeSnapshot>): String? {
+        val profile = nodes.filter { n -> n.visible && n.bounds.bottom > n.bounds.top &&
+            listOfNotNull(n.text, n.contentDescription).any { XUiVocabulary.normalize(it) in XUiVocabulary.profileEntryLabels }
+        }.minByOrNull { it.bounds.top } ?: return null
+        val viewport = nodes.filter { it.visible }.maxOfOrNull { it.bounds.right } ?: return null
+        val handles = nodes.asSequence().filter { n ->
+            val b = n.bounds
+            n.visible && !n.editable && b.bottom > b.top && b.right > b.left &&
+                b.bottom <= profile.bounds.top && b.left < viewport / 2
+        }.mapNotNull(AccountSheetEvidence::rowHandle).distinct().toList()
+        return handles.singleOrNull()
+    }
+
     fun readActiveDrawerAccount(root: AccessibilityNodeInfo?): DrawerAccountSnapshot =
         readDrawerAccount(root)
 

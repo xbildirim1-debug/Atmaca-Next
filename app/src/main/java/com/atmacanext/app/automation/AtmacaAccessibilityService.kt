@@ -248,6 +248,15 @@ open class AtmacaAccessibilityService : AccessibilityService() {
     fun launchXFollowing(handle:String):Boolean=launchXUrl(handle,"following") { "https://x.com/$it/following" }
     fun launchXFollowers(handle:String):Boolean=launchXUrl(handle,"followers") { "https://x.com/$it/followers" }
 
+    internal fun launchLinkedPost(link: PostLink, route: PostLink.Route): Boolean {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link.uri(route))).apply {
+            setPackage(X_PACKAGE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        // Each attempt belongs to a verified account. Two accounts may open the very same post.
+        return startSafely(intent, "post/$route/${link.id}", throttle = false)
+    }
+
     fun launchXWebUrl(url: String, key: String = "target"): Boolean {
         val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return false
         if (uri.scheme !in setOf("https", "http") || uri.host?.lowercase() !in setOf("x.com", "www.x.com", "twitter.com", "www.twitter.com")) return false
@@ -617,10 +626,10 @@ open class AtmacaAccessibilityService : AccessibilityService() {
     }
     fun isOutsideSuppressed(now:Long=System.currentTimeMillis()):Boolean=now<suppressOutsideUntil
 
-    private fun startSafely(intent:Intent,why:String):Boolean {
+    private fun startSafely(intent:Intent,why:String,throttle:Boolean = true):Boolean {
         returnGeneration.incrementAndGet() // Cancel old return attempts even when an X launch is throttled.
         val now=System.currentTimeMillis()
-        if (why==lastLaunchKey && now-lastLaunchAt<RELAUNCH_GAP_MS) return true
+        if (throttle && why==lastLaunchKey && now-lastLaunchAt<RELAUNCH_GAP_MS) return true
         return try {
             startActivity(intent); lastLaunchAt=now; lastLaunchKey=why; suppressOutsideUntil=now+OUTSIDE_SUPPRESS_MS
             OperationLog.i("NAV","X acildi: $why"); true
