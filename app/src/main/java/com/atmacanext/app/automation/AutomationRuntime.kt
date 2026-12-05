@@ -504,6 +504,7 @@ object AutomationController {
     }
 
     fun pause(reason: String = "Görev duraklatıldı") {
+        ForegroundPostOpener.cancel()
         navigationRecoveryReturning = false
         unfollowRecoveryReturning = false
         val current = _state.value
@@ -585,6 +586,18 @@ object AutomationController {
         }
         if (current.flowStage == XFlowStage.WAIT_INTERVAL) {
             handleIntervalWait(service, System.currentTimeMillis())
+            return
+        }
+        val flow = linkedPost
+        if (flow != null && flow.opening && current.flowStage == XFlowStage.OPEN_TARGET_LINK) {
+            val surface = packageName ?: "Android geçişi"
+            val now = System.currentTimeMillis()
+            when (val step = flow.outsideBeforeArrival(now, surface, packageName == service.packageName)) {
+                is LinkedPostEngagement.Step.Open -> beginForegroundPostLaunch(service, flow, step.route)
+                is LinkedPostEngagement.Step.Stop -> return pause(step.reason)
+                else -> Unit
+            }
+            service.requestAutomationTickExact(500L)
             return
         }
         if (linkedPost != null || pendingAction != null) {
@@ -1233,11 +1246,33 @@ object AutomationController {
         service.requestAutomationTick(700L)
     }
 
-    private fun launchPostRoute(service: AtmacaAccessibilityService, link: PostLink, route: PostLink.Route): Boolean {
-        val accepted = service.launchLinkedPost(link, route)
-        val current = _state.value
-        OperationLog.i("LINK_OPEN", "hesap=${current.username} gönderi=${link.id} yol=$route istekKabul=$accepted ekran=${current.activeScreen}")
-        return accepted
+    private fun beginForegroundPostLaunch(service: AtmacaAccessibilityService, flow: LinkedPostEngagement, route: PostLink.Route) {
+        val session = _state.value.sessionId ?: return pause("Gönderi görevinin oturumu bulunamadı")
+        fun active(): Boolean {
+            val state = _state.value
+            return state.sessionId == session && state.accountVerified && state.flowStage == XFlowStage.OPEN_TARGET_LINK &&
+                state.status != RuntimeStatus.PAUSED && state.status !in terminalStatuses()
+        }
+        val request = ForegroundPostOpener.Request(flow.link, route, ::active) { accepted ->
+            service.runOnAutomationThread {
+                if (active() && linkedPost === flow) {
+                    flow.activityResult(route, accepted, System.currentTimeMillis())
+                    service.requestAutomationTickExact(0L)
+                }
+            }
+        }
+        OperationLog.i("LINK_OPEN", "Gönderi=${flow.link.id} yol=$route; Atmaca penceresi bekleniyor")
+        ForegroundPostOpener.offer(request)
+        fun failed() {
+            service.runOnAutomationThread {
+                if (active() && linkedPost === flow && ForegroundPostOpener.pending.value === request)
+                    pause("Gönderi bağlantısını açmak için Atmaca penceresine ulaşılamadı")
+            }
+        }
+        val queued = service.bringAtmacaWhile({ active() && ForegroundPostOpener.pending.value === request }) { shown ->
+            if (!shown) failed()
+        }
+        if (!queued) failed()
     }
 
     private fun handleLinkedPost(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, popup: PopupType, now: Long) {
@@ -1254,15 +1289,9 @@ object AutomationController {
                 OperationLog.i("LINK_OPEN", "Hesap menüsünü kapatma isteği kabul=$accepted; ekrandan çıkış bekleniyor")
                 400L
             }
-            LinkedPostEngagement.Step.OpenNative -> {
-                OperationLog.i("LINK_OPEN", "Gönderi açılışı için X ekranı doğrulandı: $screen")
-                if (!launchPostRoute(service, flow.link, PostLink.Route.NATIVE)) flow.nativeRequestRejected()
+            is LinkedPostEngagement.Step.Open -> {
+                beginForegroundPostLaunch(service, flow, step.route)
                 400L
-            }
-            LinkedPostEngagement.Step.OpenHttps -> {
-                if (!launchPostRoute(service, flow.link, PostLink.Route.HTTPS))
-                    return pause("Hedef gönderinin HTTPS bağlantısı X içinde açılamadı. Bağlantıyı kontrol et.")
-                500L
             }
             is LinkedPostEngagement.Step.Tap -> {
                 val control = live.getOrNull(step.index)
@@ -4134,6 +4163,7 @@ object AutomationController {
     }
 
     private fun resetOperationNavigation() {
+        ForegroundPostOpener.cancel()
         linkedPost = null
         verifiedPaging.reset()
         resetNonFollowerNavigation()
