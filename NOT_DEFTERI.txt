@@ -1,3 +1,15 @@
+# Atmaca Next 27.81 · Yeni imza · 6 Aralık 2026
+
+Kullanıcının isteğiyle sürüm 27.81 için yeni bir Android uygulama imza anahtarı oluşturuldu. Mevcut 27.80 ve kullanıcı tarafından sağlanan 27.73 APK aynı eski sertifikaya sahip. Yeni APK'nın paket adı com.atmacanext.v258 ve sürüm kodu 229. Kurulu 27.80 bu APK'yı yerinde güncelleme olarak kabul etmez. Eski kurulum kaldırılırsa Atmaca'nın yerel görevleri ve ayarları silinir.
+
+APK SHA-256: 8ccfd7a8810b987ad0eac0bc55d5ad1f47330f9c039090799d76341dd01c4938
+Yeni yayın sertifikasının SHA-256 değeri: 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765
+Önceki yayın sertifikasının SHA-256 değeri: b52d8a15d0dbeb9e16ee7629aa44c026a991c4b8374eaf61134d1556f0da21fa
+
+APK, fd1fe9812406908a606651ddc63db94828fde32e uygulama kodunun test edilmiş release çıktısının imzalanmasıyla hazırlandı. İmzalamadan önce mevcut olan bütün APK girdileri bayt düzeyinde karşılaştırıldı. Android 13 için imza, v2/v3 şemaları, paket kimliği ve 16 KiB hizalama doğrulandı. 1.047 testin sonuçları pakette yer alıyor. Fiziksel telefon ve canlı X testi bekliyor. Gönderi kartını açma ve numarasını doğrulama düzeltmesi bu sürümdedir.
+
+Sonraki sürümlerde aynı sertifika için özel imza yedeği ve parolası ayrı saklanır. İmza deposu türü PKCS12, anahtar takma adı atmaca-next-2026. Bu iki özel dosya kullanıcıya ayrı teslim edilir.
+
 # Atmaca Next 27.81 · 5 Aralık 2026
 
 Android 13 kaydında Atmaca 23.21.47'de HTTPS, 23.21.55'te yerel gönderi bağlantısını ön plandaki penceresinden açtı. X iki isteğin ardından ana akış gösterdi. Ekran görüntüsünde gönderi numarası görünmüyor. 23.22.05'te ekran kapandı ve görev durakladı.

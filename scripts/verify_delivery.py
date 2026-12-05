@@ -65,6 +65,7 @@ assert "androidx.startup.InitializationProvider" not in providers
 signature = (dist / "SIGNATURE.txt").read_text()
 cert = re.search(r"Signer #1 certificate SHA-256 digest:\s*([a-fA-F0-9]{64})", signature).group(1).lower()
 reference = "b52d8a15d0dbeb9e16ee7629aa44c026a991c4b8374eaf61134d1556f0da21fa"
+current_release = "0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765"
 apk = next(dist.glob("*.apk"))
 with zipfile.ZipFile(apk) as archive:
     assert archive.testzip() is None, "APK CRC failed"
@@ -78,6 +79,7 @@ summary = {
     "tests": counts, "new_suites": new_suites, "lint": lint,
     "migration": "PASS: both historical v5 layouts preserved",
     "signing_cert_sha256": cert, "matches_uploaded_27_64_certificate": cert == reference,
+    "matches_27_81_release_certificate": cert == current_release,
     "apk": {"filename": apk.name, "bytes": apk.stat().st_size,
             "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "crc": "PASS"}
 }
@@ -85,7 +87,8 @@ summary = {
 with (dist / "NOT_DEFTERI.txt").open("a") as notes:
     notes.write("\nGercek APK sertifikasi SHA256: " + cert + "\n")
     notes.write("Kullanicinin 27.64 APK'si ile ayni sertifika: " + str(cert == reference) + "\n")
-    if cert != reference:
-        notes.write("Bu CI APK kullanicinin 27.64 APK'si uzerine dogrudan guncelleme olarak kurulamaz. "
-                    "Mevcut uygulamayi kaldirmak yerel kayitlari siler. Ozel imzali uyumlu APK teslimi bekliyor.\n")
+    if cert == current_release:
+        notes.write("APK, 27.81 ile başlayan yeni yayın anahtarıyla imzalandı. Eski imzalı 27.80 kurulumuna yerinde güncelleme yapılamaz.\n")
+    elif cert != reference:
+        notes.write("Bu APK farklı bir sertifika kullanıyor. 27.80 veya yeni yayın imzalı 27.81 üzerine kurulamaz.\n")
 print("BUILD_VERIFICATION=" + json.dumps(summary, ensure_ascii=False), flush=True)
