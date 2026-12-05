@@ -1,3 +1,18 @@
+# Atmaca Next 27.78 · 5 Aralık 2026
+
+Kullanıcının 50 saniyelik Android ekran kaydında yeni gönderi görevi beş hesap için doğru bağlantıyla kaydediliyor. Yaklaşık 27. saniyede seçilen hesap menüde görünüyor. 28. saniyede açılan kendi profili kaydın sonuna kadar ekranda kalıyor. Kullanıcının gönderdiği metin log 17.13 ve 17.39'daki VERIFIED_FOLLOW oturumlarını gösteriyor. Videodaki 19.30 çalıştırmasına ait LINK_OPEN kaydı elimizde yok. Android'in ilk isteği alıp almadığı videodan belirlenemiyor.
+
+27.77, gönderi görevi için menüde eşleşen hesabın kendi profilini ayrıca açıyor ve tek HTTPS isteği gönderiyordu. 27.78'de Profil satırının üstündeki görünür, tek @kullanıcı adı görev hesabıyla eşleştiğinde X'in hesap menüsünden gönderiye geçilir. Menü başlığı okunamıyorsa mevcut hesap doğrulaması sürer. Gönderi numarasını taşıyan Android bağlantısı com.twitter.android paketine ACTION_VIEW ile iletilir. Ekranda hedefin başlığı ve yazar bilgisi izlenir. X sunarsa gönderinin erişilebilir bağlantısındaki numara da karşılaştırılır. Android ilk isteği reddederse hemen, kabul ettikten sonra hedef yaklaşık dört saniye içinde görünmezse uygun X yüzeyinde bir kez HTTPS yolu denenir. Hedefteki işlem başladıktan sonra link tekrar açılmaz. Giriş engeli veya X limit uyarısında işlem durur. LINK_OPEN ve FLOW kayıtları seçilen hesap, gönderi numarası, yöntem, son ekran ve hedefe varışın ayırt edilmesini sağlar.
+
+GitHub'da incelenen Android kaynak örnekleri
+Connect-Android ActionAlertRouter.java — https://github.com/Bernie-2016/Connect-Android/blob/53e318f6b5b56863c579d019685a06245c508d4e/app/src/main/java/com/berniesanders/connect/route/ActionAlertRouter.java
+Hromadske GcmIntentService.java — https://github.com/chebTS/hromadske/blob/e9ada3c22a751425b6cd6dc41225b83cfee2dc10/Android/App/src/tv/hromadske/app/gcm/GcmIntentService.java
+
+Kaynak ve test commit'i cd8e9a54a744bad85e0a3c5bcb71c2bdedc92e64. Ana dala aktarım fix/27.78-hedef-gonderi dalı ve PR 20 aracılığıyla izlenir (https://github.com/xbildirim1-debug/Atmaca-Next/pull/20). Değişen kaynaklar PostLink, AccountSwitcherInspector, AtmacaAccessibilityService, AutomationRuntime ve LinkedPostEngagement. LinkedPostLaunch27_78Test, Android sürüm bilgileri, CI paket adları ve teslim denetimi güncellendi.
+
+Android paketi com.atmacanext.v258, sürüm kodu 226. 1021 birim testi geçti. Yeni sekiz test Android URL'sini, menüdeki hesap kimliğini, açık kalan profili, iki açılış yolunu, işlem sonrası yinelenmeyi ve hata durumlarını sınar. Lint hata sayısı sıfır, uyarı sayısı 62. İki eski v5 veritabanı şemasının geçişi doğrulandı. APK imzası 27.77 ile aynı. v2 imzası ve 16 KiB hizalama doğrulandı. APK SHA-256 6af5ba35565a578b6c1ec518a0d3daba06cb5cdf6483c462845d518c55579f64. Fiziksel telefonda 27.78 ile canlı X denemesi bekliyor. İmzalı APK ve tam paket sohbetten teslim edilir. GitHub Releases üzerinde ayrıca yayımlama yetkisi bekliyor.
+
+
 # Atmaca Next 27.77 · 5 Aralık 2026
 
 Yeni görev oluştururken Takip, Etkileşim ve Tweet kategorileri sunulur. Eski kayıtlar görev listesinden yönetilebilir. Etkileşim için hesapları seçip bir X gönderi bağlantısı girmek yeterlidir. Her hesap aynı gönderiyi bir kez açar. Yeni etkileşim görevinde limit, tekrar ve dakika aralığı girişi kaldırıldı.
