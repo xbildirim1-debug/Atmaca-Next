@@ -1,3 +1,16 @@
+# Atmaca Next 27.72 · 5 Aralık 2026
+
+Paket com.atmacanext.v258, versionCode 220. Temel 27.71’in son GitHub kaydı 1050256af8ffad7141f8360b1c5f2a86a8210ee6. Uygulama ve test kaynağı bf1b8966f9651a33148d03580c34c427e54b4184. Çalışma dalı feature/27.72-account-pools-analytics. Ana dal için PR 14: https://github.com/xbildirim1-debug/Atmaca-Next/pull/14
+
+- Hesaplar > Tara, X oturumunu doğruladıktan sonra o hesabın takipçi/takip edilen sayılarını kaydeder. X analiz ekranında üç ay veya 90 gün seçilebiliyorsa görüntülenme ve etkileşim oranını alır. Uygulama dönem seçimini ve iki değeri doğrulamadan kaydetmez. Analiz adımı hesap başına en çok dokuz saniye sürer. Okuma başarısızsa tarama devam eder ve ana sayfa son başarılı ölçümün tarihini gösterir.
+- Ayarlar > Hesap ayarları bölümünde her hesabın konsepti, Gemini üretimi, elle ekleme ve TXT içe aktarma ayrı çalışır. Eski ortak havuz açık bir seçimle istenen hesaba kopyalanabilir. Aynı tweetler aynı hesaba ikinci kez eklenmez. Gemini için kayıtlı API anahtarı gerekir. Üretim kullanıcı isteğiyle başlar, tamamlanan her parti ilgili hesaba yazılır.
+- Tweet görevi manuel metin veya seçilen hesabın havuzunu kullanır. Gönderim onayı ya da yeni, aynı hesap ve metinle eşleşen gönderi görüldüğünde sıra ilerler. X doğrulaması alınamazsa görev bunu belirtir ve sıra korunur.
+- Ayarlar > Hedefler bölümünde net takipçi kazanımı ve Atmaca ile atılan tweet için ayrı değerler kaydedilir. Hafta pazartesi, ay ayın birinde başlar. Boş hafta/ay alanı, günlük hedef çarpı dönemin takvim günü sayısını kullanır. Ayrı değer verilirse o geçerlidir. İlk takipçi ölçümü başlangıçtır. Hedefler ve ilerleme hesabı telefonda tutulur. Grafik ve analiz seçimi X oturumunu değiştirmez.
+- Yorum, Yorum Alıntısı, Yorumcu takip etme ve Retweetçi takip etme yeni görevlerden ve yürütmeden çıkarıldı. Önceki kurulumların bu türdeki kayıtları kuyrukta başlatılmaz. Onaylı kullanıcı takibi ve gönderi paylaşımı kullanılabilir.
+- Hedefler ve grafikler ek ağ isteği üretmez. Boştaki çoklu görev denetimi kuyruk olayını bekler. Bir tweet gönderildiğinde havuz sırası ayrı küçük kayda yazılır. Uygulama geçmişi eklemeli yazılır ve okuma sonucu veri değişene kadar tekrar kullanılır.
+
+Yerel derleme ve teslim denetimi: 969 birim testi geçti. İki tarihsel SQLite 5→6 geçişi doğrulandı. APK önceki 27.71 ile aynı sertifikayı kullanır (SHA-256 b52d8a15d0dbeb9e16ee7629aa44c026a991c4b8374eaf61134d1556f0da21fa). Fiziksel Android/X, canlı Gemini ve pil tüketimi ölçümü yapılmadı. APK SHA-256 7f65db52e4eb26880543821891c740fe720a8416f35233a66da8ac4be452f9c9. Test raporları, imza ve manifest tam pakette yer alır.
+
 27.71 TESLİM VE GERÇEK DOĞRULAMA — 16 Ekim2026
 Yeni görev: Hesaplar Arası Etkileşim. Kullanım: Görevler > + > Hesaplar Arası Etkileşim > en az2hesap seç > döngü/aralık > Oluştur > Görevi Başlat.
 Her hesap seçili diğer hesapların en yeni özgün tweetinde beğeni + yeniden gönder + kaydet durumlarını kontrol eder. Kendi hesabı atlanır.5hesapta20hedef/60işlem kontrolü/tur.
