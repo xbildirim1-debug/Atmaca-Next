@@ -251,7 +251,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
     internal fun launchLinkedPost(link: PostLink, route: PostLink.Route): Boolean {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link.uri(route))).apply {
             setPackage(X_PACKAGE)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         // Each attempt belongs to a verified account. Two accounts may open the very same post.
         return startSafely(intent, "post/$route/${link.id}", throttle = false)
@@ -594,10 +594,14 @@ open class AtmacaAccessibilityService : AccessibilityService() {
 
     /** Close a drawer or sheet without tapping a node. A labeled control in the
      *  account drawer can be the profile header, and tapping it opens the profile. */
-    fun dismissOverlay(): Boolean {
+    fun dismissOverlay(expectedDrawerActor: String? = null): Boolean {
         val root = freshNavigationRoot()
         if (root?.packageName?.toString() != X_PACKAGE) return false
-        val screen = ScreenDetector.detect(root)
+        val nodes = AccessibilityTree.snapshots(root)
+        val screen = ScreenDetector.detect(root, nodes)
+        if (expectedDrawerActor != null && (screen != XScreen.ACCOUNT_DRAWER ||
+            PopupClassifier.classify(nodes) != PopupType.NONE ||
+            AccountSwitcherInspector.visibleDrawerHandle(nodes) != expectedDrawerActor)) return false
         // One extra back after the drawer is already gone finishes X.
         if (screen != XScreen.ACCOUNT_DRAWER && screen != XScreen.ACCOUNT_SWITCHER) {
             OperationLog.w("NAV", "geri atlandı ekran=$screen; telefon ana ekranına çıkılmadı")

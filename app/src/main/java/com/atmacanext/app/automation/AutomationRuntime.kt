@@ -1209,14 +1209,9 @@ object AutomationController {
             TaskType.COMMENTER_FOLLOW, TaskType.RETWEETER_FOLLOW, TaskType.QUOTER_FOLLOW, TaskType.COMMENT_QUOTE_TARGETS -> openDiscoveryTarget(service)
             TaskType.LINK_ENGAGEMENT -> {
                 val link = PostLink.parse(activeTask?.targetUrl) ?: return fail("Gönderi bağlantısı geçersiz")
-                val flow = LinkedPostEngagement(link, System.currentTimeMillis())
-                linkedPost = flow
-                moveStage(XFlowStage.OPEN_TARGET_LINK, "Hedef gönderi ${link.id} X içinde açılıyor")
-                if (!launchPostRoute(service, link, PostLink.Route.NATIVE)) {
-                    flow.openHttps(System.currentTimeMillis())
-                    if (!launchPostRoute(service, link, PostLink.Route.HTTPS))
-                        return pause("X, gönderi ${link.id} için iki bağlantıyı da açamadı. Bağlantıyı kontrol et.")
-                }
+                val actor = XIdentityDetector.normalizeUsername(current.username.orEmpty())
+                linkedPost = LinkedPostEngagement(link, actor, System.currentTimeMillis())
+                moveStage(XFlowStage.OPEN_TARGET_LINK, "Gönderi ${link.id} açılmadan önce X ekranı doğrulanıyor")
             }
             TaskType.ACCOUNT_ENGAGEMENT -> openPeerProfile(service)
             TaskType.TEXT_TWEET -> {
@@ -1254,6 +1249,16 @@ object AutomationController {
             moveStage(XFlowStage.PERFORM_LINK_ACTION, "Hedef gönderi ${flow.link.id} açıldı, gönderinin işlemleri kontrol ediliyor")
         }
         val delay = when (step) {
+            LinkedPostEngagement.Step.CloseAccountDrawer -> {
+                val accepted = service.dismissOverlay(XIdentityDetector.normalizeUsername(_state.value.username.orEmpty()))
+                OperationLog.i("LINK_OPEN", "Hesap menüsünü kapatma isteği kabul=$accepted; ekrandan çıkış bekleniyor")
+                400L
+            }
+            LinkedPostEngagement.Step.OpenNative -> {
+                OperationLog.i("LINK_OPEN", "Gönderi açılışı için X ekranı doğrulandı: $screen")
+                if (!launchPostRoute(service, flow.link, PostLink.Route.NATIVE)) flow.nativeRequestRejected()
+                400L
+            }
             LinkedPostEngagement.Step.OpenHttps -> {
                 if (!launchPostRoute(service, flow.link, PostLink.Route.HTTPS))
                     return pause("Hedef gönderinin HTTPS bağlantısı X içinde açılamadı. Bağlantıyı kontrol et.")

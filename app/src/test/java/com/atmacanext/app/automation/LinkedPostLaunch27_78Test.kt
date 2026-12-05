@@ -7,7 +7,7 @@ import org.junit.Test
 
 class LinkedPostLaunch27_78Test {
     private val link = requireNotNull(PostLink.parse("https://x.com/yazar/status/2129158611418886205?s=19"))
-    private val flow = LinkedPostEngagement(link, 0)
+    private val flow = fromHomeAfterLaunch(link)
     private fun n(label: String, y: Int, x: Int = 20) = NodeSnapshot(label, null, null, "Button", true, true,
         Rect().apply { left = x; right = x + 120; top = y; bottom = y + 40 })
     private fun frame(screen: XScreen, time: Long, nodes: List<NodeSnapshot> = emptyList(), popup: PopupType = PopupType.NONE) =
@@ -32,7 +32,7 @@ class LinkedPostLaunch27_78Test {
 
     @Test fun videoSequenceFallsBackOnceWhenAndroidKeepsShowingTheActingProfile() {
         val own = listOf(n("@acting", 120), n("Profili düzenle", 300))
-        assertEquals(Step.Wait, frame(XScreen.ACCOUNT_DRAWER, 200))
+        assertEquals(Step.Wait, frame(XScreen.HOME, 200))
         assertEquals(Step.Wait, frame(XScreen.PROFILE, 3999, own))
         assertEquals(Step.OpenHttps, frame(XScreen.PROFILE, 4000, own))
         assertEquals(Step.Wait, frame(XScreen.PROFILE, 5000, own))
@@ -43,8 +43,9 @@ class LinkedPostLaunch27_78Test {
     }
 
     @Test fun rejectedNativeIntentCanImmediatelyUseHttpsButOnlyOnce() {
-        assertEquals(Step.OpenHttps, flow.openHttps(35))
-        assertEquals(Step.Wait, flow.openHttps(36))
+        flow.nativeRequestRejected()
+        assertEquals(Step.OpenHttps, frame(XScreen.HOME, 35))
+        assertEquals(Step.Wait, frame(XScreen.HOME, 36))
         assertEquals(Step.Wait, frame(XScreen.HOME, 4500))
         val result = frame(XScreen.HOME, 15_036)
         assertTrue(result is Step.Stop && link.id in result.reason && "HOME" in result.reason)
@@ -53,12 +54,12 @@ class LinkedPostLaunch27_78Test {
     @Test fun directArrivalOrPendingFollowNeverRelaunches() {
         assertTrue(frame(XScreen.TWEET_DETAIL, 500, post()) is Step.Tap)
         assertEquals(Step.Wait, frame(XScreen.PROFILE, 4700))
-        assertEquals(Step.Wait, flow.openHttps(4800))
+        assertEquals(Step.Wait, frame(XScreen.HOME, 4800))
         assertEquals(Step.Wait, frame(XScreen.TWEET_DETAIL, 4900, post()))
     }
 
     @Test fun aDifferentTweetOrAnAccountSheetIsNotAnArrival() {
-        assertEquals(Step.Wait, frame(XScreen.ACCOUNT_SWITCHER, 4200, post()))
+        assertTrue(frame(XScreen.ACCOUNT_SWITCHER, 4200, post()) is Step.Stop)
         assertEquals(Step.OpenHttps, frame(XScreen.TWEET_DETAIL, 4500, post("someone_else")))
         val conflict = n("https://x.com/yazar/status/999", 220).copy(viewId = "post_detail_permalink")
         assertEquals(Step.Wait, frame(XScreen.TWEET_DETAIL, 4800, post() + conflict))

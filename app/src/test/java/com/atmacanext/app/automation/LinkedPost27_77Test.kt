@@ -37,7 +37,7 @@ class LinkedPost27_77Test {
     }
 
     @Test fun followsThenSavesLikesRepostsAndSelectsTheExplicitMenuOptionOnce() {
-        val f = LinkedPostEngagement(link, 0)
+        val f = fromHomeAfterLaunch(link)
         val initial = header + n("Takip et", 490, 135) + meta + bar()
         tap(f.frame(initial, 100), initial, "Takip et")
         assertEquals(Step.Wait, f.frame(initial, 400))
@@ -58,7 +58,7 @@ class LinkedPost27_77Test {
     }
 
     @Test fun longPostScrollsOnlyUntilTheMainToolbarBecomesVisible() {
-        val f = LinkedPostEngagement(link, 0)
+        val f = fromHomeAfterLaunch(link)
         assertEquals(Step.Scroll, f.frame(header + following, 100))
         val short = listOf(title, meta) + bar()
         tap(f.frame(short, 1000), short, "Kaydet")
@@ -66,14 +66,14 @@ class LinkedPost27_77Test {
     }
 
     @Test fun absentFollowIsOptionalAndAlreadySelectedActionsAreNeverUndone() {
-        val f = LinkedPostEngagement(link, 0)
+        val f = fromHomeAfterLaunch(link)
         val all = header + meta + bar(saved = true, liked = true, rt = true)
         for (t in listOf(100L, 900L, 1300L)) assertEquals(Step.Wait, f.frame(all, t))
         assertEquals(Step.Done, f.frame(all, 1700))
     }
 
     @Test fun wrongAuthorAndRepliesCannotReceiveActions() {
-        val f = LinkedPostEngagement(link, 0)
+        val f = fromHomeAfterLaunch(link)
         val other = listOf(title, n("@baska", 90, 140), following, meta) + bar()
         assertEquals(Step.Wait, f.frame(other, 100))
         val reply = header + following + n("Alakalı", 20, 340) + meta + bar()
@@ -82,7 +82,7 @@ class LinkedPost27_77Test {
     }
 
     @Test fun undoMenuConfirmsExistingRepostWithoutTouchingEitherMenuEntry() {
-        val f = LinkedPostEngagement(link, 0)
+        val f = fromHomeAfterLaunch(link)
         val post = header + following + meta + bar(saved = true, liked = true)
         assertEquals(Step.Wait, f.frame(post, 100))
         assertEquals(Step.Wait, f.frame(post, 500))
@@ -94,7 +94,7 @@ class LinkedPost27_77Test {
     }
 
     @Test fun changedPostInSameWindowAndToolbarBehindComposerCannotBeClicked() {
-        val f = LinkedPostEngagement(link, 0)
+        val f = fromHomeAfterLaunch(link)
         assertEquals(Step.Scroll, f.frame(header + following, 100))
         val other = listOf(title, n("@baska", 90, 140), meta) + bar()
         assertEquals(Step.Wait, f.frame(other, 900))
@@ -104,11 +104,11 @@ class LinkedPost27_77Test {
     }
 
     @Test fun unchangedViewportStopsAndUnverifiedTapIsNeverRepeated() {
-        val f = LinkedPostEngagement(link, 0)
+        val f = fromHomeAfterLaunch(link)
         val large = header + following
         repeat(3) { assertEquals(Step.Scroll, f.frame(large, 100L + 1000 * it)) }
         assertTrue(f.frame(large, 3400) is Step.Stop)
-        val other = LinkedPostEngagement(link, 0)
+        val other = fromHomeAfterLaunch(link)
         val ready = large + meta + bar()
         tap(other.frame(ready, 100), ready, "Kaydet")
         assertEquals(Step.Wait, other.frame(ready, 1200))
@@ -116,10 +116,10 @@ class LinkedPost27_77Test {
     }
 
     @Test fun rateLimitWindowChangeAndMissingPostDoNotAct() {
-        val f = LinkedPostEngagement(link, 0)
+        val f = fromHomeAfterLaunch(link)
         assertEquals(Step.Scroll, f.frame(header + following, 100))
         assertEquals(Step.Wait, f.frame(header + following + meta + bar(), 1200, window = 9))
         assertTrue(f.frame(header, 1700, PopupType.RATE_LIMIT) is Step.Stop)
-        assertTrue(LinkedPostEngagement(link, 0).frame(emptyList(), 16_000) is Step.Stop)
+        assertTrue(fromHomeAfterLaunch(link).frame(emptyList(), 16_000) is Step.Stop)
     }
 }
