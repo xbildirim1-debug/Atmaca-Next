@@ -1,3 +1,15 @@
+# Atmaca Next 27.80 · 5 Aralık 2026
+
+22.56 ve 22.57 günlüklerinde hesap menüsü kapanıp ana akış doğrulandığı halde iki bağlantı isteğinden sonra gönderiye varış kaydı bulunmuyor. 13 saniyelik ikinci deneme videosunda menü kapandıktan sonra son kareye kadar aynı X ana akışı görünüyor. Günlükte X ön plandan çıktığında henüz gönderi eylemi başlamamışken motor işlem sonucunu kaybettiğini bildiriyordu. Telefonda Android'in önceki iki isteği neden göstermediği belirlenemedi.
+
+27.80'de görev hesabı doğrulanıp menü kapandığında Atmaca'nın odaklanmış ana penceresi, X paketine standart Android ACTION_VIEW isteğiyle paylaşılan HTTPS bağlantısını gönderir. Bu istek etkinlik bağlamından, görev yığınını yeniden düzenleyen bayraklar eklenmeden gönderilir. Önceki uygulama çağrılarıyla karışmaması için eski dönüş denemeleri istek gönderilince durur. Aynı odak veya yaşam döngüsü olayı ikinci kez bağlantı açmaz. Oturum iptal edilir veya değiştirilirse bekleyen istek geçersizleşir.
+
+Açılış süresi gerçek ön plan çağrısından sonra başlar. X ana akışta kalırsa ya da Atmaca hâlâ öndeyse aynı gönderi için en fazla bir yerel bağlantı denemesi yapılır. Başka bir uygulamadaki geçiş ekranına dokunulmaz. İstek kabulü, hedefe ulaşma ve gönderideki etkileşim ayrı izlenir. Takip, kaydet, beğen ve yeniden gönder akışına hedefin gönderi başlığı ve yazar bilgisi okununca geçilir. X görünür gönderi numarası sunduğunda o da kontrol edilir. LINK_OPEN günlüğünde çağrının odaklanmış pencereden yapıldığı, bağlantı yolu ve X dışındaki ön plan paketi görülebilir. Yeni izin veya sürekli çalışan servis eklenmedi.
+
+Kaynak ve test commit'i 5f3d796ccdc5fc16c0792c3b5f340b1a66dd2fa4. Dal fix/27.80-gonderi-acilisi, PR 22 (https://github.com/xbildirim1-debug/Atmaca-Next/pull/22). Değişen uygulama kodu MainActivity, ForegroundPostOpener, LinkedPostEngagement, AutomationRuntime ve AtmacaAccessibilityService. Android 13 için Robolectric testleri, gönderi regresyonları ve teslim işlemindeki sürüm bilgileri güncellendi.
+
+Paket com.atmacanext.v258, sürüm kodu 228. 1037 test geçti. Lint hata sayısı sıfır, 58 uyarı. İki eski v5 şemasının geçişi doğrulandı. İmza önceki sürümle aynı. v2 doğrulaması ve 16 KiB hizalama testi geçti. APK SHA-256 a3df0c7b9d22ec592f0f17313bcf92338921e038bea9cf5f7f803fab0551d7ae. Android 13 açılış testleri benzetim ortamında yapıldı. 27.80 henüz fiziksel telefonda, canlı X uygulaması ve beş hesapla denenmedi. İmzalı paket sohbet teslimi içindir. GitHub Releases varlık yayını için önceki yayın kısıtı sürüyor.
+
 # Atmaca Next 27.79 · 5 Aralık 2026
 
 5 Aralık 19.49 çalıştırmasının 33 saniyelik Android kaydında, yaklaşık yedinci saniyede açılan X hesap menüsü kaydın sonuna kadar görünür. Günlükte menüden hem yerel hem de HTTPS bağlantısı için Android'in başlatma isteğini kabul ettiği görülür. Gönderi açılmadan görev zaman aşımına uğramıştır.
