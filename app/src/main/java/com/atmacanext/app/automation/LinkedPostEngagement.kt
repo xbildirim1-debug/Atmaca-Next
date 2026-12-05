@@ -24,6 +24,11 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     private var candidateAuthor: String? = null
     private var cardConfirmed = false
     private var awaitingPreview = false
+    private var headerNeedsNoFollow = false
+    private var dragSince: Long? = null
+    fun dragStarted(now: Long) { dragSince = now }
+    fun dragFinished() { dragSince = null }
+
     private var moreIssued = false
     private var previewBackIssued = false
     private var confirmedInSystemPreview = false
@@ -126,6 +131,9 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
 
     fun read(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?, now: Long): Step {
         timeout(now, screen.name)?.let { return it }
+        dragSince?.let { started ->
+            return if (now - started < 2500L) Step.Wait else Step.Stop("Gönderi kaydırmasının bittiği doğrulanamadı.")
+        }
         val repostPending = position == sequence.lastIndex && pending
         if (popup !in setOf(PopupType.NONE, PopupType.UNKNOWN_DIALOG, PopupType.ACTION_CONFIRMATION))
             return Step.Stop("X bir uyarı gösterdi ($popup). Gönderiyi kontrol et.")
@@ -196,19 +204,25 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             return Step.Tap(index, "Yeniden gönder onayı")
         }
         if (popup != PopupType.NONE || screen in setOf(XScreen.ACCOUNT_SWITCHER, XScreen.DIALOG) || windowId == null) return Step.Wait
-        if (feedCard == null && opening && !launchRejected && screen == XScreen.HOME) {
-            val card = LinkedFeedCard.find(nodes, link)
-            if (card != null) {
-                feedCard = card
-                deadline = now + SEARCH_TIMEOUT
-                return Step.OpenCard(card.bodyIndex)
+        val title = nodes.any { it.visible && labels(it).any(CommentDetailEvidence::isTitle) }
+        val inline = LinkedPostViewport.composerTop(nodes) != Int.MAX_VALUE
+        val sameDetail = windowId == (window ?: candidateWindow)
+        val timeline = (screen == XScreen.HOME || !title && inline) && HomeTimelineEvidence.matches(nodes)
+        // A short drag collapses both the title and author while the reply field remains fixed.
+        // Only continue in the same previously identified detail window.
+        val detail = screen in setOf(XScreen.TWEET_DETAIL, XScreen.UNKNOWN, XScreen.HOME) &&
+            !timeline && (screen != XScreen.HOME || inline) && (title || sameDetail && inline)
+        if (!detail) {
+            if (feedCard == null && opening && !launchRejected && screen == XScreen.HOME) {
+                val card = LinkedFeedCard.find(nodes, link)
+                if (card != null) {
+                    feedCard = card
+                    deadline = now + SEARCH_TIMEOUT
+                    return Step.OpenCard(card.bodyIndex)
+                }
             }
-        }
-        if (feedCard != null && !reachedPost && screen !in setOf(XScreen.TWEET_DETAIL, XScreen.UNKNOWN)) return Step.Wait
-        if (screen !in setOf(XScreen.TWEET_DETAIL, XScreen.UNKNOWN)) {
             return if (screen == XScreen.HOME || screen == XScreen.PROFILE) waitForPost(now) else Step.Wait
         }
-        if (nodes.none { it.visible && labels(it).any(CommentDetailEvidence::isTitle) }) return Step.Wait
         if (window != null && window != windowId) return Step.Wait
 
         val explicitLinks = nodes.asSequence().filter { it.visible &&
@@ -216,7 +230,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             .flatMap { labels(it).asSequence() }.mapNotNull(PostLink::parse).toList()
         if (explicitLinks.any { it.id != link.id })
             return if (feedCard != null) Step.Stop("Açılan kartın gönderi numarası hedefle eşleşmedi.") else waitForPost(now)
-        val header = CommentDetailEvidence.header(nodes)
+        val header = if (title) CommentDetailEvidence.header(nodes) else null
         val card = feedCard
         if (card != null && !reachedPost) {
             inspectCard(card, nodes, header, windowId, explicitLinks.isNotEmpty(), now)?.let { return it }
@@ -228,9 +242,9 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             if (link.author != null && link.author != header.handle || author != null && author != header.handle) return waitForPost(now)
             author = header.handle
             window = windowId
-            val follow = CommentDetailEvidence.actionIndex(nodes, header.handle, VerifiedFollowPolicy.plainFollowLabels)
+            val follow = CommentDetailEvidence.actionIndex(nodes, header, VerifiedFollowPolicy.plainFollowLabels)
                 ?.takeIf { VerifiedFollowPolicy.isPlainFollow(labels(nodes[it])) }
-            val following = CommentDetailEvidence.has(nodes, header.handle, XUiVocabulary.followingActions + XUiVocabulary.requestedActions)
+            val following = CommentDetailEvidence.actionIndex(nodes, header, XUiVocabulary.followingActions + XUiVocabulary.requestedActions) != null
             if (follow != null && !following) {
                 absentSince = null
                 if (pending) return Step.Wait
@@ -239,7 +253,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
                 return Step.Tap(follow, "Takip et")
             }
             // X can remove Follow after accepting it. Require a settled author header before proceeding.
-            if (!following) {
+            if (!following && CommentDetailEvidence.actionIndex(nodes, header, subscriptionLabels) == null) {
                 val since = absentSince ?: now.also { absentSince = it }
                 if (now - since < 700L) return Step.Wait
             }
@@ -249,11 +263,12 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         }
 
         val boundary = replyBoundary(nodes, header)
-        val control = mainControl(nodes, sequence[position], boundary)
+        val row = mainRow(nodes, boundary, header != null)
+        val control = row?.control(sequence[position])
         if (control == null) {
             if (pending) return Step.Wait
-            if (boundary != Int.MAX_VALUE) return Step.Wait
-            val fingerprint = nodes.filter { it.visible }.map { listOf(it.bounds.top, it.bounds.bottom, it.text, it.contentDescription) }.hashCode()
+            if (position > 0 || boundary != Int.MAX_VALUE || row?.fullyVisibleToolbar == true) return Step.Wait
+            val fingerprint = LinkedPostViewport.position(nodes)
             unchanged = if (lastViewport == fingerprint) unchanged + 1 else 0
             lastViewport = fingerprint
             if (unchanged >= 3 || scrolls >= 30) return Step.Stop("Gönderinin işlem satırına ulaşılamadı. Bağlantıyı kontrol et.")
@@ -285,30 +300,44 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
                 candidateAuthor != null && candidateAuthor != header.handle))
             return Step.Stop("Açılan kartın yazarı hedefle eşleşmedi.")
         if (candidateAuthor == null) {
-            if (header == null || !card.bodyVisible(nodes, header)) return Step.Wait
+            if (header == null) return Step.Wait
+            val bodyMatches = card.bodyVisible(nodes, header)
+            // With a split/ellipsized video caption a matching author and detail composer
+            // allow a read-only search for the main post's shared URL.
+            if (!bodyMatches && (link.author != header.handle || LinkedPostViewport.composerTop(nodes) == Int.MAX_VALUE)) return Step.Wait
+            headerNeedsNoFollow = CommentDetailEvidence.actionIndex(nodes, header, VerifiedFollowPolicy.plainFollowLabels) == null &&
+                CommentDetailEvidence.actionIndex(nodes, header, subscriptionLabels + XUiVocabulary.followingActions + XUiVocabulary.requestedActions) != null
             candidateWindow = windowId
             candidateAuthor = header.handle
-            cardConfirmed = explicit || card.permalink?.id == link.id
+            cardConfirmed = explicit || bodyMatches && card.permalink?.id == link.id
         }
         if (explicit) cardConfirmed = true
         if (awaitingPreview) {
             if (!cardConfirmed) return Step.Wait
             awaitingPreview = false
+            if (headerNeedsNoFollow && candidateWindow == windowId) {
+                author = candidateAuthor
+                window = windowId
+                headerChecked = true
+            }
             candidateWindow = windowId
             deadline = now + SEARCH_TIMEOUT
             lastProbeFrame = null
             identicalProbes = 0
             probeCount = 0
         }
+        if (headerChecked) return null
         if (cardConfirmed && header != null && card.bodyVisible(nodes, header)) return null
         if (!cardConfirmed) {
             val boundary = replyBoundary(nodes, header)
-            val like = mainControl(nodes, Action.LIKE, boundary)
+            val row = mainRow(nodes, boundary, header != null)
+            val like = row?.control(Action.LIKE)
             if (like != null) {
-                val row = nodes[like.index].bounds
+                val band = nodes[like.index].bounds
                 val share = nodes.indices.firstOrNull { i ->
                     val n = nodes[i]
-                    n.visible && n.enabled && n.bounds.top < row.bottom && n.bounds.bottom > row.top &&
+                    n.visible && n.enabled && n.bounds.top < band.bottom && n.bounds.bottom > band.top &&
+                        n.bounds.bottom <= minOf(boundary, LinkedPostViewport.composerTop(nodes)) &&
                         (n.viewId?.substringAfterLast('/') in setOf("share", "share_button", "toolbar_share", "tweet_share") ||
                             labels(n).any { XUiVocabulary.normalize(it) in shareLabels })
                 }
@@ -318,9 +347,9 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
                     return Step.InspectShare(share)
                 }
             }
-            if (boundary != Int.MAX_VALUE) return Step.Wait
+            if (boundary != Int.MAX_VALUE || row?.fullyVisibleToolbar == true) return Step.Wait
         }
-        val frame = nodes.filter { it.visible }.map { listOf(it.bounds.top, it.bounds.bottom, it.text, it.contentDescription) }.hashCode()
+        val frame = LinkedPostViewport.position(nodes)
         identicalProbes = if (frame == lastProbeFrame) identicalProbes + 1 else 0
         lastProbeFrame = frame
         if (++probeCount > 30 || identicalProbes >= 3)
@@ -328,36 +357,43 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         return if (cardConfirmed) Step.ScrollBack else Step.Scroll
     }
 
-    private fun mainControl(nodes: List<NodeSnapshot>, action: Action, boundary: Int): TweetEngagementEvidence.Control? {
-        // The opened post has a date/views line directly above its toolbar. Reply and inline quote rows do not.
-        val marker = nodes.asSequence().filter { it.visible && !it.editable && it.bounds.bottom > it.bounds.top && it.bounds.top < boundary }
-            .filter { n -> labels(n).any { views.matches(it) || clock.containsMatchIn(it) && shortDate.containsMatchIn(it) } ||
-                n.viewId?.substringAfterLast('/') in setOf("tweet_detail_time", "tweet_detail_timestamp") }
-            .minByOrNull { it.bounds.bottom } ?: return null
+    private class MainRow(val nodes: List<NodeSnapshot>, val indices: List<Int>, val clipped: Boolean) {
+        private val items = indices.map(nodes::get)
+        fun control(action: Action): TweetEngagementEvidence.Control? {
+            val item = TweetEngagementEvidence.control(items, action) ?: return null
+            return item.copy(index = indices[item.index])
+        }
+        val fullyVisibleToolbar: Boolean get() = !clipped && Action.entries.any { control(it) != null }
+    }
+
+    private fun mainRow(nodes: List<NodeSnapshot>, boundary: Int, hasHeader: Boolean): MainRow? {
+        val composerTop = LinkedPostViewport.composerTop(nodes)
+        val marker = LinkedPostViewport.marker(nodes, minOf(boundary, composerTop), allowViewsOnly = hasHeader) ?: return null
         val height = marker.bounds.bottom - marker.bounds.top
-        val composerTop = nodes.asSequence().filter { n -> n.visible && labels(n).any(ReplyComposerEvidence::isEntry) }
-            .minOfOrNull { it.bounds.top } ?: Int.MAX_VALUE
         val rowIndices = nodes.indices.filter {
             val b = nodes[it].bounds
             b.top >= marker.bounds.bottom - height / 3 && b.bottom <= minOf(boundary, composerTop) &&
                 b.top - marker.bounds.bottom <= height * 5
         }
-        val result = TweetEngagementEvidence.control(rowIndices.map(nodes::get), action) ?: return null
-        return result.copy(index = rowIndices[result.index])
+        val clipped = composerTop.toLong() - marker.bounds.bottom < height * 3L
+        return MainRow(nodes, rowIndices, clipped)
     }
 
     private fun replyBoundary(nodes: List<NodeSnapshot>, header: CommentDetailEvidence.Header?): Int {
-        val separator = nodes.asSequence().filter { it.visible && labels(it).any { label -> XUiVocabulary.normalize(label) in replySections } }
+        val composer = LinkedPostViewport.composerTop(nodes)
+        val separator = nodes.asSequence().filter { it.visible && it.bounds.top < composer &&
+            labels(it).any { label -> XUiVocabulary.normalize(label).substringBefore(',').trim() in replySections } }
             .minOfOrNull { it.bounds.top } ?: Int.MAX_VALUE
         // The timestamp in reply headers precedes each reply's own toolbar.
         val firstReply = nodes.asSequence().filter { n ->
-            n.visible && !n.editable && labels(n).any { text ->
+            n.visible && !n.editable && n.bounds.top < composer && labels(n).any { text ->
                 val candidate = TweetContentEvidence.header(text)
                 candidate != null && !(candidate.handle == (author ?: candidateAuthor) && header != null &&
                     n.bounds.top <= nodes[header.index].bounds.bottom)
             }
         }.minOfOrNull { it.bounds.top } ?: Int.MAX_VALUE
-        return minOf(separator, firstReply)
+        val splitReply = LinkedPostViewport.splitReplyTop(nodes, header, composer)
+        return minOf(separator, firstReply, splitReply)
     }
 
     private fun labels(n: NodeSnapshot) = listOfNotNull(n.text, n.contentDescription)
@@ -370,9 +406,8 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         const val ACTION_TIMEOUT = 8_000L
         const val SEARCH_TIMEOUT = 40_000L
         val shareLabels = setOf("share", "share post", "share tweet", "paylaş", "gönderiyi paylaş", "gönderi paylaş", "tweeti paylaş")
-        val replySections = setOf("alakalı", "en alakalı", "most relevant", "relevant", "en yeni", "latest", "yanıtlar", "replies")
-        val views = Regex("""(?i)^(?:.{0,85}[·•,]\s*)?[\d.,\s]+[bkmt]?\s+(görüntülenme|görüntüleme|views?)\b[.\s]*$""")
-        val clock = Regex("""\b\d{1,2}:\d{2}\b""")
-        val shortDate = Regex("""(?i)\b(?:oca|şub|mar|nis|may|haz|tem|ağu|eyl|eki|kas|ara|jan|feb|apr|jun|jul|aug|sep|oct|nov|dec)[\p{L}]*\b""")
+        val subscriptionLabels = setOf("abone ol", "subscribe")
+        val replySections = setOf("alıntıları görüntüle", "view quotes", "alakalı", "en alakalı", "most relevant", "relevant", "en yeni", "latest", "yanıtlar", "replies")
+
     }
 }

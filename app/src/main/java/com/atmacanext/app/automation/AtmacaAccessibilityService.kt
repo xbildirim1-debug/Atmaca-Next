@@ -100,8 +100,10 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         scheduleAutomationTick(delayMillis)
     }
 
-    private fun scheduleAutomationTick(delayMillis: Long) {
-        val faster = (delayMillis / 5L).coerceIn(8L, 60_000L)
+    internal fun requestPostTick(delayMillis: Long) = scheduleAutomationTick(delayMillis, exact = true)
+
+    private fun scheduleAutomationTick(delayMillis: Long, exact: Boolean = false) {
+        val faster = (if (exact) delayMillis else delayMillis / 5L).coerceIn(8L, 60_000L)
         synchronized(scheduleLock) {
             val due = SystemClock.uptimeMillis() + faster
             if (!AccountScanPolicy.replaceTick(scheduledDue, due)) return
@@ -717,9 +719,10 @@ open class AtmacaAccessibilityService : AccessibilityService() {
             return
         }
         outsideReadSince = 0L
-        val snapshots = AccessibilityTree.snapshots(root)
+        val livePostNodes = if (AutomationController.readingLinkedPost) AccessibilityTree.nodes(root) else null
+        val snapshots = livePostNodes?.map { it.toSnapshot() } ?: AccessibilityTree.snapshots(root)
         val screen=ScreenDetector.detect(root, snapshots)
-        val popup=PopupClassifier.classify(snapshots)
+        val popup=PopupClassifier.classify(snapshots, screen)
         XUiDiagnostics.record(this,snapshots.take(260),screen,popup)
         AccessibilityServiceState.onEvent(resolvedPackage,screen,popup)
         val nodeCount=snapshots.size
@@ -728,7 +731,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         if (AccountSyncController.isActive) AccountSyncController.onSnapshot(this,root,screen,popup)
         else {
             AutomationController.observeForPilot(root, screen, popup, snapshots)
-            AutomationController.onAccessibilitySnapshot(this,root,screen,popup)
+            AutomationController.onAccessibilitySnapshot(this,root,screen,popup,livePostNodes,snapshots)
         }
         snapshotRetries.recovered()
     }
