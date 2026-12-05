@@ -189,6 +189,12 @@ object AccountSyncController {
                 }
                 OperationLog.w("ACCOUNT_SYNC", "Uyarı @$target tür=$popup stage=$stage controls=$evidence")
             }
+            if (popup == PopupType.UNKNOWN_DIALOG &&
+                (stage == Stage.SWITCHER || stage == Stage.HARVEST || stage == Stage.SELECT)) {
+                if (now - popupSince < 4_000L) tick(service, 500L)
+                else skipTarget(service, "X hesap seçicisindeki hesap satırları doğrulanamadı")
+                return
+            }
             // Wait for the switch animation before dismissing; never approve an unknown dialog.
             if (now - popupSince < 60L) { tick(service, 40L); return }
             if (popupAttempts < 2) {
@@ -198,10 +204,12 @@ object AccountSyncController {
                 tick(service, 1_000L)
             } else {
                 service.pressBack()
-                skipTarget(service, "X uyarısı kapatılamadı ($popup); diğer hesaplar deneniyor")
+                skipTarget(service, "X uyarısı kapatılamadı ($popup)")
             }
             return
         }
+        popupSince = 0L
+        popupAttempts = 0
         when (stage) {
             Stage.HOME -> when (screen) {
                 XScreen.HOME -> move(Stage.DRAWER, "Hesap menüsü açılıyor")
