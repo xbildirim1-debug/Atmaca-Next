@@ -571,7 +571,7 @@ object AutomationController {
         serviceRef?.get()?.closeXAfterFullQueue()
     }
 
-    fun onOutsideXSnapshot(service: AtmacaAccessibilityService, packageName: String?) {
+    fun onOutsideXSnapshot(service: AtmacaAccessibilityService, packageName: String?, root: AccessibilityNodeInfo?) {
         attach(service)
         val current = _state.value
         if (navigationRecoveryReturning || !isSessionActive(current) || current.status in terminalStatuses() || current.status == RuntimeStatus.PAUSED) return
@@ -592,7 +592,15 @@ object AutomationController {
         if (flow != null && flow.opening && current.flowStage == XFlowStage.OPEN_TARGET_LINK) {
             val surface = packageName ?: "Android geçişi"
             val now = System.currentTimeMillis()
-            when (val step = flow.outsideBeforeArrival(now, surface, packageName == service.packageName)) {
+            val chooser = flow.inspectingPreview && root != null && service.isPostChooser(root)
+            val next = if (chooser) flow.systemPreview(AccessibilityTree.snapshots(root), now)
+                else flow.outsideBeforeArrival(now, surface, packageName == service.packageName)
+            when (val step = next) {
+                LinkedPostEngagement.Step.CloseMenu -> {
+                    if (!chooser || !service.closePostChooser(root!!.windowId))
+                        return pause("Doğrulanan paylaşım önizlemesi kapatılamadı")
+                    OperationLog.i("LINK_CARD", "Android paylaşım önizlemesinde hedef numara doğrulandı")
+                }
                 is LinkedPostEngagement.Step.Open -> beginForegroundPostLaunch(service, flow, step.route)
                 is LinkedPostEngagement.Step.Stop -> return pause(step.reason)
                 else -> Unit
@@ -1293,6 +1301,21 @@ object AutomationController {
                 beginForegroundPostLaunch(service, flow, step.route)
                 400L
             }
+            is LinkedPostEngagement.Step.OpenCard -> {
+                val node = live.getOrNull(step.index)
+                if (node == null || !GestureClick.gestureTapText(service, node))
+                    return pause("Akıştaki aday gönderinin metni açılamadı.")
+                OperationLog.i("LINK_CARD", "Akıştaki metne dokunuldu; gönderi ${flow.link.id} doğrulanıyor")
+                550L
+            }
+            is LinkedPostEngagement.Step.InspectShare, is LinkedPostEngagement.Step.MoreShare -> {
+                val index = if (step is LinkedPostEngagement.Step.InspectShare) step.index else (step as LinkedPostEngagement.Step.MoreShare).index
+                val control = live.getOrNull(index)
+                if (control == null || !GestureClick.clickNodeOnly(service, control))
+                    return pause("X paylaşım önizlemesi açılamadı.")
+                OperationLog.i("LINK_CARD", "Hedef gönderinin paylaşım bağlantısı okunuyor")
+                550L
+            }
             is LinkedPostEngagement.Step.Tap -> {
                 val control = live.getOrNull(step.index)
                 if (control == null || !control.isVisibleToUser || !control.isEnabled || !GestureClick.clickNodeOnly(service, control))
@@ -1303,11 +1326,11 @@ object AutomationController {
             }
             LinkedPostEngagement.Step.CloseMenu -> {
                 if (!service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
-                    return pause("Yeniden gönderim menüsü kapatılamadı. Gönderiyi kontrol et.")
+                    return pause("Gönderi menüsü kapatılamadı.")
                 500L
             }
-            LinkedPostEngagement.Step.Scroll -> {
-                if (!ListGesture.postStep(service, root, nodes)) return pause("Gönderi kaydırılamadı. X ekranını kontrol et.")
+            LinkedPostEngagement.Step.Scroll, LinkedPostEngagement.Step.ScrollBack -> {
+                if (!ListGesture.postStep(service, root, nodes, backward = step == LinkedPostEngagement.Step.ScrollBack)) return pause("Gönderi kaydırılamadı. X ekranını kontrol et.")
                 _state.value = _state.value.copy(listScrolls = _state.value.listScrolls + 1, message = "Gönderinin işlem satırı aranıyor")
                 850L
             }

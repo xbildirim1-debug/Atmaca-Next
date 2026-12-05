@@ -622,6 +622,26 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         }
         return accepted
     }
+    private val systemChooserPackage by lazy {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+        Intent.createChooser(send, null).resolveActivity(packageManager)?.packageName
+    }
+
+    internal fun isPostChooser(root: AccessibilityNodeInfo): Boolean {
+        val pkg = root.packageName?.toString() ?: return false
+        if (pkg != systemChooserPackage && pkg !in setOf("com.android.intentresolver", "com.google.android.intentresolver")) return false
+        return AccessibilityTree.nodes(root, 320).any { node ->
+            node.isVisibleToUser && node.viewIdResourceName?.substringAfterLast('/') in setOf(
+                "chooser_header", "chooser_grid", "resolver_list", "content_preview_text", "content_preview_container",
+                "content_preview_url", "chooser_list", "resolver_grid", "chooser_content_preview")
+        }
+    }
+
+    internal fun closePostChooser(window: Int): Boolean {
+        val root = freshNavigationRoot() ?: return false
+        return root.windowId == window && isPostChooser(root) && performGlobalAction(GLOBAL_ACTION_BACK)
+    }
+
     fun isOutsideSuppressed(now:Long=System.currentTimeMillis()):Boolean=now<suppressOutsideUntil
 
     private fun startSafely(intent:Intent,why:String,throttle:Boolean = true):Boolean {
@@ -693,7 +713,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
             AccessibilityServiceState.onEvent(resolvedPackage,XScreen.UNKNOWN,PopupType.NONE)
             if (isOutsideSuppressed()) { requestAutomationTick(400L); return }
             if (AccountSyncController.isActive) AccountSyncController.onOutsideX(this,resolvedPackage)
-            else AutomationController.onOutsideXSnapshot(this,resolvedPackage)
+            else AutomationController.onOutsideXSnapshot(this,resolvedPackage,root)
             return
         }
         outsideReadSince = 0L

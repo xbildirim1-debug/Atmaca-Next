@@ -19,13 +19,14 @@ internal object FeedRowEvidence {
         val truncated: Boolean,
     )
 
+    private val shortHandle = Regex("""@([A-Za-z0-9_]{4,14})(?:…|\.{2,3})""")
     private fun labels(n: NodeSnapshot) = listOfNotNull(n.text, n.contentDescription)
     private fun usable(n: NodeSnapshot) = n.visible && !n.editable &&
         n.bounds.right > n.bounds.left && n.bounds.bottom > n.bounds.top
     private fun sameLine(a: NodeSnapshot, b: NodeSnapshot) =
         maxOf(a.bounds.top, b.bounds.top) < minOf(a.bounds.bottom, b.bounds.bottom)
 
-    fun rows(nodes: List<NodeSnapshot>, includePinned: Boolean = false): List<Row> {
+    fun rows(nodes: List<NodeSnapshot>, includePinned: Boolean = false, useIdentityCache: Boolean = true): List<Row> {
         val headers = nodes.indices.mapNotNull { i ->
             val n = nodes[i]
             if (!usable(n)) return@mapNotNull null
@@ -35,7 +36,7 @@ internal object FeedRowEvidence {
             val headerEvidence = labels(n).mapNotNull(TweetContentEvidence::header)
             val combined = headerEvidence.firstOrNull { !it.truncated } ?: headerEvidence.firstOrNull()
             if (combined != null) {
-                val resolved = if (combined.truncated) {
+                val resolved = if (combined.truncated && useIdentityCache) {
                     DiscoveryTargetIdentityCache.resolveTruncated(combined.handle)
                 } else null
                 return@mapNotNull HeaderCandidate(
@@ -46,14 +47,16 @@ internal object FeedRowEvidence {
                 )
             }
 
-            val handle = labels(n).firstNotNullOfOrNull(AccountSwitcherInspector::dedicatedHandle)
-                ?: return@mapNotNull null
+            val complete = labels(n).firstNotNullOfOrNull(AccountSwitcherInspector::dedicatedHandle)
+            val handle = complete ?: if (useIdentityCache) return@mapNotNull null else
+                labels(n).firstNotNullOfOrNull { shortHandle.matchEntire(it.trim())?.groupValues?.get(1)?.lowercase() }
+                    ?: return@mapNotNull null
             // Time must be a separate, short label on the author's actual visual line.
             val times = nodes.filter { usable(it) && sameLine(n, it) && it.bounds.left >= n.bounds.left }
                 .flatMap(::labels)
                 .mapNotNull { XTweetInspector.parseAgeMinutes(it.trim().trimStart('·', '•', ',').trim()) }
                 .distinct()
-            if (times.size != 1) null else HeaderCandidate(i, handle, times.single(), truncated = false)
+            if (times.size != 1) null else HeaderCandidate(i, handle, times.single(), truncated = complete == null)
         }.sortedBy { nodes[it.index].bounds.top }
             .fold(mutableListOf<HeaderCandidate>()) { out, item ->
                 val duplicate = out.indexOfFirst {

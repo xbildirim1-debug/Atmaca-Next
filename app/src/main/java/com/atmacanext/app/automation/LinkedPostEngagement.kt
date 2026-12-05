@@ -9,10 +9,51 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         data class Stop(val reason: String) : Step
         data object CloseAccountDrawer : Step
         data class Open(val route: PostLink.Route) : Step
+        data class OpenCard(val index: Int) : Step
+        data class InspectShare(val index: Int) : Step
+        data class MoreShare(val index: Int) : Step
         data object CloseMenu : Step
+        data object ScrollBack : Step
         data object Scroll : Step
         data object Wait : Step
         data object Done : Step
+    }
+
+    private var feedCard: LinkedFeedCard? = null
+    private var candidateWindow: Int? = null
+    private var candidateAuthor: String? = null
+    private var cardConfirmed = false
+    private var awaitingPreview = false
+    private var moreIssued = false
+    private var previewBackIssued = false
+    private var confirmedInSystemPreview = false
+    private var closedXShareAfterSystem = false
+    private var lastProbeFrame: Int? = null
+    private var identicalProbes = 0
+    private var probeCount = 0
+
+    val inspectingPreview: Boolean get() = awaitingPreview
+
+    fun systemPreview(nodes: List<NodeSnapshot>, now: Long): Step {
+        timeout(now, "Android paylaşım önizlemesi")?.let { return it }
+        return readPreview(nodes, system = true)
+    }
+
+    private fun readPreview(nodes: List<NodeSnapshot>, system: Boolean): Step {
+        if (!awaitingPreview || previewBackIssued) return Step.Wait
+        val ids = LinkSharePreview.links(nodes, system)
+        if (ids.isNotEmpty()) {
+            if (ids != setOf(link.id)) return Step.Stop("Kartın paylaşım bağlantısı görevdeki gönderiyle eşleşmedi.")
+            cardConfirmed = true
+            confirmedInSystemPreview = system
+            previewBackIssued = true
+            return Step.CloseMenu
+        }
+        if (!system && !moreIssued) LinkSharePreview.more(nodes)?.let {
+            moreIssued = true
+            return Step.MoreShare(it)
+        }
+        return Step.Wait
     }
 
     private val sequence = listOf(Action.BOOKMARK, Action.LIKE, Action.REPOST)
@@ -56,7 +97,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     }
 
     private fun waitForPost(now: Long): Step {
-        if (waitingForActivity || reachedPost) return Step.Wait
+        if (waitingForActivity || reachedPost || feedCard != null) return Step.Wait
         if (requestedRoute == PostLink.Route.NATIVE && launchRejected)
             return Step.Stop("X iki gönderi bağlantısını da açamadı. Gönderi ${link.id}.")
         if (requestedRoute == PostLink.Route.HTTPS && (launchRejected || now - dispatchedAt >= ROUTE_WAIT))
@@ -67,6 +108,8 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     private fun timeout(now: Long, surface: String): Step.Stop? {
         if (now < deadline) return null
         val reason = when {
+            awaitingPreview && !cardConfirmed -> "Paylaşım önizlemesinde gönderi numarası okunamadı"
+            feedCard != null && !reachedPost -> "Akış kartının gönderi ayrıntısı doğrulanamadı"
             waitingForActivity -> "Bağlantıyı açmak için Atmaca penceresi hazır olmadı"
             requestedRoute == null || awaitingDeparture -> "Gönderiyi açmak için hesap menüsünden çıkış doğrulanamadı"
             reachedPost -> "Gönderide işlem sonucu doğrulanamadı"
@@ -78,7 +121,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     /** The foreground Activity and the Android task switch are expected during link navigation. */
     fun outsideBeforeArrival(now: Long, surface: String, atHost: Boolean): Step {
         timeout(now, surface)?.let { return it }
-        return if (atHost) waitForPost(now) else Step.Wait
+        return if (atHost && feedCard == null) waitForPost(now) else Step.Wait
     }
 
     fun read(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?, now: Long): Step {
@@ -86,6 +129,14 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         val repostPending = position == sequence.lastIndex && pending
         if (popup !in setOf(PopupType.NONE, PopupType.UNKNOWN_DIALOG, PopupType.ACTION_CONFIRMATION))
             return Step.Stop("X bir uyarı gösterdi ($popup). Gönderiyi kontrol et.")
+        if (awaitingPreview && LinkSharePreview.isXSheet(nodes)) {
+            // Android's chooser can return to X's share menu first.
+            if (confirmedInSystemPreview && !closedXShareAfterSystem) {
+                closedXShareAfterSystem = true
+                return Step.CloseMenu
+            }
+            return readPreview(nodes, system = false)
+        }
         if (screen == XScreen.ACCOUNT_SWITCHER && popup == PopupType.NONE)
             return Step.Stop("Hesap seçici açıldı. Devam etmek için görev hesabını doğrula.")
         if (waitingForActivity) {
@@ -145,6 +196,15 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             return Step.Tap(index, "Yeniden gönder onayı")
         }
         if (popup != PopupType.NONE || screen in setOf(XScreen.ACCOUNT_SWITCHER, XScreen.DIALOG) || windowId == null) return Step.Wait
+        if (feedCard == null && opening && !launchRejected && screen == XScreen.HOME) {
+            val card = LinkedFeedCard.find(nodes, link)
+            if (card != null) {
+                feedCard = card
+                deadline = now + SEARCH_TIMEOUT
+                return Step.OpenCard(card.bodyIndex)
+            }
+        }
+        if (feedCard != null && !reachedPost && screen !in setOf(XScreen.TWEET_DETAIL, XScreen.UNKNOWN)) return Step.Wait
         if (screen !in setOf(XScreen.TWEET_DETAIL, XScreen.UNKNOWN)) {
             return if (screen == XScreen.HOME || screen == XScreen.PROFILE) waitForPost(now) else Step.Wait
         }
@@ -153,9 +213,14 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
 
         val explicitLinks = nodes.asSequence().filter { it.visible &&
             it.viewId?.substringAfterLast('/') in setOf("tweet_detail_permalink", "post_detail_permalink") }
-            .flatMap { labels(it).asSequence() }.mapNotNull(PostLink::parse)
-        if (explicitLinks.any { it.id != link.id }) return waitForPost(now)
+            .flatMap { labels(it).asSequence() }.mapNotNull(PostLink::parse).toList()
+        if (explicitLinks.any { it.id != link.id })
+            return if (feedCard != null) Step.Stop("Açılan kartın gönderi numarası hedefle eşleşmedi.") else waitForPost(now)
         val header = CommentDetailEvidence.header(nodes)
+        val card = feedCard
+        if (card != null && !reachedPost) {
+            inspectCard(card, nodes, header, windowId, explicitLinks.isNotEmpty(), now)?.let { return it }
+        }
         if (headerChecked && header != null && header.handle != author) return Step.Wait
         if (alreadyReposted) return Step.Done
         if (!headerChecked) {
@@ -212,6 +277,57 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         return Step.Tap(control.index, label)
     }
 
+    private fun inspectCard(card: LinkedFeedCard, nodes: List<NodeSnapshot>, header: CommentDetailEvidence.Header?,
+                            windowId: Int, explicit: Boolean, now: Long): Step? {
+        if (candidateWindow != null && candidateWindow != windowId && !awaitingPreview)
+            return Step.Stop("Gönderi doğrulanırken X penceresi değişti.")
+        if (header != null && (link.author != null && header.handle != link.author ||
+                candidateAuthor != null && candidateAuthor != header.handle))
+            return Step.Stop("Açılan kartın yazarı hedefle eşleşmedi.")
+        if (candidateAuthor == null) {
+            if (header == null || !card.bodyVisible(nodes, header)) return Step.Wait
+            candidateWindow = windowId
+            candidateAuthor = header.handle
+            cardConfirmed = explicit || card.permalink?.id == link.id
+        }
+        if (explicit) cardConfirmed = true
+        if (awaitingPreview) {
+            if (!cardConfirmed) return Step.Wait
+            awaitingPreview = false
+            candidateWindow = windowId
+            deadline = now + SEARCH_TIMEOUT
+            lastProbeFrame = null
+            identicalProbes = 0
+            probeCount = 0
+        }
+        if (cardConfirmed && header != null && card.bodyVisible(nodes, header)) return null
+        if (!cardConfirmed) {
+            val boundary = replyBoundary(nodes, header)
+            val like = mainControl(nodes, Action.LIKE, boundary)
+            if (like != null) {
+                val row = nodes[like.index].bounds
+                val share = nodes.indices.firstOrNull { i ->
+                    val n = nodes[i]
+                    n.visible && n.enabled && n.bounds.top < row.bottom && n.bounds.bottom > row.top &&
+                        (n.viewId?.substringAfterLast('/') in setOf("share", "share_button", "toolbar_share", "tweet_share") ||
+                            labels(n).any { XUiVocabulary.normalize(it) in shareLabels })
+                }
+                if (share != null) {
+                    awaitingPreview = true
+                    deadline = now + OPEN_TIMEOUT
+                    return Step.InspectShare(share)
+                }
+            }
+            if (boundary != Int.MAX_VALUE) return Step.Wait
+        }
+        val frame = nodes.filter { it.visible }.map { listOf(it.bounds.top, it.bounds.bottom, it.text, it.contentDescription) }.hashCode()
+        identicalProbes = if (frame == lastProbeFrame) identicalProbes + 1 else 0
+        lastProbeFrame = frame
+        if (++probeCount > 30 || identicalProbes >= 3)
+            return Step.Stop("Kartın gönderi başlığı veya paylaşım düğmesi bulunamadı.")
+        return if (cardConfirmed) Step.ScrollBack else Step.Scroll
+    }
+
     private fun mainControl(nodes: List<NodeSnapshot>, action: Action, boundary: Int): TweetEngagementEvidence.Control? {
         // The opened post has a date/views line directly above its toolbar. Reply and inline quote rows do not.
         val marker = nodes.asSequence().filter { it.visible && !it.editable && it.bounds.bottom > it.bounds.top && it.bounds.top < boundary }
@@ -237,7 +353,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         val firstReply = nodes.asSequence().filter { n ->
             n.visible && !n.editable && labels(n).any { text ->
                 val candidate = TweetContentEvidence.header(text)
-                candidate != null && !(candidate.handle == author && header != null &&
+                candidate != null && !(candidate.handle == (author ?: candidateAuthor) && header != null &&
                     n.bounds.top <= nodes[header.index].bounds.bottom)
             }
         }.minOfOrNull { it.bounds.top } ?: Int.MAX_VALUE
@@ -253,6 +369,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         const val OPEN_TIMEOUT = 15_000L
         const val ACTION_TIMEOUT = 8_000L
         const val SEARCH_TIMEOUT = 40_000L
+        val shareLabels = setOf("share", "share post", "share tweet", "paylaş", "gönderiyi paylaş", "gönderi paylaş", "tweeti paylaş")
         val replySections = setOf("alakalı", "en alakalı", "most relevant", "relevant", "en yeni", "latest", "yanıtlar", "replies")
         val views = Regex("""(?i)^(?:.{0,85}[·•,]\s*)?[\d.,\s]+[bkmt]?\s+(görüntülenme|görüntüleme|views?)\b[.\s]*$""")
         val clock = Regex("""\b\d{1,2}:\d{2}\b""")
