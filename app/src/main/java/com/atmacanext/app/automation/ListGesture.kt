@@ -21,7 +21,7 @@ object ListGesture {
         swipe(service, root, forward = forward)
 
     /** Short, slow drag inside the post, clear of the fixed reply composer and bottom navigation. */
-    internal fun postStep(service: AccessibilityService, root: AccessibilityNodeInfo?, nodes: List<NodeSnapshot>): Boolean {
+    internal fun postStep(service: AccessibilityService, root: AccessibilityNodeInfo?, nodes: List<NodeSnapshot>, backward: Boolean = false): Boolean {
         if (root == null) return false
         val display = service.resources.displayMetrics
         val outer = ListGestureGeometry.viewport(Rect().also(root::getBoundsInScreen), display.widthPixels, display.heightPixels) ?: return false
@@ -29,7 +29,7 @@ object ListGesture {
         val x = area.left + area.width() * 0.10f
         val start = area.top + area.height() * 0.63f
         val end = start - area.height() * 0.21f
-        val path = Path().apply { moveTo(x, start); lineTo(x, end) }
+        val path = Path().apply { moveTo(x, if (backward) end else start); lineTo(x, if (backward) start else end) }
         return runCatching {
             val drag = GestureDescription.StrokeDescription(path, 0L, 490L)
             service.dispatchGesture(GestureDescription.Builder().addStroke(drag).build(), null, null)

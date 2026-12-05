@@ -1,3 +1,15 @@
+# Atmaca Next 27.81 · 5 Aralık 2026
+
+Android 13 kaydında Atmaca 23.21.47'de HTTPS, 23.21.55'te yerel gönderi bağlantısını ön plandaki penceresinden açtı. X iki isteğin ardından ana akış gösterdi. Ekran görüntüsünde gönderi numarası görünmüyor. 23.22.05'te ekran kapandı ve görev durakladı.
+
+27.81, X bağlantıyı ana akışta açarsa görünür kartın metnine dokunarak ayrıntıya geçer. Yazarlı bağlantılarda görünür kullanıcı adı veya kısaltılmış kullanıcı adı dikkate alınır. Yazarsız bağlantılarda açık gönderi numarası veya tek aday aranır. Karttan gelindiğinde gönderi numarası, kart veya ayrıntıdaki kalıcı bağlantıdan ya da ana gönderinin paylaşım önizlemesinden doğrulanır. Kart metni ayrıntıyla karşılaştırılır. Aynı yazardan farklı gönderi, belirsiz kart veya okunamayan numara üzerinde etkileşim başlatılmaz. Uzun medyada ana gönderinin araç çubuğu için sınırlı kaydırma yapılır. Paylaşım önizlemesindeki bağlantı yalnızca okunur. İkinci bağlantı isteği kart açılırken bekler. Takip, kaydetme, beğeni ve yeniden gönderme akışı doğrulamadan sonra devam eder.
+
+Kaynak ve test commit'i fd1fe9812406908a606651ddc63db94828fde32e. Dal fix/27.81-akis-gonderisi, [PR 23](https://github.com/xbildirim1-debug/Atmaca-Next/pull/23). Değişen ana sınıflar LinkedPostEngagement, LinkedFeedCard, FeedRowEvidence, AutomationRuntime, AtmacaAccessibilityService ve ListGesture.
+
+Paket com.atmacanext.v258, sürüm kodu 229. 1047 birim testi geçti. Bunlardan 10'u yeni kart akışını kapsıyor. Lint hata sayısı sıfır, uyarı sayısı 63. Her iki eski v5 şeması için geçiş kontrolü geçti. Fiziksel telefonda canlı X testi bekliyor.
+
+Kaynak, raporlar ve imzaya hazır release APK sohbet teslim paketindedir. APK SHA-256 56a8d2fc6381b97f3a588d2a45a87bac0fccd511af27c1d4ab14cb4393eb6b7c. ZIP bütünlüğü, manifest ve 16 KiB hizalama doğrulandı. Bu APK imzasızdır. Telefonda 27.80 üzerine güncelleme kurulabilmesi için orijinal imza anahtarı gerekir. Erişilebilen 27.80 APK ve kaynak paketi bu özel anahtarı içermiyor. GitHub Actions debug APK'sı ayrı test imzası kullanır. İmzalı güncelleme ve GitHub Releases yayını bekliyor.
+
 # Atmaca Next 27.80 · 5 Aralık 2026
 
 22.56 ve 22.57 günlüklerinde hesap menüsü kapanıp ana akış doğrulandığı halde iki bağlantı isteğinden sonra gönderiye varış kaydı bulunmuyor. 13 saniyelik ikinci deneme videosunda menü kapandıktan sonra son kareye kadar aynı X ana akışı görünüyor. Günlükte X ön plandan çıktığında henüz gönderi eylemi başlamamışken motor işlem sonucunu kaybettiğini bildiriyordu. Telefonda Android'in önceki iki isteği neden göstermediği belirlenemedi.
