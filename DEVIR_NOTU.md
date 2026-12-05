@@ -1,3 +1,15 @@
+# Atmaca Next 27.76 · 5 Aralık 2026
+
+Kullanıcı 27.75’te onaylı takip akışının çalıştığını doğruladı. Bu sürümde ana sayfadaki hedef kartı yuvarlak istatistiklerin hemen altında. Varsayılan kapsam tüm kayıtlı hesaplar. Karttaki seçim yalnız hedef görünümünü filtreler. Hesap başına ayarlanan hedefler her dönem için toplanır. Beş hesabın her birinin günlük hedefi 300 olduğunda toplam hedef günlük 1.500, haftalık 10.500 ve Aralık ayında 46.500 olur. Sıfıra ayarlanan hedef ilgili dönemde hesaba katılmaz.
+
+Günlük, haftalık ve aylık satırlar net kazanımı, hedefi, doluluk yüzdesini ve kalan adedi gösterir. Hedefe ulaşıldığında yeşil tik görünür. Takipçi kaybı hedefe kalan mesafeyi artırır. Eksik taramada yalnız ölçülen kısmın yüzdesi ve ölçülen hesap sayısı gösterilir. Kesin kalan değer ve tamamlanma işareti tüm katılan hesaplar ölçülünce gösterilir. Tweet hedefleri kendi yerel tweet sayaçlarını kullanır.
+
+Ekran okuma için ilk başarılı sistem onayı hatırlanır. Hesap taraması sonraki geçici bağlantı kesilmelerinde Android izin ekranına yönlendirmez. Android ayarındaki hizmet durumu ve çalışan bağlantı ayrı izlenir. Uygulama ön plandayken ayar değişiklikleri dinlenir. Önceki yarım saniyelik izin sorgulama döngüsü kaldırıldı. Yeni bir görevde izin açıksa bağlantı beklenir. Bu bekleme ekranı açık tutmaz. Android bağlandığında ekran ve kilit durumu yeniden kontrol edilir. Kullanıcının durdurduğu veya atladığı bekleyen görev bağlantı gelince başlatılmaz. İzin sistem ayarlarından kaldırılırsa yeniden açma kullanıcıya aittir.
+
+Kaynak ve test commit’i 93099d9b3d661b647bca3f02665679bccb66c5d9. Ana dala aktarım fix/27.76-hedef-erisim dalından PR 18 üzerinden izlenir (https://github.com/xbildirim1-debug/Atmaca-Next/pull/18). Kart ve toplam hesaplama AccountGoalChart, AccountGoals ve DashboardScreen26_42 içinde. İlk izin ve bağlantı durumu MainActivity, AccessibilityServiceState, DeviceReadiness, AtmacaAccessibilityService, TaskOrchestrator ve hesap/ayar ekranlarında ele alındı. Derleme sürümü, CI dosya adları ve teslim denetimi güncellendi.
+
+Android paketi com.atmacanext.v258, sürüm kodu 224. 1.003 birim testi geçti, sekiz yeni test dahil. Başarısız, hatalı veya atlanan test yok. Lint kritik hata ve hata sayısı sıfır, uyarı sayısı 61. İki eski SQLite v5 şemasının geçişi doğrulandı. APK, 27.75 ile aynı sertifikayı taşıyor. v2 imzası, 16 KiB hizalama ve APK içeriği doğrulandı. APK SHA-256 6ce5b4f97d058eba276685e967cc7a4cf3f94320bccbecbebf626c7ecca5c7bd. Yeni arayüz ve Android’in hizmete yeniden bağlanması fiziksel telefonda doğrulanmadı. GitHub Releases varlık yüklemesi ayrı yayın oturumu bekliyor.
+
 # Atmaca Next 27.75 · 5 Aralık 2026
 
 Beş hesaplı toplu görevde, dördüncü hesap açık onaylanmış takipçiler listesinde görünür Takip et düğmelerini kaydırarak geçti ve başka profiller açtı. Video davranışı gösteriyor. Paylaşılan 13.44–13.48 kayıtları hesap taraması ve tek görevli farklı bir başlatmayı içeriyor. Dördüncü hesabın erişilebilirlik ağacı kaydedilmemiş.
