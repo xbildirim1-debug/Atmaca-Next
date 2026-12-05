@@ -257,6 +257,7 @@ object AutomationController {
     private var stageStartedAt = 0L
     private var stageAttempts = 0
     private var linkedPost: LinkedPostEngagement? = null
+    internal val readingLinkedPost: Boolean get() = linkedPost != null
     private var nextActionNotBefore = 0L
     private var tweetFabAt = 0L
     private var tweetHomeAt = 0L
@@ -759,6 +760,8 @@ object AutomationController {
         root: AccessibilityNodeInfo?,
         screen: XScreen,
         popup: PopupType,
+        livePostNodes: List<AccessibilityNodeInfo>? = null,
+        postSnapshot: List<NodeSnapshot>? = null,
     ) {
         attach(service)
         var current = _state.value
@@ -783,13 +786,14 @@ object AutomationController {
         }
         if (now < nextActionNotBefore) {
             _state.value = current.copy(status = RuntimeStatus.WAITING, message = "X ekran değişiminin oturması bekleniyor")
-            service.requestAutomationTickExact((nextActionNotBefore - now).coerceAtLeast(16L))
+            if (readingLinkedPost) service.requestPostTick(nextActionNotBefore - now)
+            else service.requestAutomationTickExact((nextActionNotBefore - now).coerceAtLeast(16L))
             return
         }
 
         if (linkedPost != null && current.accountVerified &&
             current.flowStage in setOf(XFlowStage.OPEN_TARGET_LINK, XFlowStage.PERFORM_LINK_ACTION)) {
-            handleLinkedPost(service, root, screen, popup, now)
+            handleLinkedPost(service, root, screen, popup, now, livePostNodes, postSnapshot)
             return
         }
 
@@ -1283,10 +1287,11 @@ object AutomationController {
         if (!queued) failed()
     }
 
-    private fun handleLinkedPost(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, popup: PopupType, now: Long) {
+    private fun handleLinkedPost(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, popup: PopupType, now: Long,
+                                 livePostNodes: List<AccessibilityNodeInfo>?, postSnapshot: List<NodeSnapshot>?) {
         val flow = linkedPost ?: return
-        val live = AccessibilityTree.nodes(root)
-        val nodes = live.map { it.toSnapshot() }
+        val live = livePostNodes ?: AccessibilityTree.nodes(root)
+        val nodes = if (livePostNodes != null && postSnapshot != null) postSnapshot else live.map { it.toSnapshot() }
         val step = flow.read(nodes, screen, popup, root?.windowId, now)
         if (flow.reachedPost && _state.value.flowStage == XFlowStage.OPEN_TARGET_LINK) {
             moveStage(XFlowStage.PERFORM_LINK_ACTION, "Hedef gönderi ${flow.link.id} açıldı, gönderinin işlemleri kontrol ediliyor")
@@ -1330,11 +1335,22 @@ object AutomationController {
                 500L
             }
             LinkedPostEngagement.Step.Scroll, LinkedPostEngagement.Step.ScrollBack -> {
-                if (!ListGesture.postStep(service, root, nodes, backward = step == LinkedPostEngagement.Step.ScrollBack)) return pause("Gönderi kaydırılamadı. X ekranını kontrol et.")
+                flow.dragStarted(now)
+                val back = step == LinkedPostEngagement.Step.ScrollBack
+                val accepted = ListGesture.postStep(service, root, nodes, back) { success ->
+                    service.runOnAutomationThread {
+                        if (linkedPost === flow && _state.value.status != RuntimeStatus.PAUSED) {
+                            flow.dragFinished()
+                            OperationLog.i("LINK_SCROLL", "Kısa kaydırma bitti=$success; gönderinin işlem satırı okunuyor")
+                            service.requestPostTick(70L)
+                        }
+                    }
+                }
+                if (!accepted) return pause("Gönderi kaydırılamadı. X ekranını kontrol et.")
                 _state.value = _state.value.copy(listScrolls = _state.value.listScrolls + 1, message = "Gönderinin işlem satırı aranıyor")
-                850L
+                500L
             }
-            LinkedPostEngagement.Step.Wait -> 350L
+            LinkedPostEngagement.Step.Wait -> 180L
             LinkedPostEngagement.Step.Done -> {
                 linkedPost = null
                 recordSuccess(service, activeTask?.targetUrl)
@@ -1343,7 +1359,7 @@ object AutomationController {
             is LinkedPostEngagement.Step.Stop -> return pause(step.reason)
         }
         nextActionNotBefore = now + delay
-        service.requestAutomationTickExact(delay)
+        service.requestPostTick(delay)
     }
 
     private fun handleUnfollow(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, now: Long) {

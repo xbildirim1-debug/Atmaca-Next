@@ -47,6 +47,10 @@ internal object CommentDetailEvidence {
 
     fun actionIndex(nodes: List<NodeSnapshot>, expected: String, accepted: Set<String>): Int? {
         val header = header(nodes)?.takeIf { it.handle == XIdentityDetector.normalizeUsername(expected) } ?: return null
+        return actionIndex(nodes, header, accepted)
+    }
+
+    fun actionIndex(nodes: List<NodeSnapshot>, header: Header, accepted: Set<String>): Int? {
         val h = nodes[header.index].bounds
         val lineHeight = (h.bottom - h.top).coerceAtLeast(1)
 

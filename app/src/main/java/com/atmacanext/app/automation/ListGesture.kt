@@ -21,19 +21,13 @@ object ListGesture {
         swipe(service, root, forward = forward)
 
     /** Short, slow drag inside the post, clear of the fixed reply composer and bottom navigation. */
-    internal fun postStep(service: AccessibilityService, root: AccessibilityNodeInfo?, nodes: List<NodeSnapshot>, backward: Boolean = false): Boolean {
+    internal fun postStep(service: AccessibilityService, root: AccessibilityNodeInfo?, nodes: List<NodeSnapshot>, backward: Boolean, finished: (Boolean) -> Unit): Boolean {
         if (root == null) return false
         val display = service.resources.displayMetrics
         val outer = ListGestureGeometry.viewport(Rect().also(root::getBoundsInScreen), display.widthPixels, display.heightPixels) ?: return false
         val area = AdaptiveNavigationEvidence.contentViewport(nodes, outer)
-        val x = area.left + area.width() * 0.10f
-        val start = area.top + area.height() * 0.63f
-        val end = start - area.height() * 0.21f
-        val path = Path().apply { moveTo(x, if (backward) end else start); lineTo(x, if (backward) start else end) }
-        return runCatching {
-            val drag = GestureDescription.StrokeDescription(path, 0L, 490L)
-            service.dispatchGesture(GestureDescription.Builder().addStroke(drag).build(), null, null)
-        }.getOrDefault(false)
+        val drag = LinkedPostViewport.drag(area, nodes, backward) ?: return false
+        return heldDrag(service, drag.startX, drag.startY, drag.endY, 360L, 100L, finished)
     }
 
     fun discoveryForward(service: AccessibilityService, root: AccessibilityNodeInfo?, recoveryAttempt: Int = 0): Boolean =
@@ -94,20 +88,7 @@ object ListGesture {
         } else raw
         val path = DiscoveryScrollGesturePolicy.liftOffControls(bounds, nodes, x, short) ?: return false
         if (finished != null) {
-            return try {
-                val dragPath = Path().apply { moveTo(x, path.startY); lineTo(x, path.endY) }
-                val drag = GestureDescription.StrokeDescription(dragPath, 0, DiscoveryPaginationPace.MOVE_MS, true)
-                fun dispatch(stroke: GestureDescription.StrokeDescription, done: (Boolean) -> Unit): Boolean =
-                    service.dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(),
-                        object : AccessibilityService.GestureResultCallback() {
-                            override fun onCompleted(gestureDescription: GestureDescription?) = done(true)
-                            override fun onCancelled(gestureDescription: GestureDescription?) = done(false)
-                        }, null)
-                HeldDragSequence({ dispatch(drag, it) }, { done ->
-                    val hold = Path().apply { moveTo(x, path.endY); lineTo(x, path.endY) }
-                    dispatch(drag.continueStroke(hold, 0, DiscoveryPaginationPace.HOLD_MS, false), done)
-                }, finished).start()
-            } catch (_: RuntimeException) { finished(false); false }
+            return heldDrag(service, x, path.startY, path.endY, DiscoveryPaginationPace.MOVE_MS, DiscoveryPaginationPace.HOLD_MS, finished)
         }
         return dispatchSwipe(
             service,
@@ -117,6 +98,24 @@ object ListGesture {
             path.endY,
             durationMs = 180L,
         )
+    }
+
+    private fun heldDrag(service: AccessibilityService, x: Float, startY: Float, endY: Float,
+                         moveMs: Long, holdMs: Long, finished: (Boolean) -> Unit): Boolean {
+        return try {
+            val dragPath = Path().apply { moveTo(x, startY); lineTo(x, endY) }
+            val drag = GestureDescription.StrokeDescription(dragPath, 0, moveMs, true)
+            fun dispatch(stroke: GestureDescription.StrokeDescription, done: (Boolean) -> Unit): Boolean =
+                service.dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(),
+                    object : AccessibilityService.GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: GestureDescription?) = done(true)
+                        override fun onCancelled(gestureDescription: GestureDescription?) = done(false)
+                    }, null)
+            HeldDragSequence({ dispatch(drag, it) }, { done ->
+                val hold = Path().apply { moveTo(x, endY); lineTo(x, endY) }
+                dispatch(drag.continueStroke(hold, 0, holdMs, false), done)
+            }, finished).start()
+        } catch (_: RuntimeException) { finished(false); false }
     }
 
     private fun swipe(
