@@ -1,3 +1,14 @@
+# Atmaca Next 27.77 · 5 Aralık 2026
+
+Yeni görev oluştururken Takip, Etkileşim ve Tweet kategorileri sunulur. Eski kayıtlar görev listesinden yönetilebilir. Etkileşim için hesapları seçip bir X gönderi bağlantısı girmek yeterlidir. Her hesap aynı gönderiyi bir kez açar. Yeni etkileşim görevinde limit, tekrar ve dakika aralığı girişi kaldırıldı.
+
+X’in Android paylaşım menüsünde kopyalanan x.com ve twitter.com gönderi URL’leri desteklenir. Paylaşım parametreleri kaldırılır ve gönderi numarası korunur. Doğrulanan hesapta Android ACTION_VIEW ile X paketi açılır. Başlıktaki Takip et varsa seçilir. Ardından ana gönderi için kaydetme, beğenme ve yeniden gönderme sırasıyla değerlendirilir. Açılan alt menüde Yeniden gönder seçilir. İşlem satırı görünmezse yaklaşık ekranın beşte biri kadar, 490 ms süren kaydırmalar yapılır. Ekran değişmezse, hedef veya işlem sonucu doğrulanamazsa görev duraklar. Zaten etkin bir işlemin geri alınmasını önlemek için erişilebilirlik durumları kontrol edilir.
+
+Kaynak ve test commit’i 4defcc1e714def9504ead0d31127da6fba5635d7. Ana dala aktarım fix/27.77-link-etkilesim dalı ve PR 19 ile izlenir (https://github.com/xbildirim1-debug/Atmaca-Next/pull/19). Görev kataloğu ve formu TasksScreen, görev türü ve sıra desteği Models ve TaskQueuePlanner içinde güncellendi. PostLink, LinkedPostEngagement, AutomationRuntime, TweetEngagementEvidence ve ListGesture hedef bağlantısını, işlem sırasını ve kaydırmayı yönetir. LinkedPost27_77Test, görev türü regresyon testleri, Android sürüm bilgisi, CI paket adları ve teslim denetimi güncellendi.
+
+Android paketi com.atmacanext.v258, sürüm kodu 225. 1013 birim testi geçti. Yeni gönderi akışına özgü 10 test var. Lint hata sayısı sıfır, uyarı sayısı 61. İki eski v5 veritabanı şemasının geçişi doğrulandı. APK imzası 27.76 ile aynı. v2 imzası ve 16 KiB hizalama doğrulandı. APK SHA-256 85b395c3a3ed6732ec5e23bf1335b4d73c2e676b21f7d259e184f89d32410732. Fiziksel telefonda canlı X denemesi bekliyor. X sürümünün erişilebilirlik ağacında gönderi başlığı, düğmeler veya tarih/görüntüleme satırı okunamazsa işlem doğrulanamaz. GitHub Releases dağıtımı için ayrı yayın oturumu gerekiyor.
+
+
 # Atmaca Next 27.76 · 5 Aralık 2026
 
 Kullanıcı 27.75’te onaylı takip akışının çalıştığını doğruladı. Bu sürümde ana sayfadaki hedef kartı yuvarlak istatistiklerin hemen altında. Varsayılan kapsam tüm kayıtlı hesaplar. Karttaki seçim yalnız hedef görünümünü filtreler. Hesap başına ayarlanan hedefler her dönem için toplanır. Beş hesabın her birinin günlük hedefi 300 olduğunda toplam hedef günlük 1.500, haftalık 10.500 ve Aralık ayında 46.500 olur. Sıfıra ayarlanan hedef ilgili dönemde hesaba katılmaz.
