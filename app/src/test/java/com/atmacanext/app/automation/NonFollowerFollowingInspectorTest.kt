@@ -25,6 +25,19 @@ class NonFollowerFollowingInspectorTest {
         return index
     }
 
+    @Test fun verifiedHealthReadsOnlyTheActionInEachPersonsRow() {
+        val tree = tree()
+        val one = row(tree, "one")
+        val two = row(tree, "two", top = 660)
+        val action = tree.indexOfLast { it.parentIndex == two && it.snapshot.clickable }
+        tree[action] = tree[action].copy(snapshot = tree[action].snapshot.copy(text = "Takip et"))
+        tree += node(one, "Takip et", rect(480, 510), visible = false, clickable = true)
+        val rows = NonFollowerFollowingInspector.inspectCaptured(tree).associate { it.evidence.handle to it.button }
+        assertEquals(mapOf("one" to FollowButton.FOLLOWING, "two" to FollowButton.AVAILABLE), rows)
+        tree += node(two, "Beklemede", rect(710, 750), clickable = true)
+        assertEquals(FollowButton.UNKNOWN, NonFollowerFollowingInspector.inspectCaptured(tree).last().button)
+    }
+
     @Test fun cachedCompleteSinglePersonRowStillProvesNonMutualStatus() {
         val tree = tree(); row(tree, "older")
         val rows = NonFollowerFollowingInspector.inspectCaptured(tree)

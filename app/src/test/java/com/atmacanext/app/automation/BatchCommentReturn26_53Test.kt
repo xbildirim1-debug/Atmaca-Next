@@ -89,10 +89,10 @@ class BatchCommentReturn26_53Test {
         assertFalse(RelationshipActionEvidence.matches(node))
         assertFalse(RelationshipActionEvidence.matches(node, observation = true))
     }
-    @Test fun requestAcknowledgementBreaksRevertStreakAndNeverWaitsForApproval() {
+    @Test fun requestAcknowledgementNeverWaitsForApproval() {
         val outcome = VerifiedFollowPolicy.outcome(false, false, false, 0, 300, requestedNow = true)
         assertEquals(VerifiedFollowOutcome.SUCCESS, outcome)
-        assertEquals(0, VerifiedFollowPolicy.nextStreak(2, outcome))
+        assertFalse(VerifiedFollowHealth().check(mapOf("one" to FollowButton.REQUESTED), setOf("one"), 200))
         assertFalse(VerifiedFollowPolicy.isPlainFollow(listOf("Beklemede")))
     }
     @Test fun previousPostListsAndComposerUseBackForEveryTaskHandoff() {

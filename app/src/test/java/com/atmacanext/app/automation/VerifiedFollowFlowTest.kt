@@ -41,19 +41,23 @@ class VerifiedFollowFlowTest {
         assertEquals(VerifiedFollowOutcome.WAIT, VerifiedFollowPolicy.outcome(false, false, true, 0, 1000))
         assertEquals(VerifiedFollowOutcome.UNKNOWN, VerifiedFollowPolicy.outcome(false, false, true, 0, 7000))
     }
-    @Test fun threeRealConsecutiveRevertsStopAccount() {
-        var streak = 0
-        repeat(3) { index ->
-            val result = VerifiedFollowPolicy.outcome(true, false, true, 0, 900)
-            assertEquals(VerifiedFollowOutcome.REVERTED, result)
-            streak = VerifiedFollowPolicy.nextStreak(streak, result)
-            assertEquals(index == 2, VerifiedFollowPolicy.stopAccount(streak))
-        }
+    @Test fun oneConfirmedReversionStopsTheTask() {
+        val guard = VerifiedFollowHealth()
+        assertFalse(guard.check(mapOf("one" to FollowButton.FOLLOWING), emptySet(), 100))
+        assertTrue(guard.check(mapOf("one" to FollowButton.AVAILABLE), emptySet(), 200))
+        assertNull(guard.confirmedReversion)
+        assertTrue(guard.check(mapOf("one" to FollowButton.AVAILABLE), emptySet(), 700))
+        assertEquals("one", guard.confirmedReversion)
     }
-    @Test fun successfulOrUnknownAttemptBreaksConsecutiveStreak() {
-        assertEquals(0, VerifiedFollowPolicy.nextStreak(2, VerifiedFollowOutcome.SUCCESS))
-        assertEquals(0, VerifiedFollowPolicy.nextStreak(2, VerifiedFollowOutcome.UNKNOWN))
-        assertEquals(2, VerifiedFollowPolicy.nextStreak(2, VerifiedFollowOutcome.WAIT))
+    @Test fun differentOrMissingRowNeverCompletesAReversion() {
+        val guard = VerifiedFollowHealth()
+        val known = setOf("one")
+        assertTrue(guard.check(mapOf("one" to FollowButton.AVAILABLE), known, 100))
+        assertFalse(guard.check(mapOf("another" to FollowButton.AVAILABLE), known, 800))
+        assertTrue(guard.check(mapOf("one" to FollowButton.AVAILABLE), known, 900))
+        assertNull(guard.confirmedReversion)
+        assertFalse(guard.check(mapOf("one" to FollowButton.UNKNOWN), known, 1700))
+        assertNull(guard.confirmedReversion)
     }
     @Test fun nextSourceUsesOpenListAndAvoidsOwnAndVisitedProfiles() {
         val picked = (0..40).map { seed -> VerifiedFollowPolicy.nextSource(

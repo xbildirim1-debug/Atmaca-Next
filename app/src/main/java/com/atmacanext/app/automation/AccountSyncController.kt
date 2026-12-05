@@ -16,7 +16,7 @@ import java.util.UUID
 /** User-started screen navigation only. All state mutations share this object's monitor. */
 object AccountSyncController {
     enum class Mode { NONE, IMPORT, SWITCH }
-    private enum class Stage { IDLE, HOME, DRAWER, SWITCHER, HARVEST, SELECT, SETTLE, VERIFY_DRAWER, PROFILE_PHOTO, SAVING, ANALYTICS, RETURN_PROFILE }
+    private enum class Stage { IDLE, HOME, DRAWER, SWITCHER, HARVEST, SELECT, SETTLE, VERIFY_DRAWER, PROFILE_PHOTO, SAVING, RETURN_PROFILE }
     data class State(
         val active: Boolean = false, val mode: Mode = Mode.NONE,
         val message: String = "Hazır", val discovered: Int = 0, val processed: Int = 0,
@@ -30,7 +30,6 @@ object AccountSyncController {
     private var saveJob: Job? = null
     private var serviceRef: WeakReference<AtmacaAccessibilityService>? = null
     private var stage = Stage.IDLE
-    private var analytics = AccountAnalyticsReader()
     private var stageAt = 0L
     private var startedAt = 0L
     private var generation = 0L
@@ -123,11 +122,6 @@ object AccountSyncController {
 
     @Synchronized fun onOutsideX(service: AtmacaAccessibilityService, packageName: String?) {
         if (!isActive || !checkDeadline(service)) return
-        if (stage == Stage.ANALYTICS) {
-            if (SystemClock.elapsedRealtime() - stageAt >= 9_000L) finishAnalytics(service, null)
-            else service.requestAutomationTickExact(750L)
-            return
-        }
         if (packageName?.contains("permissioncontroller", true) == true || packageName?.contains("packageinstaller", true) == true) {
             finish(false, "Android izin ekranı açıldı. İzni tamamlayıp yeniden başlat.")
             return
@@ -142,17 +136,6 @@ object AccountSyncController {
     @Synchronized fun onSnapshot(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, popup: PopupType) {
         if (!isActive || !checkDeadline(service)) return
         val now = SystemClock.elapsedRealtime()
-        if (stage == Stage.ANALYTICS) {
-            if (now >= stageAt + 9_000L) { finishAnalytics(service, null); return }
-            if (now < nextActionAt) { service.requestAutomationTickExact(nextActionAt - now); return }
-            val sample = target?.let { analytics.read(service, root, it) }
-            if (sample != null) finishAnalytics(service, sample)
-            else {
-                nextActionAt = now + 650L
-                service.requestAutomationTickExact(650L)
-            }
-            return
-        }
         if (target != null && target == timedTarget && now - targetStartedAt > 45_000L && stage !in setOf(Stage.SAVING, Stage.RETURN_PROFILE)) {
             skipTarget(service, "45 saniyede hesap doğrulanamadı")
             return
@@ -350,7 +333,7 @@ object AccountSyncController {
                 OperationLog.w("ACCOUNT_AVATAR", "@$target profil ${waited}ms içinde açılmadı; fotoğrafsız çıkılıyor")
                 save(service, AccountSwitcherInspector.ProfileStats(followers, following), null, metrics)
             }
-            Stage.SAVING, Stage.ANALYTICS -> Unit
+            Stage.SAVING -> Unit
             Stage.RETURN_PROFILE -> {
                 val nodes = AccessibilityTree.snapshots(root)
                 val action = AccountProfileReturnPolicy.decide(screen,
@@ -540,28 +523,8 @@ object AccountSyncController {
         processed += handle
         recoveries = 0
         profileReturnAttempts = 0
-        val service = serviceRef?.get()
-        if (_state.value.mode == Mode.IMPORT && service != null) {
-            analytics = AccountAnalyticsReader()
-            move(Stage.ANALYTICS, "@$handle için 3 aylık analiz okunuyor")
-            if (!service.launchXWebUrl("https://x.com/i/account_analytics", "account-analytics")) {
-                finishAnalytics(service, null)
-            } else {
-                nextActionAt = SystemClock.elapsedRealtime() + 700L
-                service.requestAutomationTickExact(700L)
-            }
-            return
-        }
         move(Stage.RETURN_PROFILE, "@$handle kaydedildi; profilden çıkış doğrulanıyor")
         serviceRef?.get()?.let { it.requestAutomationTickExact(40L) }
-    }
-    private fun finishAnalytics(service: AtmacaAccessibilityService, sample: AnalyticsValues?) {
-        val owner = target ?: return
-        com.atmacanext.app.data.settings.AccountAnalytics.record(service, owner, sample)
-        move(Stage.RETURN_PROFILE, if (sample == null) "@$owner için 3 aylık analiz okunamadı" else "@$owner analizleri kaydedildi")
-        service.launchXHome()
-        nextActionAt = SystemClock.elapsedRealtime() + 600L
-        service.requestAutomationTickExact(600L)
     }
     private fun nextAfterProfileReturn(service: AtmacaAccessibilityService, screen: XScreen) {
         val handle = target ?: return

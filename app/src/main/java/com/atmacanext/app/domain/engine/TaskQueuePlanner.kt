@@ -9,6 +9,14 @@ import com.atmacanext.app.domain.model.TaskStatus
 import com.atmacanext.app.domain.model.TaskType
 
 object TaskQueuePlanner {
+    internal fun skipVerifiedFollows(items: List<QueueTaskItem>, accountId: String, reason: String): List<QueueTaskItem> =
+        items.map { item ->
+            if (item.accountId == accountId && item.taskType == TaskType.VERIFIED_FOLLOW &&
+                item.status in setOf(QueueItemStatus.PENDING, QueueItemStatus.RUNNING, QueueItemStatus.PAUSED))
+                item.copy(status = QueueItemStatus.SKIPPED, note = reason)
+            else item
+        }
+
     const val MAX_ACCOUNTS = 10
     private val supportedTypes = setOf(
         TaskType.TEXT_TWEET,

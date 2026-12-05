@@ -77,9 +77,10 @@ class EngagementFollowRulesTest {
         assertEquals(XTweetInspector.stableTextKey("@target | 2 sa | Haber metni | 30 likes"),
             XTweetInspector.stableTextKey("@target | 3 sa | Haber metni | 31 likes"))
     }
-    @Test fun pendingBreaksRevertStreakAndDoesNotCountAsRevert() {
+    @Test fun pendingIsAnAcknowledgementAndDoesNotCountAsRevert() {
         val outcome = VerifiedFollowPolicy.outcome(false, false, false, 0, 100, true)
-        assertEquals(0, VerifiedFollowPolicy.nextStreak(2, outcome))
+        assertEquals(VerifiedFollowOutcome.SUCCESS, outcome)
+        assertFalse(VerifiedFollowHealth().check(mapOf("one" to FollowButton.REQUESTED), setOf("one"), 200))
     }
     @Test fun engagementEntryOpensQuotesViewWithoutReposting() {
         assertTrue(EngagementListEvidence.openLabel("Alıntıları görüntüle"))

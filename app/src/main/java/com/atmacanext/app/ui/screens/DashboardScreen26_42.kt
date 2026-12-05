@@ -48,6 +48,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,6 +87,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import com.atmacanext.app.automation.AudienceCount
 import com.atmacanext.app.data.settings.AccountAvatarStore
+import com.atmacanext.app.data.settings.AccountGoals
+import com.atmacanext.app.data.settings.GoalMetric
+import com.atmacanext.app.data.settings.GoalProgress
+import com.atmacanext.app.data.settings.GoalPeriod
+import com.atmacanext.app.data.settings.goalReached
 import com.atmacanext.app.data.settings.AccountPulse
 import com.atmacanext.app.domain.model.Account
 import com.atmacanext.app.domain.model.ScheduledTask
@@ -191,9 +198,19 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
             ChartLine("Takipçi", BrandGreen, base.gained.map { it.toFloat() }),
         )
     }
-    val yieldRows = remember(followsByAccount, accounts, statsRevision, pulseRevision) {
+    val today = currentGoalDay()
+    val goalRevision by AccountGoals.revision.collectAsStateWithLifecycle()
+    val names = remember(accounts) { accounts.map { it.username } }
+    val progress = key(today, names) {
+        produceState<Map<String, Map<GoalPeriod, GoalProgress>>>(emptyMap(), statsRevision) {
+            value = withContext(Dispatchers.IO) { ActivityStats.goalProgress(context, names, today) }
+        }
+    }.value
+    val yieldRows = remember(followsByAccount, accounts, progress, goalRevision) {
         accounts.map { account ->
-            AccountYield(account.username, followsByAccount[account.id] ?: 0, ActivityStats.gainedFor(context, account.username))
+            val gain = progress[account.username]?.get(GoalPeriod.DAY)?.followers
+            val daily = AccountGoals.read(context, account.id, GoalMetric.FOLLOWERS).daily
+            AccountYield(account.username, followsByAccount[account.id] ?: 0, gain ?: 0L, goalReached(gain, daily.toLong()))
         }.sortedWith(
             compareBy<AccountYield> { if (it.follows == 0) 1 else 0 }
                 .thenByDescending { if (it.follows == 0) 0.0 else it.gained.toDouble() / it.follows },
@@ -319,7 +336,7 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
                 }
             }
 
-            if (accounts.isNotEmpty()) item { AccountGoalChart(accounts) }
+            if (accounts.isNotEmpty()) item { AccountGoalChart(accounts, today, goalRevision, progress) }
 
             item {
                 PeriodBoard(
@@ -341,7 +358,7 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
     }
 }
 
-private data class AccountYield(val name: String, val follows: Int, val gained: Long)
+private data class AccountYield(val name: String, val follows: Int, val gained: Long, val dailyGoalReached: Boolean)
 
 @Composable
 private fun YieldList(rows: List<AccountYield>) {
@@ -357,6 +374,10 @@ private fun YieldList(rows: List<AccountYield>) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(row.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                        if (row.dailyGoalReached) {
+                            GoalCheck("Günlük takipçi hedefi tamamlandı")
+                            Spacer(Modifier.width(6.dp))
+                        }
                         Text(signed(row.gained), color = if (worn) Warning else BrandGreen, fontWeight = FontWeight.Bold)
                     }
                     Text(
@@ -497,7 +518,7 @@ private fun signed(value: Long): String = when {
     else -> value.toString()
 }
 
-private fun grouped(value: Long): String =
+internal fun grouped(value: Long): String =
     java.text.NumberFormat.getIntegerInstance(Locale("tr", "TR")).format(value)
 
 @Composable

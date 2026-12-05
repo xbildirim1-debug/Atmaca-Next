@@ -6,7 +6,7 @@ import java.util.ArrayDeque
 
 /** Capture each live node once; all row/ancestor/badge checks then use that same fresh tree. */
 object NonFollowerFollowingInspector {
-    data class Row(val evidence: NonFollowerRowEvidence, val bounds: Rect)
+    data class Row(val evidence: NonFollowerRowEvidence, val bounds: Rect, internal val button: FollowButton = FollowButton.UNKNOWN)
     data class Reading(val rows: List<Row>, val snapshots: List<NodeSnapshot>)
     internal data class TreeNode(val snapshot: NodeSnapshot, val parentIndex: Int?)
 
@@ -99,6 +99,14 @@ object NonFollowerFollowingInspector {
             } }
             val following = hasAction(XUiVocabulary.followingActions)
             if (!following && !hasAction(VerifiedFollowPolicy.availableFollowLabels + XUiVocabulary.requestedActions)) return@mapNotNull null
+            val requested = hasAction(XUiVocabulary.requestedActions)
+            val available = hasAction(VerifiedFollowPolicy.availableFollowLabels)
+            val button = when {
+                following && !requested && !available -> FollowButton.FOLLOWING
+                requested && !following && !available -> FollowButton.REQUESTED
+                available && !following && !requested -> FollowButton.AVAILABLE
+                else -> FollowButton.UNKNOWN
+            }
             val hasName = descendants.any { index ->
                 snapshots[index].bounds.bottom <= handleBounds.top && labels[index].any { text ->
                     text.isNotBlank() && AccountSwitcherInspector.dedicatedHandle(text) == null &&
@@ -115,8 +123,11 @@ object NonFollowerFollowingInspector {
                         (child.bounds.top >= headerBottom && child.bounds.bottom <= rootBounds.bottom)
                 }
             Row(NonFollowerRowEvidence(handle, subtreeHandles[rowIndex].toSet(), descendants.flatMap { labels[it] },
-                complete, row.visible, row.enabled, following, nodes.size < 2000 && descendants.size < 160), bounds)
-        }.distinctBy { it.evidence.handle }.sortedBy { it.bounds.top }
+                complete, row.visible, row.enabled, following, nodes.size < 2000 && descendants.size < 160), bounds, button)
+        }.groupBy { it.evidence.handle }.values.map { matches ->
+            val first = matches.first()
+            if (matches.any { it.button != first.button }) first.copy(button = FollowButton.UNKNOWN) else first
+        }.sortedBy { it.bounds.top }
         val badges = snapshots.indices.filter { index ->
             snapshots[index].visible && labels[index].any(NonFollowerPolicy::hasFollowsYouLabel)
         }

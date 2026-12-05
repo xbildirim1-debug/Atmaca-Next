@@ -6,23 +6,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atmacanext.app.data.settings.*
 import com.atmacanext.app.domain.model.Account
-import java.text.DateFormat
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.ui.Alignment
+import com.atmacanext.app.ui.theme.Success
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Date
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 @Composable
-internal fun AccountGoalChart(accounts: List<Account>) {
-    val context = LocalContext.current
-    val analyticsRevision by AccountAnalytics.revision.collectAsStateWithLifecycle()
-    val goalRevision by AccountGoals.revision.collectAsStateWithLifecycle()
-    val activityRevision by ActivityStats.revision.collectAsStateWithLifecycle()
+internal fun currentGoalDay(): LocalDate {
     val today by produceState(LocalDate.now()) {
         while (true) {
             value = LocalDate.now()
@@ -30,44 +25,46 @@ internal fun AccountGoalChart(accounts: List<Account>) {
             delay((tomorrow - System.currentTimeMillis()).coerceAtLeast(1_000))
         }
     }
+    return today
+}
+
+@Composable
+internal fun GoalCheck(description: String) {
+    Icon(Icons.Filled.CheckCircle, description, modifier = Modifier.size(20.dp), tint = Success)
+}
+
+@Composable
+internal fun AccountGoalChart(accounts: List<Account>, today: LocalDate, goalRevision: Int,
+                             byAccount: Map<String, Map<GoalPeriod, GoalProgress>>) {
+    val context = LocalContext.current
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Hesap istatistikleri ve hedefler", style = MaterialTheme.typography.titleLarge)
+            Text("Hesap hedefleri", style = MaterialTheme.typography.titleLarge)
             AccountChoice(accounts) { account ->
-                val snapshot = remember(account.username, analyticsRevision) { AccountAnalytics.read(context, account.username) }
-                Text("Son 3 ay · X analizleri", style = MaterialTheme.typography.titleMedium)
-                Text("Görüntülenme  ${snapshot.views ?: "—"}     Etkileşim oranı  ${snapshot.rate ?: "—"}")
-                val stamp = remember(snapshot) {
-                    fun format(time: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(time))
-                    when {
-                        snapshot.attempted == 0L -> "Hesap taraması bekleniyor."
-                        snapshot.sampled == 0L -> "Son taramada X analizleri okunamadı · ${format(snapshot.attempted)}"
-                        snapshot.sampled < snapshot.attempted -> "Son ölçüm ${format(snapshot.sampled)} · Son taramada güncellenemedi."
-                        else -> "Son ölçüm ${format(snapshot.sampled)}"
-                    }
-                }
-                Text(stamp, style = MaterialTheme.typography.bodySmall)
                 val targets = remember(account.id, goalRevision) {
                     GoalMetric.entries.associateWith { AccountGoals.read(context, account.id, it) }
                         .filterValues { it != GoalTargets() }
                 }
                 if (targets.isEmpty()) Text("Bu hesap için Ayarlar’dan hedef belirleyebilirsin.")
                 else {
-                    val progress by produceState<Map<GoalPeriod, Pair<Long?, Long>>>(emptyMap(), account.id, activityRevision, today) {
-                        value = withContext(Dispatchers.IO) { ActivityStats.goalProgress(context, account.username, today) }
-                    }
+                    val progress = byAccount[account.username].orEmpty()
                     targets.forEach { (metric, settings) ->
                         Text(metric.title, style = MaterialTheme.typography.titleMedium)
                         GoalPeriod.entries.forEach { period ->
                             val target = settings.target(period, today)
                             if (target > 0) {
-                                val pair = progress[period]
-                                val measured = if (metric == GoalMetric.FOLLOWERS) pair?.first else pair?.second
-                                Text("${period.title}    ${measured ?: "—"} / $target")
+                                val reading = progress[period]
+                                val measured = if (metric == GoalMetric.FOLLOWERS) reading?.followers else reading?.tweets
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("${period.title}    ${measured?.let(::grouped) ?: "—"} / ${grouped(target)}")
+                                    if (goalReached(measured, target)) GoalCheck("${period.title} hedef tamamlandı")
+                                }
                                 LinearProgressIndicator(progress = { ((measured ?: 0L).toDouble() / target).coerceIn(0.0, 1.0).toFloat() },
                                     modifier = Modifier.fillMaxWidth())
-                                if (measured == null && pair != null) Text("Karşılaştırma için takipçi ölçümü bekleniyor.", style = MaterialTheme.typography.bodySmall)
                             }
+                        }
+                        if (metric == GoalMetric.FOLLOWERS && progress.values.any { it.followers == null }) {
+                            Text("Net kazanım için iki takipçi ölçümü gerekir.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

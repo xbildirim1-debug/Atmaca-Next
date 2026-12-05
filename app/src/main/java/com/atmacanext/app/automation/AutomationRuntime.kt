@@ -268,7 +268,8 @@ object AutomationController {
     private val verifiedSourceCandidates = LinkedHashSet<String>()
     private var verifiedFollowingObservedAt = 0L
     private var verifiedFollowingStableAt = 0L
-    private var verifiedRevertStreak = 0
+    private var followHealth = VerifiedFollowHealth()
+    private var knownVerifiedFollows: Set<String>? = null
     private var cycleStartProgress = 0
     private var unfollowIssuedCount = 0
     private var navRecoveries = 0
@@ -858,6 +859,34 @@ object AutomationController {
             return
         }
 
+        var verifiedListNodes: List<NodeSnapshot>? = null
+        if (current.taskType == TaskType.VERIFIED_FOLLOW && current.accountVerified &&
+            current.flowStage == XFlowStage.PROCESS_VERIFIED_FOLLOW) {
+            val owner = current.username.orEmpty()
+            val history = knownVerifiedFollows ?: ConfirmedVerifiedFollows.known(service, owner).also { knownVerifiedFollows = it }
+            val buttons = if (screen == XScreen.VERIFIED_FOLLOWERS_LIST) {
+                val list = NonFollowerFollowingInspector.read(root)
+                verifiedListNodes = list.snapshots
+                list.rows.filter { it.evidence.visible && it.evidence.treeComplete }.associate { it.evidence.handle to it.button }
+            } else emptyMap()
+            if (followHealth.check(buttons, history, now)) {
+                val reverted = followHealth.confirmedReversion
+                if (reverted == null) service.requestAutomationTickExact(500L)
+                else {
+                    pendingAction = null
+                    ConfirmedVerifiedFollows.update(service, owner, reverted, following = false)
+                    _state.value = current.copy(status = RuntimeStatus.FAILED, verifiedFollowAccountStopped = true,
+                        message = "@${owner.trimStart('@')} takip yapamıyor. @$reverted için düğme yeniden Takip et oldu. Onaylı takip görevi durduruldu.")
+                }
+                return
+            }
+            if (pending?.kind == PendingKind.FOLLOW) {
+                val handle = pending.target.orEmpty().removePrefix("@")
+                verifyVerifiedFollow(service, now, pending, handle, buttons[handle] ?: FollowButton.UNKNOWN)
+                return
+            }
+        }
+
         if (pending != null) {
             verifyPendingAction(service, root, screen, now, pending)
             return
@@ -870,7 +899,7 @@ object AutomationController {
 
         when (current.taskType) {
             TaskType.UNFOLLOW, TaskType.UNFOLLOW_NON_FOLLOWERS -> handleUnfollow(service, root, screen, now)
-            TaskType.VERIFIED_FOLLOW -> handleVerifiedFollow(service, root, screen, now)
+            TaskType.VERIFIED_FOLLOW -> handleVerifiedFollow(service, root, screen, now, verifiedListNodes)
             TaskType.COMMENTER_FOLLOW, TaskType.RETWEETER_FOLLOW, TaskType.QUOTER_FOLLOW, TaskType.COMMENT_QUOTE_TARGETS -> handleDiscoveryFollow(service, root, screen, now)
             TaskType.ACCOUNT_ENGAGEMENT -> handleAccountEngagement(service, root, screen, now)
             TaskType.TEXT_TWEET, TaskType.IMAGE_TWEET -> handlePost(service, root, screen, now)
@@ -1559,7 +1588,8 @@ object AutomationController {
         service.requestAutomationTickExact(450L)
     }
 
-    private fun handleVerifiedFollow(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, now: Long) {
+    private fun handleVerifiedFollow(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen,
+                                     now: Long, verifiedListNodes: List<NodeSnapshot>?) {
         val current = _state.value
         when (current.flowStage) {
             XFlowStage.OPEN_VERIFIED_OWN_PROFILE -> {
@@ -1778,7 +1808,7 @@ object AutomationController {
                     finishCycleOrTask(service, "Onaylı takip döngü limiti tamamlandı")
                     return
                 }
-                VerifiedSourcePolicy.visible(AccessibilityTree.snapshots(root),
+                VerifiedSourcePolicy.visible(verifiedListNodes ?: AccessibilityTree.snapshots(root),
                     XIdentityDetector.normalizeUsername(current.username.orEmpty()), sourceHandles).forEach { handle ->
                     if (verifiedSourceCandidates.size < 200) verifiedSourceCandidates += handle
                 }
@@ -2811,7 +2841,7 @@ object AutomationController {
             PendingKind.FOLLOW -> {
                 val handle = pending.target ?: return fail("Takip hedefi kayboldu")
                 if (_state.value.taskType == TaskType.VERIFIED_FOLLOW) {
-                    verifyVerifiedFollow(service, root, now, pending, handle)
+                    verifyVerifiedFollow(service, now, pending, handle, FollowButton.UNKNOWN)
                     return
                 }
                 if (XUiActions.rowHasAny(root, handle, XUiVocabulary.followingActions + XUiVocabulary.requestedActions) &&
@@ -2933,26 +2963,34 @@ object AutomationController {
         return screen == XScreen.UNKNOWN
     }
 
-    private fun verifyVerifiedFollow(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, now: Long,
-                                     pending: PendingAction, handle: String) {
-        val requested = XUiActions.rowHasAny(root, handle, XUiVocabulary.requestedActions)
-        val following = XUiActions.rowHasAny(root, handle, XUiVocabulary.followingActions)
-        val plainFollow = XUiActions.rowHasAny(root, handle, VerifiedFollowPolicy.availableFollowLabels)
-        val unchangedSince = if (plainFollow && !following && !requested) pending.unchangedFollowSince ?: now else null
-        pendingAction = pending.copy(unchangedFollowSince = unchangedSince)
-        if (following && !plainFollow && verifiedFollowingObservedAt == 0L) verifiedFollowingObservedAt = now
-        if (following && !plainFollow) {
-            if (verifiedFollowingStableAt == 0L) verifiedFollowingStableAt = now
-        } else verifiedFollowingStableAt = 0L
-        if (following && !plainFollow || requested) {
-            recordSuccess(service, "@$handle")
-            return
+    private fun verifyVerifiedFollow(service: AtmacaAccessibilityService, now: Long,
+                                     pending: PendingAction, handle: String, button: FollowButton) {
+        val following = button == FollowButton.FOLLOWING
+        val available = button == FollowButton.AVAILABLE
+        val unchanged = if (available) pending.unchangedFollowSince ?: now else null
+        pendingAction = pending.copy(unchangedFollowSince = unchanged)
+        if (following && verifiedFollowingObservedAt == 0L) verifiedFollowingObservedAt = now
+        verifiedFollowingStableAt = if (following) verifiedFollowingStableAt.takeIf { it != 0L } ?: now else 0L
+        val outcome = VerifiedFollowPolicy.outcome(verifiedFollowingObservedAt != 0L, following, available,
+            if (following) now - verifiedFollowingStableAt else 0L, now - pending.startedAt,
+            requestedNow = button == FollowButton.REQUESTED, unchangedFollowMs = unchanged?.let { now - it } ?: 0L)
+        when (outcome) {
+            VerifiedFollowOutcome.SUCCESS -> {
+                if (following) {
+                    ConfirmedVerifiedFollows.update(service, _state.value.username.orEmpty(), handle, following = true)
+                    knownVerifiedFollows = null
+                }
+                recordSuccess(service, "@$handle")
+            }
+            VerifiedFollowOutcome.NO_EFFECT, VerifiedFollowOutcome.UNKNOWN -> {
+                skippedHandles.add(handle)
+                pendingAction = null
+                _state.value = _state.value.copy(status = RuntimeStatus.RUNNING,
+                    message = "@$handle takip sonucu doğrulanamadı, işlem sayılmadı")
+                service.requestAutomationTickExact(300L)
+            }
+            VerifiedFollowOutcome.WAIT, VerifiedFollowOutcome.REVERTED -> service.requestAutomationTickExact(300L)
         }
-        if (now - pending.startedAt >= 220L) {
-            recordSuccess(service, "@$handle")
-            return
-        }
-        service.requestAutomationTickExact(40L)
     }
 
     private fun recordSuccess(service: AtmacaAccessibilityService, target: String?) {
@@ -2990,6 +3028,9 @@ object AutomationController {
         discoveryReopenAttempts = 0
         unfollowFollowObservedAt = 0L
         target?.removePrefix("@")?.let(processedHandles::add)
+        if (target != null && current.taskType in setOf(TaskType.UNFOLLOW, TaskType.UNFOLLOW_NON_FOLLOWERS)) {
+            service.applicationContext?.let { ConfirmedVerifiedFollows.update(it, current.username.orEmpty(), target, following = false) }
+        }
         if (current.taskType == TaskType.UNFOLLOW) afterUnfollowTargetHandled()
         if (current.taskType == TaskType.UNFOLLOW_NON_FOLLOWERS) nonFollowerScrollBoundary.reset()
         val next = (current.verifiedCount + 1).coerceAtMost(current.limit)
@@ -4081,7 +4122,8 @@ object AutomationController {
         quotePostedKeys.clear()
         verifiedFollowingObservedAt = 0L
         verifiedFollowingStableAt = 0L
-        verifiedRevertStreak = 0
+        followHealth = VerifiedFollowHealth()
+        knownVerifiedFollows = null
         verifiedSourceCandidates.clear()
         unfollowIssuedCount = 0
         popupRecoveries = 0
