@@ -2,11 +2,13 @@ package com.atmacanext.app.automation
 
 import com.atmacanext.app.automation.TweetEngagementEvidence.Action
 
-/** One instance per opened link and acting account. A tap is issued once and verified on a later frame. */
-internal class LinkedPostEngagement(val link: PostLink, startedAt: Long) {
+/** Owns the departure, post launch and verified actions for a single account. */
+internal class LinkedPostEngagement(val link: PostLink, private val actor: String, startedAt: Long) {
     sealed interface Step {
         data class Tap(val index: Int, val label: String) : Step
         data class Stop(val reason: String) : Step
+        data object CloseAccountDrawer : Step
+        data object OpenNative : Step
         data object OpenHttps : Step
         data object CloseMenu : Step
         data object Scroll : Step
@@ -25,30 +27,84 @@ internal class LinkedPostEngagement(val link: PostLink, startedAt: Long) {
     private var alreadyReposted = false
     val reachedPost: Boolean get() = author != null
     private var fallbackUsed = false
-    private val fallbackAt = startedAt + NATIVE_WAIT
-    private var deadline = startedAt + OPEN_TIMEOUT
+    private var nativeAt: Long? = null
+    private var nativeRejected = false
+    private var awaitingDeparture = true
+    private var clearSurface: Pair<XScreen, Int>? = null
+    private var clearSince = 0L
+    private var closeAttempts = 0
+    private var nextCloseAt = 0L
+    private var deadline = startedAt + DEPARTURE_TIMEOUT
     private var scrolls = 0
     private var lastViewport: Int? = null
     private var unchanged = 0
 
-    fun openHttps(now: Long): Step {
-        if (fallbackUsed || reachedPost) return Step.Wait
+    fun nativeRequestRejected() {
+        nativeRejected = true
+    }
+
+    private fun waitForPost(now: Long): Step {
+        val dispatchedAt = nativeAt ?: return Step.Wait
+        if (reachedPost || fallbackUsed || (!nativeRejected && now - dispatchedAt < NATIVE_WAIT)) return Step.Wait
         fallbackUsed = true
         deadline = now + OPEN_TIMEOUT
         return Step.OpenHttps
     }
 
-    private fun waitForPost(now: Long): Step =
-        if (!reachedPost && !fallbackUsed && now >= fallbackAt) openHttps(now) else Step.Wait
-
     fun read(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?, now: Long): Step {
         if (now >= deadline) {
-            val reason = if (reachedPost) "Gönderide işlem sonucu doğrulanamadı" else "Hedef gönderi açılamadı"
+            val reason = when {
+                nativeAt == null || awaitingDeparture -> "Gönderiyi açmak için hesap menüsünden çıkış doğrulanamadı"
+                reachedPost -> "Gönderide işlem sonucu doğrulanamadı"
+                else -> "Hedef gönderi açılamadı"
+            }
             return Step.Stop("$reason. Gönderi ${link.id}, ekran $screen. X ekranını kontrol et.")
         }
         val repostPending = position == sequence.lastIndex && pending
         if (popup !in setOf(PopupType.NONE, PopupType.UNKNOWN_DIALOG, PopupType.ACTION_CONFIRMATION))
             return Step.Stop("X bir uyarı gösterdi ($popup). Gönderiyi kontrol et.")
+        if (popup != PopupType.NONE || windowId == null) clearSurface = null
+        if (screen == XScreen.ACCOUNT_DRAWER) {
+            clearSurface = null
+            if (reachedPost) return Step.Stop("Gönderi işlemi sırasında hesap menüsü açıldı. Görev duraklatıldı.")
+            awaitingDeparture = true
+            if (popup != PopupType.NONE || windowId == null) return Step.Wait
+            val handle = AccountSwitcherInspector.visibleDrawerHandle(nodes) ?: return Step.Wait
+            if (handle != actor) return Step.Stop("Görev hesabı @$actor, açık hesap @$handle. Görev duraklatıldı.")
+            if (closeAttempts >= 2 || now < nextCloseAt) return Step.Wait
+            closeAttempts++
+            nextCloseAt = now + 1_500L
+            return Step.CloseAccountDrawer
+        }
+        if (screen == XScreen.ACCOUNT_SWITCHER && popup == PopupType.NONE)
+            return Step.Stop("Hesap seçici açıldı. Devam etmek için görev hesabını doğrula.")
+        if (awaitingDeparture) {
+            val ready = when (screen) {
+                XScreen.HOME -> true
+                XScreen.PROFILE -> nodes.any { it.visible && labels(it).any { label ->
+                    XUiVocabulary.normalize(label) in XUiVocabulary.ownProfileSignals
+                } } && ProfileSurfaceEvidence.read(nodes)?.handle == actor
+                XScreen.TWEET_DETAIL -> nativeAt != null
+                else -> false
+            }
+            if (!ready || popup != PopupType.NONE || windowId == null) {
+                clearSurface = null
+                return Step.Wait
+            }
+            val surface = screen to windowId
+            if (clearSurface != surface) {
+                clearSurface = surface
+                clearSince = now
+                return Step.Wait
+            }
+            if (now - clearSince < 300L) return Step.Wait
+            awaitingDeparture = false
+            if (nativeAt == null) {
+                nativeAt = now
+                deadline = now + OPEN_TIMEOUT
+                return Step.OpenNative
+            }
+        }
         if (repostPending && TweetEngagementEvidence.repostSheet(nodes)) {
             if (confirmedMenu) return Step.Wait
             if (TweetEngagementEvidence.undoRepostSheet(nodes)) {
@@ -62,8 +118,10 @@ internal class LinkedPostEngagement(val link: PostLink, startedAt: Long) {
             return Step.Tap(index, "Yeniden gönder onayı")
         }
         if (popup != PopupType.NONE || screen in setOf(XScreen.ACCOUNT_SWITCHER, XScreen.DIALOG) || windowId == null) return Step.Wait
-        if (screen !in setOf(XScreen.TWEET_DETAIL, XScreen.UNKNOWN)) return waitForPost(now)
-        if (nodes.none { it.visible && labels(it).any(CommentDetailEvidence::isTitle) }) return waitForPost(now)
+        if (screen !in setOf(XScreen.TWEET_DETAIL, XScreen.UNKNOWN)) {
+            return if (screen == XScreen.HOME || screen == XScreen.PROFILE) waitForPost(now) else Step.Wait
+        }
+        if (nodes.none { it.visible && labels(it).any(CommentDetailEvidence::isTitle) }) return Step.Wait
         if (window != null && window != windowId) return Step.Wait
 
         val explicitLinks = nodes.asSequence().filter { it.visible &&
@@ -162,6 +220,7 @@ internal class LinkedPostEngagement(val link: PostLink, startedAt: Long) {
     private fun labels(n: NodeSnapshot) = listOfNotNull(n.text, n.contentDescription)
 
     private companion object {
+        const val DEPARTURE_TIMEOUT = 10_000L
         const val NATIVE_WAIT = 4_000L
         const val OPEN_TIMEOUT = 15_000L
         const val ACTION_TIMEOUT = 8_000L

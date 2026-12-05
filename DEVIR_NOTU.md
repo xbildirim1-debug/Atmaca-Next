@@ -1,3 +1,16 @@
+# Atmaca Next 27.79 · 5 Aralık 2026
+
+5 Aralık 19.49 çalıştırmasının 33 saniyelik Android kaydında, yaklaşık yedinci saniyede açılan X hesap menüsü kaydın sonuna kadar görünür. Günlükte menüden hem yerel hem de HTTPS bağlantısı için Android'in başlatma isteğini kabul ettiği görülür. Gönderi açılmadan görev zaman aşımına uğramıştır.
+
+27.79, doğrulanan hesabın açık menüsünü Android geri eylemiyle kapatır. Her kapatma öncesi açık X penceresindeki hesap adı ve menü tekrar okunur. Bağlantı gönderilmeden önce ana sayfanın veya aynı hesabın doğrulanmış kendi profilinin aynı pencerede en az 300 milisaniye arayla iki okumada görünmesi gerekir. Menü açık kalırsa en fazla iki kapatma denemesi yapılır. Gönderi açma için ayrılan süre ilk bağlantı isteğiyle başlar. Menü kapanırken HTTPS denemesi tüketilmez. Hesap değişirse veya kısıtlama görünürse etkileşim durur. LINK_OPEN günlüğünde menüyü kapatma isteği, doğrulanan çıkış ekranı ve kullanılan gönderi bağlantısı ayrı izlenebilir.
+
+AutomationRuntime, LinkedPostEngagement ve AtmacaAccessibilityService güncellendi. Gönderi bağlantısı X uygulamasına yönlendirilirken projedeki profil açılışında kullanılan Android etkinlik bayrakları uygulanır. LinkedPostDrawer27_79Test ile menüde kalma, yanlış hesap, pencere geçişi, yeniden açılan menü, gönderiye erken dokunma, doğru profil ve sıralı açılış davranışları sınandı. Önceki gönderi işlem testleri yeni açılış aşamasıyla birlikte çalıştırıldı.
+
+Kaynak ve test commit'i 9fd5827646d09e57552ee3b61908c1fe842d5963. Çalışma dalı fix/27.79-gonderi-gecisi. GitHub PR 21 (https://github.com/xbildirim1-debug/Atmaca-Next/pull/21). CI paket adı ve teslim doğrulaması yeni sürüme uyarlandı.
+
+Android paketi com.atmacanext.v258, sürüm kodu 227. 1030 birim testi geçti. Hata, başarısız veya atlanan test yok. Lint hata sayısı sıfır, uyarı sayısı 62. İki eski v5 veritabanı şemasının geçişi doğrulandı. APK önceki sürümle aynı sertifikayla imzalandı. v2 imzası ve 16 KiB hizalama doğrulandı. APK SHA-256 2b8ef906c2fe87904bddb9e48eb5de58e943655fb13053eb2c616532720f6b50. Fiziksel Android cihazda 27.79 ile canlı X testi ve GitHub Releases yayını bekliyor. İmzalı APK ve kaynakları içeren tam ZIP sohbetten teslim edilir.
+
+
 # Atmaca Next 27.78 · 5 Aralık 2026
 
 Kullanıcının 50 saniyelik Android ekran kaydında yeni gönderi görevi beş hesap için doğru bağlantıyla kaydediliyor. Yaklaşık 27. saniyede seçilen hesap menüde görünüyor. 28. saniyede açılan kendi profili kaydın sonuna kadar ekranda kalıyor. Kullanıcının gönderdiği metin log 17.13 ve 17.39'daki VERIFIED_FOLLOW oturumlarını gösteriyor. Videodaki 19.30 çalıştırmasına ait LINK_OPEN kaydı elimizde yok. Android'in ilk isteği alıp almadığı videodan belirlenemiyor.
