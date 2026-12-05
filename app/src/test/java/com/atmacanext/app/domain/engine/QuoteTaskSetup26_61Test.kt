@@ -15,8 +15,8 @@ class QuoteTaskSetup26_61Test {
 
     @Test fun retiredTasksAreAbsentFromAllCatalogGroups() {
         assertFalse(TASK_TYPES_BY_GROUP.values.flatten().any { it.retired })
-        assertEquals(setOf(TaskGroup.FOLLOW, TaskGroup.ENGAGEMENT, TaskGroup.TWEET,
-            TaskGroup.BULK, TaskGroup.CROSS_ACCOUNT), TASK_TYPES_BY_GROUP.keys)
+        assertEquals(setOf(TaskGroup.FOLLOW, TaskGroup.ENGAGEMENT, TaskGroup.TWEET), TASK_TYPES_BY_GROUP.keys)
+        assertEquals(listOf(TaskType.LINK_ENGAGEMENT), TASK_TYPES_BY_GROUP[TaskGroup.ENGAGEMENT])
         assertFalse(TaskType.COMMENT_QUOTE_TARGETS.requiresLink)
         assertTrue(TaskType.COMMENT_QUOTE_TARGETS.supportsGemini)
     }

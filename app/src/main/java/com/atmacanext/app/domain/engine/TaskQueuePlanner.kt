@@ -31,6 +31,7 @@ object TaskQueuePlanner {
         TaskType.UNFOLLOW_NON_FOLLOWERS,
         TaskType.QUOTER_FOLLOW,
         TaskType.ACCOUNT_ENGAGEMENT,
+        TaskType.LINK_ENGAGEMENT,
     )
 
     /**

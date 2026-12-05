@@ -40,7 +40,8 @@ enum class TaskType(val title: String) {
     TREND("Trend paylaşımı"),
     COMMUNITY("Topluluk etkileşimi"),
     SYNC("Hesap senkronizasyonu"),
-    ACCOUNT_ENGAGEMENT("Hesaplar arası etkileşim");
+    ACCOUNT_ENGAGEMENT("Hesaplar arası etkileşim"),
+    LINK_ENGAGEMENT("Gönderi bağlantısıyla etkileşim");
 
     val retired: Boolean
         get() = this == COMMENT_QUOTE_TARGETS || this == COMMENTER_FOLLOW ||
@@ -50,7 +51,7 @@ enum class TaskType(val title: String) {
         get() = this == UNFOLLOW || this == UNFOLLOW_NON_FOLLOWERS
 
     val requiresLink: Boolean
-        get() = this in setOf(FOLLOW, LIKE, RETWEET, BOOKMARK, COMMENT, QUOTE)
+        get() = this in setOf(FOLLOW, LIKE, RETWEET, BOOKMARK, COMMENT, QUOTE, LINK_ENGAGEMENT)
 
     val supportsGemini: Boolean
         get() = this in setOf(TEXT_TWEET, IMAGE_TWEET, COMMENT, QUOTE, COMMENT_QUOTE_TARGETS)

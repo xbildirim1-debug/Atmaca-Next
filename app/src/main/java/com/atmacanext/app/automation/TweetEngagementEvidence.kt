@@ -7,7 +7,8 @@ internal object TweetEngagementEvidence {
     private fun labels(n: NodeSnapshot) = listOfNotNull(n.text, n.contentDescription).map(XUiVocabulary::normalize)
     private fun usable(n: NodeSnapshot) = n.visible && n.enabled && !n.editable && n.bounds.right > n.bounds.left && n.bounds.bottom > n.bounds.top
     private fun matches(raw: String, words: Set<String>): Boolean = words.any {
-        VerifiedFollowPolicy.matchesAction(raw, setOf(it)) || raw == it || raw.startsWith("$it,") || raw.startsWith("$it.")
+        VerifiedFollowPolicy.matchesAction(raw, setOf(it)) || raw == it || raw.startsWith("$it,") || raw.startsWith("$it.") ||
+            raw.endsWith(", $it") || raw.endsWith(". $it")
     }
     private fun positive(a: Action) = when(a) {
         Action.LIKE -> XUiVocabulary.likeActions
@@ -37,7 +38,12 @@ internal object TweetEngagementEvidence {
         if (Action.entries.count { a -> row.any { kind(nodes[it], a) } } < 2) return null
         val candidates = row.filter { kind(nodes[it], action) }
         val index = candidates.minByOrNull { (nodes[it].bounds.right - nodes[it].bounds.left).toLong() * (nodes[it].bounds.bottom - nodes[it].bounds.top) } ?: return null
-        val done = candidates.any { i -> nodes[i].selected || nodes[i].checked || labels(nodes[i]).any { matches(it, negative(action)) } }
+        val done = candidates.any { i ->
+            val n = nodes[i]
+            val id = n.viewId.orEmpty().substringAfterLast('/')
+            n.selected || n.checked || id in setOf("toolbar_unlike", "unlike_button", "liked", "undo_repost", "remove_bookmark") ||
+                labels(n).any { matches(it, negative(action)) }
+        }
         return Control(index, done)
     }
     private val quote = setOf("alıntı", "alıntıla", "quote", "quote post", "quote tweet")
