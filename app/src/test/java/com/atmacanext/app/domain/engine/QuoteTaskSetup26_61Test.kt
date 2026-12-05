@@ -13,10 +13,10 @@ class QuoteTaskSetup26_61Test {
         "task-$owner", owner, "@$owner", time = "group:batch:COMMENT_QUOTE_TARGETS",
         type = TaskType.COMMENT_QUOTE_TARGETS, limit = limit, repeatCount = repeat, contentText = "Yorum metni")
 
-    @Test fun quoteIsAvailableInTheGeneralNewTaskCatalog() {
-        assertEquals(listOf(TaskType.COMMENT_QUOTE_TARGETS), TASK_TYPES_BY_GROUP.getValue(TaskGroup.QUOTE_COMMENT))
+    @Test fun retiredTasksAreAbsentFromAllCatalogGroups() {
+        assertFalse(TASK_TYPES_BY_GROUP.values.flatten().any { it.retired })
         assertEquals(setOf(TaskGroup.FOLLOW, TaskGroup.ENGAGEMENT, TaskGroup.TWEET,
-            TaskGroup.QUOTE_COMMENT, TaskGroup.BULK, TaskGroup.CROSS_ACCOUNT), TASK_TYPES_BY_GROUP.keys)
+            TaskGroup.BULK, TaskGroup.CROSS_ACCOUNT), TASK_TYPES_BY_GROUP.keys)
         assertFalse(TaskType.COMMENT_QUOTE_TARGETS.requiresLink)
         assertTrue(TaskType.COMMENT_QUOTE_TARGETS.supportsGemini)
     }

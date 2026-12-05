@@ -107,7 +107,7 @@ class CommentMediaReturn26_52Test {
             val skipped = field("skippedReplyKeys").get(controller) as MutableSet<String>
             @Suppress("UNCHECKED_CAST")
             val attempts = field("replyOpenAttempts").get(controller) as MutableMap<String, Int>
-            for (type in listOf(TaskType.COMMENTER_FOLLOW, TaskType.RETWEETER_FOLLOW)) {
+            for (type in listOf(TaskType.QUOTER_FOLLOW, TaskType.VERIFIED_FOLLOW)) {
                 skipped.add("old-media-reply"); attempts["old-comment"] = 2
                 field("discoveryReturnLastBackAt").setLong(controller, 1234L)
                 field("engagerReplyKey").set(controller, "old-reply")

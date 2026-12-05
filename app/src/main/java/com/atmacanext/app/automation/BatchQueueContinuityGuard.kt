@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 
 /**
  * Protects unattended multi-item queue continuity.
@@ -35,6 +36,9 @@ class BatchQueueContinuityGuard(
         if (job?.isActive == true) return
         job = scope.launch {
             while (true) {
+                if (batchTaskIds.isEmpty()) {
+                    orchestrator.state.first { it.isActive && it.items.size > 1 }
+                }
                 delay(1_000L)
                 if (recoveryInProgress) continue
 

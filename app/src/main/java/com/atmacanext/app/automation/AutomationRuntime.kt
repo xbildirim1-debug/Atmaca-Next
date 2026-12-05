@@ -137,6 +137,7 @@ object AutomationController {
         val postText: String? = null,
         val inlineReply: Boolean = false,
         val ownRepliesBefore: Set<String> = emptySet(),
+        val sentNoticeWasVisible: Boolean = false,
         val formClearedAt: Long? = null,
         val unchangedFollowSince: Long? = null,
     )
@@ -415,6 +416,7 @@ object AutomationController {
     ): Boolean {
         val current = _state.value
         if (current.taskId != null && current.status !in terminalStatuses()) return false
+        if (task.type.retired) return false
         val action = task.type.toAction() ?: return false
         if (task.type.requiresLink && !validXUrl(task.targetUrl)) return false
         if (task.type in setOf(TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK) && !AccountEngagementTweetPolicy.validTweetUrl(task.targetUrl)) return false
@@ -424,7 +426,7 @@ object AutomationController {
         val pooled = task.type == TaskType.COMMENT_QUOTE_TARGETS &&
             (serviceRef?.get()?.let { com.atmacanext.app.data.settings.ReplyTextPool.count(it) } ?: 0) > 0
         val tweetPooled = task.type == TaskType.TEXT_TWEET &&
-            (serviceRef?.get()?.let { com.atmacanext.app.data.settings.TweetTextPool.count(it) } ?: 0) > 0
+            (serviceRef?.get()?.let { com.atmacanext.app.data.settings.TweetTextPool.count(it, task.accountId) } ?: 0) > 0
         if (task.type in CONTENT_TYPES && contents.none(String::isNotBlank) && !pooled && !tweetPooled) return false
         if (task.type == TaskType.IMAGE_TWEET && task.mediaUri.isNullOrBlank()) return false
 
@@ -438,17 +440,16 @@ object AutomationController {
             serviceRef?.get()?.let { com.atmacanext.app.data.settings.ReplyTextPool.lines(it) }.orEmpty()
         } else emptyList()
         poolCursor = if (poolLines.isEmpty()) 0 else serviceRef?.get()?.let { com.atmacanext.app.data.settings.ReplyTextPool.cursor(it) } ?: 0
-        tweetLines = if (task.type == TaskType.TEXT_TWEET) {
-            serviceRef?.get()?.let { com.atmacanext.app.data.settings.TweetTextPool.lines(it) }.orEmpty()
+        tweetLines = if (task.type == TaskType.TEXT_TWEET && task.contentText.isNullOrBlank()) {
+            serviceRef?.get()?.let { com.atmacanext.app.data.settings.TweetTextPool.lines(it, task.accountId) }.orEmpty()
         } else emptyList()
-        tweetCursor = if (tweetLines.isEmpty()) 0 else serviceRef?.get()?.let { com.atmacanext.app.data.settings.TweetTextPool.cursor(it) } ?: 0
+        tweetCursor = if (tweetLines.isEmpty()) 0 else serviceRef?.get()?.let { com.atmacanext.app.data.settings.TweetTextPool.cursor(it, task.accountId) } ?: 0
         discoveryTargets = requestedTargets.map(XIdentityDetector::normalizeUsername).filter(String::isNotBlank).distinct()
             .let { normalized -> if (task.type == TaskType.COMMENT_QUOTE_TARGETS) normalized.take(5) else normalized.take(1) }
         if ((task.type.isDiscoveryFollow || task.type == TaskType.COMMENT_QUOTE_TARGETS) && discoveryTargets.isEmpty()) return false
         quotePostedKeys.clear()
         quotePostedKeys.addAll(task.quotePostedKeys.orEmpty().lineSequence().filter(String::isNotBlank).toList())
         discoveryProcessedTweets.addAll(quotePostedKeys)
-        rememberCommentedTweets(task.username)
         if (task.type == TaskType.COMMENTER_FOLLOW || task.type == TaskType.RETWEETER_FOLLOW) {
             rememberFollowedTweetsToday()
         }
@@ -502,13 +503,18 @@ object AutomationController {
         unfollowRecoveryReturning = false
         val current = _state.value
         if (current.taskId == null || current.status in terminalStatuses()) return
-        if (pendingAction?.kind != PendingKind.POST || current.taskType != TaskType.COMMENT_QUOTE_TARGETS) pendingAction = null
+        if (pendingAction?.kind != PendingKind.POST || current.taskType !in setOf(TaskType.COMMENT_QUOTE_TARGETS, TaskType.TEXT_TWEET)) pendingAction = null
         _state.value = current.copy(status = RuntimeStatus.PAUSED, message = reason)
     }
 
     fun resume() {
         val current = _state.value
         if (current.status != RuntimeStatus.PAUSED || activeTask == null) return
+        if (current.taskType == TaskType.TEXT_TWEET && pendingAction?.kind == PendingKind.POST) {
+            _state.value = current.copy(status = RuntimeStatus.VERIFYING, message = "Önceki tweetin gönderimi doğrulanıyor")
+            serviceRef?.get()?.requestAutomationTickExact(200L)
+            return
+        }
         if (current.taskType == TaskType.COMMENT_QUOTE_TARGETS && current.quotePendingKey != null) {
             if (pendingAction == null) {
                 if (quoteCheckpointToken == current.sessionId + ":" + current.quotePendingKey &&
@@ -2086,11 +2092,15 @@ object AutomationController {
             if (stageTimedOut(now)) retryNavigationWithDeadline(service, "Gönder düğmesi bulunmadan oluşturucu kapandı", now) else service.requestAutomationTick(TICK_MS)
             return
         }
+        val text = if (current.taskType == TaskType.TEXT_TWEET) currentCycleContent() else null
+        val before = if (text != null) AccessibilityTree.snapshots(root, maxNodes = 400) else emptyList()
         if (performStep(service, root, screen, "submit_post", current.taskType?.title) {
                 if (current.taskType == TaskType.TEXT_TWEET) XUiActions.clickComposerPost(service, root)
                 else XUiActions.clickSubmit(service, root)
             }) {
-            pendingAction = PendingAction(PendingKind.POST, activeTask?.targetUrl)
+            pendingAction = PendingAction(PendingKind.POST, activeTask?.targetUrl, postText = text,
+                ownRepliesBefore = if (text != null) ReplyComposerEvidence.ownReplyKeys(before, current.username.orEmpty(), text) else emptySet(),
+                sentNoticeWasVisible = text != null && ReplyComposerEvidence.hasSentNotice(before))
             _state.value = current.copy(status = RuntimeStatus.VERIFYING, lastActionAt = now, message = "Gönderim sonucu X ekranında doğrulanıyor")
             service.requestAutomationTick(700L)
         } else if (stageTimedOut(now)) retryNavigationWithDeadline(service, "X Gönder/Yanıtla düğmesi bulunamadı; gönderim yapılmadı", now)
@@ -2893,6 +2903,21 @@ object AutomationController {
                         }
                         service.requestAutomationTickExact(250L)
                     }
+                } else if (_state.value.taskType == TaskType.TEXT_TWEET) {
+                    val frame = AccessibilityTree.snapshots(root, maxNodes = 400)
+                    val sent = ReplyComposerEvidence.hasSentNotice(frame)
+                    val owner = XIdentityDetector.normalizeUsername(_state.value.username.orEmpty())
+                    val exactPost = screen in setOf(XScreen.HOME, XScreen.PROFILE, XScreen.TWEET_DETAIL) &&
+                        FeedRowEvidence.rows(frame).any { row ->
+                            row.author == owner && !row.authorTruncated && row.age == 0L && row.key !in pending.ownRepliesBefore &&
+                                row.bodyIndex?.let { i -> (frame[i].text ?: frame[i].contentDescription)?.trim() } == pending.postText
+                        }
+                    if (sent && !pending.sentNoticeWasVisible || exactPost) recordSuccess(service, pending.target)
+                    else if (elapsed >= ACTION_TIMEOUT_MS + 2_000L) fail("Tweetin gönderimi doğrulanamadı. Havuz sırası korundu. Yeniden başlatmadan önce X’te kontrol et.")
+                    else {
+                        if (!sent && pending.sentNoticeWasVisible) pendingAction = pending.copy(sentNoticeWasVisible = false)
+                        service.requestAutomationTickExact(450L)
+                    }
                 } else if (screen in setOf(XScreen.HOME, XScreen.TWEET_DETAIL, XScreen.PROFILE) && elapsed >= 700L) recordSuccess(service, pending.target)
                 else if (tweetLeftComposer(root, screen) && elapsed >= 900L) recordSuccess(service, pending.target)
                 else if (elapsed >= ACTION_TIMEOUT_MS + 2_000L) fail("Gönderim sonrası oluşturucu kapanmadı; gönderim doğrulanamadı")
@@ -2992,7 +3017,10 @@ object AutomationController {
         if (current.taskType == TaskType.TEXT_TWEET) {
             if (tweetLines.isNotEmpty()) {
                 val used = ReplyTextPoolPolicy.slot(tweetCursor, tweetLines.size) + 1
-                tweetCursor = com.atmacanext.app.data.settings.TweetTextPool.advance(service)
+                tweetCursor = com.atmacanext.app.data.settings.TweetTextPool.advance(service, requireNotNull(activeTask).accountId)
+                if (tweetCursor >= tweetLines.size) {
+                    tweetLines = com.atmacanext.app.data.settings.TweetTextPool.lines(service, requireNotNull(activeTask).accountId)
+                }
                 OperationLog.i("TWEET_POOL", "kullanılan=$used/${tweetLines.size} sıradaki=${tweetCursor + 1}")
             }
             com.atmacanext.app.data.settings.AccountPulse.noteTweet(service, current.username)
@@ -4012,7 +4040,6 @@ object AutomationController {
         discoveryProcessedTweets.clear()
         if (activeTask?.type == TaskType.COMMENT_QUOTE_TARGETS) {
             discoveryProcessedTweets.addAll(quotePostedKeys)
-            serviceRef?.get()?.let { rememberCommentedTweets(it, _state.value.username) }
             discoveryTargetIndex = QuoteTargetProgressPolicy.targetIndex(_state.value.verifiedCount, activeTask!!.limit, discoveryTargets.size)
         }
         if (activeTask?.type == TaskType.COMMENTER_FOLLOW || activeTask?.type == TaskType.RETWEETER_FOLLOW) {

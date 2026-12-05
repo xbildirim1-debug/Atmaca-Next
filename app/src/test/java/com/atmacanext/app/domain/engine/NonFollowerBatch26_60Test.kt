@@ -17,7 +17,7 @@ class NonFollowerBatch26_60Test {
         val accounts=listOf(account("1"),account("2"))
         val tasks=accounts.flatMap {a->listOf(task("c${a.id}",a,TaskType.COMMENTER_FOLLOW),
             task("nf${a.id}",a,TaskType.UNFOLLOW_NON_FOLLOWERS),task("u${a.id}",a,TaskType.UNFOLLOW))}
-        assertEquals(listOf("u1","nf1","c1","u2","nf2","c2"),TaskQueuePlanner.build(accounts,tasks).map {it.taskId})
+        assertEquals(listOf("u1","nf1","u2","nf2"),TaskQueuePlanner.build(accounts,tasks).map {it.taskId})
     }
     @Test fun completedAccountsDoNotReturnToTheQueueAndPartialProgressDoes() {
         val a1=account("1");val a2=account("2")

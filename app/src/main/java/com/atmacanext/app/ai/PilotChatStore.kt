@@ -12,15 +12,15 @@ internal object PilotChatStore {
     private const val FILE_NAME = "pilot_chat.json"
     private const val MAX_LINES = 200
 
-    fun load(context: Context): List<Line> {
-        val file = File(context.applicationContext.filesDir, FILE_NAME)
+    fun load(context: Context, id: String): List<Line> {
+        val file = File(context.applicationContext.filesDir, "pilot_${java.util.UUID.nameUUIDFromBytes(id.toByteArray())}.json")
         if (!file.exists()) return emptyList()
         return runCatching { decode(file.readText()) }.getOrDefault(emptyList())
     }
 
-    fun save(context: Context, lines: List<Line>) {
-        val file = File(context.applicationContext.filesDir, FILE_NAME)
-        val temp = File(file.parentFile, "$FILE_NAME.tmp")
+    fun save(context: Context, id: String, lines: List<Line>) {
+        val file = File(context.applicationContext.filesDir, "pilot_${java.util.UUID.nameUUIDFromBytes(id.toByteArray())}.json")
+        val temp = File(file.parentFile, "${file.name}.tmp")
         temp.writeText(encode(lines))
         check(temp.renameTo(file)) { "Pilot sohbeti kaydedilemedi" }
     }

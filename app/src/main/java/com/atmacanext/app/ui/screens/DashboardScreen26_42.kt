@@ -188,7 +188,6 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
             ChartLine("Takip", AtmacaBlue, follows.toList()),
             ChartLine("Çıkış", Warning, leaves.toList()),
             ChartLine("Tweet", Purple, base.tweets.map { it.toFloat() }),
-            ChartLine("Yorum", Teal, base.comments.map { it.toFloat() }),
             ChartLine("Takipçi", BrandGreen, base.gained.map { it.toFloat() }),
         )
     }
@@ -199,9 +198,6 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
             compareBy<AccountYield> { if (it.follows == 0) 1 else 0 }
                 .thenByDescending { if (it.follows == 0) 0.0 else it.gained.toDouble() / it.follows },
         )
-    }
-    LaunchedEffect(accounts.map { it.username }) {
-        ActivityStats.seedBaselines(context, accounts.map { it.username })
     }
 
     if (showNotifications) {
@@ -323,6 +319,8 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
                 }
             }
 
+            if (accounts.isNotEmpty()) item { AccountGoalChart(accounts) }
+
             item {
                 PeriodBoard(
                     range = statsRange,
@@ -330,7 +328,6 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
                     follow = rangeFollow,
                     leave = rangeLeave,
                     tweets = totals.tweets,
-                    comments = totals.comments,
                     followers = totals.followers,
                     totalFollowers = followerTotal,
                     lines = chart,
@@ -384,7 +381,6 @@ private fun PeriodBoard(
     follow: Int,
     leave: Int,
     tweets: Int,
-    comments: Int,
     followers: Long,
     totalFollowers: Long,
     lines: List<ChartLine>,
@@ -393,7 +389,6 @@ private fun PeriodBoard(
         RingSlice("Takip", follow.toString(), follow.toFloat(), AtmacaBlue),
         RingSlice("Çıkış", leave.toString(), leave.toFloat(), Warning),
         RingSlice("Tweet", tweets.toString(), tweets.toFloat(), Purple),
-        RingSlice("Yorum", comments.toString(), comments.toFloat(), Teal),
         RingSlice("Takipçi", signed(followers), kotlin.math.abs(followers.toFloat()), BrandGreen),
     )
     Surface(Modifier.fillMaxWidth(), color = CardBackground, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {

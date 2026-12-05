@@ -42,6 +42,10 @@ enum class TaskType(val title: String) {
     SYNC("Hesap senkronizasyonu"),
     ACCOUNT_ENGAGEMENT("Hesaplar arası etkileşim");
 
+    val retired: Boolean
+        get() = this == COMMENT_QUOTE_TARGETS || this == COMMENTER_FOLLOW ||
+            this == RETWEETER_FOLLOW || this == COMMENT
+
     val isUnfollowAction: Boolean
         get() = this == UNFOLLOW || this == UNFOLLOW_NON_FOLLOWERS
 

@@ -91,32 +91,25 @@ class QuoteReplyRegressionTest {
         assertEquals(1, QuoteTargetProgressPolicy.targetIndex(19, 3, 5))
         assertFalse(QuoteTargetProgressPolicy.completedTarget(19, 15, 1, 3))
     }
-    @Test fun runtimeUsesAllTargetsAndCarriesConfirmedPostKeysOnPause() {
+    @Test fun legacyMultiTargetTaskCannotResume() {
         val controller = AutomationController
         controller.stop()
         try {
             val task = ScheduledTask("quote", "1", "hesabim", type = TaskType.COMMENT_QUOTE_TARGETS,
                 limit = 1, repeatCount = 2, progress = 1, contentText = "Yorum",
                 quoteTargets = "hedef\nhedef2", quotePostedKeys = "done-key")
-            assertTrue(controller.start(task))
-            assertEquals(4, controller.state.value.limit)
-            assertEquals(2, controller.state.value.perCycleLimit)
-            val index = controller.javaClass.getDeclaredField("discoveryTargetIndex").apply { isAccessible = true }.get(controller)
-            assertEquals(1, index)
-            assertEquals("done-key", controller.state.value.quotePostedKeys)
+            assertFalse(controller.start(task))
+            assertNull(controller.state.value.taskId)
         } finally { controller.stop() }
     }
-    @Test fun unresolvedPreviousSubmissionPausesAndCannotBeSilentlyResubmitted() {
+    @Test fun legacyPendingSubmissionCannotRestart() {
         val controller = AutomationController
         controller.stop()
         try {
             val task = ScheduledTask("uncertain", "1", "hesabim", type = TaskType.COMMENT_QUOTE_TARGETS,
                 limit = 1, contentText = "Yorum", quoteTargets = "hedef", quotePendingKey = "pending-key")
-            assertTrue(controller.start(task))
-            assertEquals(RuntimeStatus.PAUSED, controller.state.value.status)
-            controller.resume()
-            assertEquals(RuntimeStatus.PAUSED, controller.state.value.status)
-            assertEquals(0, controller.state.value.verifiedCount)
+            assertFalse(controller.start(task))
+            assertNull(controller.state.value.taskId)
         } finally { controller.stop() }
     }
 }

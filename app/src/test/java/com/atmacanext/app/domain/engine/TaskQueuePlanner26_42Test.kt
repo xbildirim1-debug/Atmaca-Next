@@ -38,12 +38,12 @@ class TaskQueuePlanner26_42Test {
         val a2 = account("2", "@a2")
         val a3 = account("3", "@a3")
         val tasks = listOf(
-            task("c1", a1, TaskType.COMMENTER_FOLLOW),
-            task("c2", a2, TaskType.COMMENTER_FOLLOW),
-            task("c3", a3, TaskType.COMMENTER_FOLLOW),
-            task("r1", a1, TaskType.RETWEETER_FOLLOW),
-            task("r2", a2, TaskType.RETWEETER_FOLLOW),
-            task("r3", a3, TaskType.RETWEETER_FOLLOW),
+            task("c1", a1, TaskType.FOLLOW),
+            task("c2", a2, TaskType.FOLLOW),
+            task("c3", a3, TaskType.FOLLOW),
+            task("r1", a1, TaskType.RETWEET),
+            task("r2", a2, TaskType.RETWEET),
+            task("r3", a3, TaskType.RETWEET),
         )
         val queue = TaskQueuePlanner.build(listOf(a1, a2, a3), tasks)
         assertEquals(listOf("c1", "r1", "c2", "r2", "c3", "r3"), queue.map { it.taskId })
@@ -61,7 +61,7 @@ class TaskQueuePlanner26_42Test {
         val a2 = account("2", "@a2")
         val queue = TaskQueuePlanner.build(
             listOf(a1, a2),
-            listOf(task("c1", a1, TaskType.COMMENTER_FOLLOW), task("c2", a2, TaskType.COMMENTER_FOLLOW)),
+            listOf(task("c1", a1, TaskType.FOLLOW), task("c2", a2, TaskType.FOLLOW)),
         ).mapIndexed { index, item ->
             if (index == 0) item.copy(status = QueueItemStatus.COMPLETED)
             else item.copy(status = QueueItemStatus.PAUSED)
@@ -72,8 +72,8 @@ class TaskQueuePlanner26_42Test {
     @Test
     fun unfinishedRowsCannotBeReportedAsSuccessfulQueue() {
         val items = listOf(
-            QueueTaskItem("done", "1", "@a1", TaskType.COMMENTER_FOLLOW, QueueItemStatus.COMPLETED),
-            QueueTaskItem("waiting", "2", "@a2", TaskType.COMMENTER_FOLLOW, QueueItemStatus.PENDING),
+            QueueTaskItem("done", "1", "@a1", TaskType.FOLLOW, QueueItemStatus.COMPLETED),
+            QueueTaskItem("waiting", "2", "@a2", TaskType.FOLLOW, QueueItemStatus.PENDING),
         )
         assertEquals(QueueStatus.PARTIAL, QueueResultPolicy.finalStatus(items))
     }

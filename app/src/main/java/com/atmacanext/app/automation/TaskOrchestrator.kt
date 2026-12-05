@@ -251,16 +251,16 @@ class TaskOrchestrator(
         }
         if (task.type.isDiscoveryFollow && targets.isEmpty()) return skipAndAdvance("Bu hesap için Ayarlar'da hedef kullanıcı tanımlanmamış")
 
-        if (task.useGemini) return failAndAdvance("Bu sürüm API kullanmaz. Görevi düzenleyip metni elle gir.")
+        if (task.useGemini) return failAndAdvance("Gemini ile Ayarlar’dan bu hesabın havuzuna tweet üret ve görevde havuzu seç.")
         val manual = task.contentText?.trim().orEmpty()
         val contents = when {
             // Tweet görevinin kutusu boş olabilir. Metin Ayarlar'daki dosyadadır;
             // hazırlık aşaması onu "Görev metni boş" diye reddetmesin.
             task.type == TaskType.TEXT_TWEET && manual.isBlank() -> {
-                val pooled = TweetTextPool.count(appContext)
+                val pooled = TweetTextPool.count(appContext, task.accountId)
                 if (pooled == 0) {
                     repository.log("ERROR", "CONTENT_PREPARE", task.id, task.username, "İçerik hazırlanamadı", "Tweet dosyası boş")
-                    return failAndAdvance("Tweet dosyası boş. Ayarlar'da Toplu tweet metinleri dosyasını yükle.")
+                    return failAndAdvance("Bu hesabın tweet havuzu boş. Ayarlar’dan metin ekle veya Gemini ile üret.")
                 }
                 repository.log("INFO", "TWEET_POOL", task.id, task.username, "Gönderi metni tweet dosyasından alınacak", "satır=$pooled")
                 emptyList()

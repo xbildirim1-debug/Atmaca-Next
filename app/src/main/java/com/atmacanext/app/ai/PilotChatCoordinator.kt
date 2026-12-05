@@ -22,7 +22,7 @@ data class PilotChatState(val lines: List<PilotChatLine>, val chatting: Boolean 
     val pendingImage: PilotImage? = null, val imageLoading: Boolean = false)
 
 /** Executes typed native actions and reports receipts; chat alone cannot claim a mutation. */
-class PilotChatCoordinator(context: Context) {
+class PilotChatCoordinator(context: Context, private val accountId: String) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val execution = Mutex()
@@ -33,12 +33,12 @@ class PilotChatCoordinator(context: Context) {
     private var lastApiFailure: String? = null
     private var pendingGeneration: PilotGenerationFollowup.Pending? = null
     private var imageVersion = 0L
-    private val memory = app.getSharedPreferences("pilot_agent_v2767", Context.MODE_PRIVATE)
+    private val memory = app.getSharedPreferences("pilot_agent_$accountId", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(PilotChatState(
-        PilotChatStore.load(app).map { PilotChatLine(it.mine, it.text, it.imagePath) }.ifEmpty {
-            listOf(PilotChatLine(false, "Pilot hazır. Görevleri ve iki metin havuzunu yönetebilir, resimleri ve gerçek işlem kayıtlarını inceleyebilirim."))
-        }, poolCount = ContentPoolStore.lines(app, ContentPool.TWEET).size,
-        replyCount = ContentPoolStore.lines(app, ContentPool.REPLY).size))
+        PilotChatStore.load(app, accountId).map { PilotChatLine(it.mine, it.text, it.imagePath) }.ifEmpty {
+            listOf(PilotChatLine(false, "Pilot hazır. Görevleri ve bu hesabın tweet havuzunu yönetebilir, resimleri ve gerçek işlem kayıtlarını inceleyebilirim."))
+        }, poolCount = ContentPoolStore.count(app, ContentPool.TWEET, accountId),
+        replyCount = ContentPoolStore.count(app, ContentPool.REPLY, accountId)))
     val state = _state.asStateFlow()
 
     private fun generationContext(): PilotGenerationContext? {
@@ -56,12 +56,12 @@ class PilotChatCoordinator(context: Context) {
 
     private fun clearGenerationFocus() { memory.edit().putString("followup_pool", "").apply() }
 
-    private fun refreshCounts() { _state.update { it.copy(poolCount = ContentPoolStore.lines(app, ContentPool.TWEET).size,
-        replyCount = ContentPoolStore.lines(app, ContentPool.REPLY).size) } }
+    private fun refreshCounts() { _state.update { it.copy(poolCount = ContentPoolStore.count(app, ContentPool.TWEET, accountId),
+        replyCount = ContentPoolStore.count(app, ContentPool.REPLY, accountId)) } }
     private fun say(mine: Boolean, text: String, image: String? = null) {
         _state.update { it.copy(lines = (it.lines + PilotChatLine(mine, text, image)).takeLast(200)) }
         refreshCounts()
-        PilotChatStore.save(app, _state.value.lines.map { PilotChatStore.Line(it.mine, it.text, it.imagePath) })
+        PilotChatStore.save(app, accountId, _state.value.lines.map { PilotChatStore.Line(it.mine, it.text, it.imagePath) })
     }
     private suspend fun receipt(action: PilotAction, result: String) {
         val pool = action.destination ?: action.pool
@@ -154,7 +154,7 @@ class PilotChatCoordinator(context: Context) {
                 val context = buildString {
                     appendLine("${runtime.status}/${runtime.activeScreen}/${runtime.flowStage}; ${runtime.username}; ${runtime.verifiedCount}/${runtime.limit}; ${runtime.message}")
                     appendLine("Kuyruk=${q.status}; ${q.message}")
-                    appendLine("TWEET=${ContentPoolStore.lines(app, ContentPool.TWEET).size}; REPLY=${ContentPoolStore.lines(app, ContentPool.REPLY).size}")
+                    appendLine("TWEET=${ContentPoolStore.count(app, ContentPool.TWEET, accountId)}; REPLY=${ContentPoolStore.count(app, ContentPool.REPLY, accountId)}")
                     appendLine("Son GERÇEK işlem: ${memory.getString("last_receipt", "yok")}")
                     appendLine("Üretim=${_state.value.generation}")
                     appendLine("Kayıtlı görevler: ${tasks.take(80).joinToString { "${it.username}:${it.type}:${it.progress}/${it.totalLimit}:${it.status}" }}")
@@ -187,7 +187,7 @@ class PilotChatCoordinator(context: Context) {
     private suspend fun executeFollowup(request: PilotGenerationFollowup.Request) = execution.withLock {
         try {
             check(_state.value.generation?.active != true) { "Metin üretimi zaten sürüyor. Önce bitmesini bekle veya üretimi durdur." }
-            val current = ContentPoolStore.lines(app, request.context.pool).size
+            val current = ContentPoolStore.count(app, request.context.pool, accountId)
             val action = PilotGenerationFollowup.action(request, current)
             if (action == null) say(false, "${request.context.pool.title} havuzunda zaten $current metin var; hedef ${request.quantity}. Yeni üretim yapılmadı, kayıtlı metinler korundu.")
             else {
@@ -221,6 +221,7 @@ class PilotChatCoordinator(context: Context) {
 
     private suspend fun execute(action: PilotAction): String {
         val q = AppServices.orchestrator.state.value
+        require(action.pool != ContentPool.REPLY && action.destination != ContentPool.REPLY) { "Bu hesapta yalnız tweet havuzu kullanılabilir." }
         return when (action.tool) {
             PilotTool.GENERATE -> { generate(action); "" }
             PilotTool.TRANSFER, PilotTool.COPY, PilotTool.DELETE_LAST, PilotTool.UNDO_POOL -> {
@@ -230,26 +231,14 @@ class PilotChatCoordinator(context: Context) {
                     "Havuz metinlerini kullanan bir görev çalışıyor; önce görevi durdur."
                 }
                 val result = withContext(Dispatchers.IO) {
-                    if (action.tool == PilotTool.UNDO_POOL) ContentPoolStore.undo(app)
-                    else ContentPoolStore.edit(app, requireNotNull(action.pool), action.destination, requireNotNull(action.count), action.tool == PilotTool.COPY)
+                    if (action.tool == PilotTool.UNDO_POOL) ContentPoolStore.undo(app, accountId)
+                    else ContentPoolStore.edit(app, requireNotNull(action.pool), action.destination, requireNotNull(action.count), action.tool == PilotTool.COPY, accountId)
                 }
                 refreshCounts(); result
             }
-            PilotTool.POOLS -> { refreshCounts(); "Tweet metinleri: ${_state.value.poolCount}. Hazır yorum metinleri: ${_state.value.replyCount}. Havuzlar ayrı tutuluyor." }
-            PilotTool.SHOW_POOL -> {
-                val remembered = runCatching { ContentPool.valueOf(memory.getString("last_pool", "").orEmpty()) }.getOrNull()
-                    ?: PilotProgramPolicy.recentPool(memory.getString("last_receipt", null))
-                refreshCounts()
-                val pool = PilotProgramPolicy.selectPool(action.pool, remembered, _state.value.poolCount, _state.value.replyCount)
-                if (pool == null) {
-                    if (_state.value.poolCount == 0 && _state.value.replyCount == 0) "İki metin havuzu da boş; gösterilecek kayıtlı metin yok."
-                    else "Hangi havuzdaki örnekleri göstereyim: tweet metinleri mi, hazır yorum metinleri mi?"
-                } else {
-                    val result = withContext(Dispatchers.IO) { PilotProgramPolicy.show(pool, ContentPoolStore.lines(app, pool), action.count ?: 5) }
-                    memory.edit().putString("last_pool", pool.name).apply()
-                    memory.edit().putString("followup_pool", pool.name).apply()
-                    result
-                }
+            PilotTool.POOLS -> { refreshCounts(); "Tweet havuzunda ${_state.value.poolCount} kayıt var." }
+            PilotTool.SHOW_POOL -> withContext(Dispatchers.IO) {
+                PilotProgramPolicy.show(ContentPool.TWEET, ContentPoolStore.lines(app, ContentPool.TWEET, accountId), action.count ?: 5)
             }
             PilotTool.TASKS -> AppServices.repository.tasks.first().let { tasks ->
                 if (tasks.isEmpty()) "Kayıtlı program görevi yok. Görevler bölümünden görev ekleyebilirsin."
@@ -288,16 +277,22 @@ class PilotChatCoordinator(context: Context) {
         }
     }
 
+    fun generateTweets(concept: String, count: Int) {
+        generate(PilotAction(PilotTool.GENERATE, ContentPool.TWEET, count = count, concept = concept))
+    }
+
     private fun generate(action: PilotAction) {
         check(_state.value.generation?.active != true) { "Metin üretimi zaten sürüyor" }
         check(AppServices.contentService.hasApiKey()) { "Ayarlar > Pilot API anahtarını ekle" }
         val pool = requireNotNull(action.pool); val count = requireNotNull(action.count)
         require(count in 1..TweetGenerationRequest.MAX_COUNT) { "Tek istekte 1–1000 metin üretebilirsin" }
         require(action.concept.isNotBlank()) { "Metin konseptini belirt" }
-        val existing = ContentPoolStore.lines(app, pool)
+        require(pool == ContentPool.TWEET) { "Bu hesapta yalnız tweet havuzu kullanılabilir." }
+        val existing = ContentPoolStore.lines(app, pool, accountId)
         require(existing.size + count <= TweetPoolPolicy.MAX_LINES) { "Havuzda yeterli yer yok" }
         val token = ++generationVersion
-        val request = TweetGenerationRequest("${pool.title} için: ${action.concept}", count)
+        val topic = com.atmacanext.app.data.settings.TweetTextPool.concept(app, accountId)
+        val request = TweetGenerationRequest(listOf(topic, action.concept).filter { it.isNotBlank() }.distinct().joinToString("\n"), count)
         memory.edit().putString("followup_pool", pool.name).apply()
         _state.update { it.copy(generation = PilotGeneration(action.concept, count, pool = pool)) }
         say(false, "Gemini ile $count yeni metin üretimi başlatılıyor. ${pool.title} havuzuna kaydedilen gerçek adedi göstereceğim.")
@@ -317,7 +312,7 @@ class PilotChatCoordinator(context: Context) {
                 }, save = { values ->
                     currentCoroutineContext().ensureActive()
                     if (token != generationVersion) throw CancellationException("Yeni üretim sürümü")
-                    ContentPoolStore.append(app, pool, values).also { added ->
+                    withContext(Dispatchers.IO) { ContentPoolStore.append(app, pool, values, accountId) }.also { added ->
                         if (added.isNotEmpty()) memory.edit()
                             .putString("generation_concept_${pool.name}", action.concept.take(2_000))
                             .putString("last_pool", pool.name).apply()
