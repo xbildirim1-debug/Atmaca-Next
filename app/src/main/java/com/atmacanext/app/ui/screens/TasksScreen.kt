@@ -124,13 +124,13 @@ import com.atmacanext.app.ui.theme.TextPrimary
 import com.atmacanext.app.ui.theme.TextSecondary
 import com.atmacanext.app.ui.theme.Warning
 import kotlinx.coroutines.launch
+import com.atmacanext.app.automation.PostLink
 import java.util.UUID
 
 internal enum class TaskGroup(val title: String, val shortTitle: String) {
     FOLLOW("Takip İşlemleri", "Takip"),
     ENGAGEMENT("Etkileşim", "Etkileşim"),
     TWEET("Tweet", "Tweet"),
-    BULK("Toplu görev", "Toplu"),
     CROSS_ACCOUNT("Hesaplar Arası Etkileşim", "Hesaplar Arası"),
 }
 
@@ -140,20 +140,12 @@ internal val TASK_TYPES_BY_GROUP = mapOf(
         TaskType.UNFOLLOW_NON_FOLLOWERS,
         TaskType.VERIFIED_FOLLOW,
     ),
-    TaskGroup.ENGAGEMENT to listOf(
-        TaskType.FOLLOW,
-        TaskType.LIKE,
-        TaskType.RETWEET,
-        TaskType.BOOKMARK,
-    ),
-    TaskGroup.CROSS_ACCOUNT to listOf(TaskType.ACCOUNT_ENGAGEMENT),
+    TaskGroup.ENGAGEMENT to listOf(TaskType.LINK_ENGAGEMENT),
     TaskGroup.TWEET to listOf(TaskType.TEXT_TWEET),
-    TaskGroup.BULK to listOf(
-        TaskType.FOLLOW,
-        TaskType.TEXT_TWEET,
-        TaskType.LIKE,
-    ),
 )
+
+private val savedTaskTypes = TASK_TYPES_BY_GROUP.values.flatten().toSet() +
+    setOf(TaskType.FOLLOW, TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK, TaskType.ACCOUNT_ENGAGEMENT)
 
 private val SCALABLE_TYPES = setOf(
     TaskType.UNFOLLOW,
@@ -236,7 +228,7 @@ fun TasksScreen(modifier: Modifier = Modifier, initialGroup: String? = null) {
         return
     }
     val queueLocked = queue.isActive
-    val taskGroups = logicalTasks(tasks.filter { it.type in TASK_TYPES_BY_GROUP.values.flatten() })
+    val taskGroups = logicalTasks(tasks.filter { it.type in savedTaskTypes })
     val completedCycles = taskGroups.sumOf { group -> group.tasks.minOfOrNull(::successfulCycleCount) ?: 0 }
     val visibleTasks = taskGroups.filter { activeFilter == null || taskGroup(it.representative.type) == activeFilter }
 
@@ -505,7 +497,7 @@ private fun TaskFilterBar(selected: TaskGroup?, tasks: List<ScheduledTask>, onSe
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CategoryFilterChip("Tümü", tasks.size, selected == null) { onSelected(null) }
-                TASK_TYPES_BY_GROUP.keys.filter { it != TaskGroup.BULK }.forEach { group ->
+                (TASK_TYPES_BY_GROUP.keys + tasks.map { taskGroup(it.type) }).distinct().forEach { group ->
                     CategoryFilterChip(
                         group.shortTitle,
                         tasks.count { taskGroup(it.type) == group },
@@ -775,7 +767,7 @@ private fun TaskCard(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (task.type != TaskType.LINK_ENGAGEMENT) Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 TaskMetric("Döngü", task.repeatCount.toString(), Icons.Filled.Repeat, Modifier.weight(1f))
                 TaskMetric("Limit", task.limit.toString(), Icons.Filled.TaskAlt, Modifier.weight(1f))
                 TaskMetric("Aralık", "${task.intervalMinutes} dk", Icons.Filled.Schedule, Modifier.weight(1f))
@@ -893,7 +885,7 @@ private fun TaskEditorDialog(
     var selectedAccountIds by remember(originals, availableAccounts) {
         mutableStateOf(originals?.mapTo(linkedSetOf(), ScheduledTask::accountId) ?: setOfNotNull(availableAccounts.firstOrNull { it.isCurrent }?.id ?: availableAccounts.firstOrNull()?.id))
     }
-    var editorGroup by remember(original) { mutableStateOf(original?.type?.let(::taskGroup) ?: initialGroup ?: TaskGroup.FOLLOW) }
+    var editorGroup by remember(original) { mutableStateOf(original?.type?.let(::taskGroup) ?: initialGroup?.takeIf { it in TASK_TYPES_BY_GROUP } ?: TaskGroup.FOLLOW) }
     var selectedTypes by remember(original) { mutableStateOf(setOf(original?.type ?: TASK_TYPES_BY_GROUP.getValue(editorGroup).first())) }
     var limitText by remember(original) {
         mutableStateOf(
@@ -914,26 +906,33 @@ private fun TaskEditorDialog(
         }
     }
 
-    val needsPostLink = selectedTypes.any { it in setOf(TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK) }
+    val singleLink = editorGroup == TaskGroup.ENGAGEMENT && (original == null || original.type == TaskType.LINK_ENGAGEMENT)
+    val post = remember(targetUrl) { PostLink.parse(targetUrl) }
+    val needsPostLink = singleLink || selectedTypes.any { it in setOf(TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK) }
     val needsLink = selectedTypes.any(TaskType::requiresLink)
     val needsContent = selectedTypes.any(TaskType::supportsGemini)
     val crossAccount = TaskType.ACCOUNT_ENGAGEMENT in selectedTypes
     val needsImage = TaskType.IMAGE_TWEET in selectedTypes
     val scalable = selectedTypes.any { it in SCALABLE_TYPES }
-    val limit = limitText.toIntOrNull()
-    val repeats = repeatText.toIntOrNull()
-    val interval = intervalText.toIntOrNull()
+    val limit = if (singleLink) 1 else limitText.toIntOrNull()
+    val repeats = if (singleLink) 1 else repeatText.toIntOrNull()
+    val interval = if (singleLink) 1 else intervalText.toIntOrNull()
     val poolRevision by com.atmacanext.app.data.settings.ContentPoolStore.revision.collectAsStateWithLifecycle()
     val tweetPool = remember(selectedAccountIds, poolRevision) {
         selectedAccountIds.minOfOrNull { com.atmacanext.app.data.settings.TweetTextPool.count(context, it) } ?: 0
     }
     val poolCoversContent = (TaskType.TEXT_TWEET in selectedTypes && tweetPool > 0 &&
             selectedTypes.none { it.supportsGemini && it != TaskType.TEXT_TWEET && it != TaskType.COMMENT_QUOTE_TARGETS })
+    val validLink = when {
+        singleLink -> post != null
+        needsPostLink -> com.atmacanext.app.automation.AccountEngagementTweetPolicy.validTweetUrl(targetUrl)
+        else -> validXUrl(targetUrl)
+    }
+    val savedLink = if (singleLink) post?.url else targetUrl.takeIf(String::isNotBlank)
     val valid = selectedAccountIds.isNotEmpty() && selectedTypes.isNotEmpty() &&
         limit != null && limit in 1..100 && repeats != null && repeats in 1..100 && interval != null && interval in 1..1_440 &&
         (!crossAccount || (selectedTypes.size == 1 && selectedAccountIds.size >= 2 && availableAccounts.filter { it.id in selectedAccountIds }.all { it.active })) &&
-        (!needsLink || validXUrl(targetUrl)) &&
-        (!needsPostLink || com.atmacanext.app.automation.AccountEngagementTweetPolicy.validTweetUrl(targetUrl)) &&
+        (!needsLink || validLink) &&
         (!needsContent || if (useGemini) prompt.isNotBlank() else content.isNotBlank() || poolCoversContent) &&
         (!needsImage || !mediaUri.isNullOrBlank())
 
@@ -951,7 +950,7 @@ private fun TaskEditorDialog(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (original == null) "Yeni Görev Akışı" else "Görevi Düzenle", fontWeight = FontWeight.Bold)
                 Text(
-                    if (original == null) "Hesap, görev ve döngü ayarlarını tamamla" else "Mevcut görevin çalışma ayarlarını güncelle",
+                    if (original == null) "Hesabı ve görevi seç" else "Mevcut görevin çalışma ayarlarını güncelle",
                     color = TextSecondary,
                     fontSize = 10.sp,
                 )
@@ -991,11 +990,16 @@ private fun TaskEditorDialog(
                     Text("Görev türleri", fontWeight = FontWeight.Bold)
                     Text("${TASK_TYPES_BY_GROUP.keys.size} kategori • ${selectedTypes.size} tür seçili", color = TextSecondary, fontSize = 9.sp)
                 }
-                item(key = "category-tabs") {
+                if (original == null) item(key = "category-tabs") {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         TASK_TYPES_BY_GROUP.keys.forEach { group ->
                             FilterChip(selected = editorGroup == group,
-                                onClick = { editorGroup = group },
+                                onClick = {
+                                    if (editorGroup != group) {
+                                        editorGroup = group
+                                        selectedTypes = setOf(TASK_TYPES_BY_GROUP.getValue(group).first())
+                                    }
+                                },
                                 label = { Text(group.shortTitle, fontSize = 11.sp, maxLines = 1) })
                         }
                     }
@@ -1015,30 +1019,27 @@ private fun TaskEditorDialog(
                                     Text(
                                         when (group) {
                                             TaskGroup.FOLLOW -> "Kitle büyütme ve takip temizliği"
-                                            TaskGroup.ENGAGEMENT -> "Bağlantı üzerinden tekil X işlemleri"
+                                            TaskGroup.ENGAGEMENT -> if (singleLink) "Varsa takip et, ardından kaydet, beğen ve yeniden gönder" else "Gönderi bağlantısıyla işlem"
                                             TaskGroup.TWEET -> "Hesaptan sıradaki hazır tweet"
-                                            TaskGroup.BULK -> "Takip, tweet ve beğeni görevlerini seç"
                                             TaskGroup.CROSS_ACCOUNT -> "Seçili hesapların son tweetine beğeni, RT ve kaydetme"
                                         },
                                         color = TextSecondary,
                                         fontSize = 8.sp,
                                     )
                                 }
-                                val count = selectedTypes.count { type ->
-                                    if (group == TaskGroup.BULK) type in TASK_TYPES_BY_GROUP.getValue(TaskGroup.BULK) else taskGroup(type) == group
-                                }
+                                val count = selectedTypes.count { taskGroup(it) == group }
                                 if (count > 0) Text("$count seçili", color = taskGroupColor(group), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
-                    items(TASK_TYPES_BY_GROUP.getValue(group), key = { "${group.name}-${it.name}" }) { type ->
+                    items(if (singleLink) emptyList() else original?.let { listOf(it.type) } ?: TASK_TYPES_BY_GROUP.getValue(group), key = { "${group.name}-${it.name}" }) { type ->
                         val checked = type in selectedTypes
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (checked) taskSoftColor(type) else CardBackground,
                             border = BorderStroke(1.dp, if (checked) taskColor(type).copy(alpha = 0.32f) else Divider),
                             modifier = Modifier.fillMaxWidth().clickable(enabled = original == null) {
-                                selectedTypes = if (checked) selectedTypes - type else if (type == TaskType.ACCOUNT_ENGAGEMENT) setOf(type) else (selectedTypes - TaskType.ACCOUNT_ENGAGEMENT) + type
+                                selectedTypes = if (checked) selectedTypes - type else selectedTypes + type
                             },
                         ) {
                             Row(
@@ -1048,7 +1049,7 @@ private fun TaskEditorDialog(
                                 Checkbox(
                                     checked = checked,
                                     onCheckedChange = {
-                                        if (original == null) selectedTypes = if (checked) selectedTypes - type else if (type == TaskType.ACCOUNT_ENGAGEMENT) setOf(type) else (selectedTypes - TaskType.ACCOUNT_ENGAGEMENT) + type
+                                        if (original == null) selectedTypes = if (checked) selectedTypes - type else selectedTypes + type
                                     },
                                     enabled = original == null,
                                 )
@@ -1088,7 +1089,7 @@ private fun TaskEditorDialog(
                             onValueChange = { targetUrl = it.trim() },
                             label = { Text(if (needsPostLink) "X gönderi bağlantısı" else "X bağlantısı") },
                             placeholder = { Text("https://x.com/.../status/...") },
-                            isError = targetUrl.isNotBlank() && (!validXUrl(targetUrl) || (needsPostLink && !com.atmacanext.app.automation.AccountEngagementTweetPolicy.validTweetUrl(targetUrl))),
+                            isError = targetUrl.isNotBlank() && !validLink,
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                         )
@@ -1130,7 +1131,7 @@ private fun TaskEditorDialog(
                     }
                 }
 
-                item(key = "limits-and-timing") {
+                if (!singleLink) item(key = "limits-and-timing") {
                     val fields: @Composable (Modifier) -> Unit = { fieldModifier ->
                         Column(fieldModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
@@ -1192,7 +1193,7 @@ private fun TaskEditorDialog(
                         }
                     }
                 }
-                item(key = "timing-help") {
+                if (!singleLink) item(key = "timing-help") {
                     Text(
                         "Saat alanı kaldırıldı. Çakışmalar tek görev kilidiyle önlenir; tekrarlar dakika aralığı dolmadan yeni X işlemi yapmaz.",
                         color = TextSecondary,
@@ -1217,6 +1218,7 @@ private fun TaskEditorDialog(
                             ?: "$LOGICAL_TASK_PREFIX${UUID.randomUUID()}:${original.type.name}"
                         selectedAccounts.map { account ->
                             val existing = existingByAccount[account.id]
+                            val changedPost = singleLink && PostLink.parse(existing?.targetUrl)?.id != post?.id
                             val updated = (existing ?: original.copy(id = UUID.randomUUID().toString(), accountId = account.id, username = account.username, progress = 0)).copy(
                                 accountId = account.id,
                                 username = account.username,
@@ -1224,12 +1226,13 @@ private fun TaskEditorDialog(
                                 limit = perCycle,
                                 repeatCount = repeats!!,
                                 intervalMinutes = interval!!,
-                                targetUrl = targetUrl.takeIf(String::isNotBlank),
+                                targetUrl = savedLink,
                                 contentPrompt = prompt.takeIf(String::isNotBlank),
                                 contentText = content.takeIf(String::isNotBlank),
                                 mediaUri = mediaUri,
                                 useGemini = useGemini,
-                                progress = (existing?.progress ?: 0).coerceAtMost(perCycle * repeats!!),
+                                progress = if (changedPost) 0 else (existing?.progress ?: 0).coerceAtMost(perCycle * repeats),
+                                status = if (changedPost || existing == null) TaskStatus.QUEUED else existing.status,
                             )
                             updated
                         }
@@ -1252,7 +1255,7 @@ private fun TaskEditorDialog(
                                             limit = perCycle,
                                             repeatCount = repeats!!,
                                             intervalMinutes = interval!!,
-                                            targetUrl = targetUrl.takeIf { type.requiresLink && it.isNotBlank() },
+                                            targetUrl = savedLink.takeIf { type.requiresLink },
                                             contentPrompt = prompt.takeIf { type.supportsGemini && it.isNotBlank() },
                                             contentText = content.takeIf { type.supportsGemini && it.isNotBlank() },
                                             mediaUri = mediaUri.takeIf { type == TaskType.IMAGE_TWEET },
@@ -1320,7 +1323,6 @@ private fun groupIcon(group: TaskGroup): ImageVector = when (group) {
     TaskGroup.FOLLOW -> Icons.Filled.Groups
     TaskGroup.ENGAGEMENT -> Icons.Filled.Bolt
     TaskGroup.TWEET -> Icons.Filled.Send
-    TaskGroup.BULK -> Icons.Filled.AutoAwesome
     TaskGroup.CROSS_ACCOUNT -> Icons.Filled.Groups
 }
 
@@ -1328,7 +1330,6 @@ private fun taskGroupColor(group: TaskGroup): Color = when (group) {
     TaskGroup.FOLLOW -> Teal
     TaskGroup.ENGAGEMENT -> AtmacaBlue
     TaskGroup.TWEET -> Purple
-    TaskGroup.BULK -> BrandGreen
     TaskGroup.CROSS_ACCOUNT -> Teal
 }
 
@@ -1336,7 +1337,6 @@ private fun taskGroupSoftColor(group: TaskGroup): Color = when (group) {
     TaskGroup.FOLLOW -> SoftGreen
     TaskGroup.ENGAGEMENT -> SoftBlue
     TaskGroup.TWEET -> SoftPurple
-    TaskGroup.BULK -> SoftGreen
     TaskGroup.CROSS_ACCOUNT -> SoftBlue
 }
 
@@ -1344,7 +1344,6 @@ private fun taskSoftColor(type: TaskType): Color = when (taskGroup(type)) {
     TaskGroup.FOLLOW -> if (type.isUnfollowAction) SoftOrange else SoftGreen
     TaskGroup.ENGAGEMENT -> if (type == TaskType.LIKE) Color(0xFF352431) else SoftBlue
     TaskGroup.TWEET -> SoftPurple
-    TaskGroup.BULK -> SoftGreen
     TaskGroup.CROSS_ACCOUNT -> SoftBlue
 }
 

@@ -177,7 +177,7 @@ object AutomationController {
         val service = serviceRef?.get() ?: return false
         return service.runOnAutomationThread {
             val current = _state.value
-            if (!isSessionActive(current) || current.status == RuntimeStatus.PAUSED ||
+            if (linkedPost != null || !isSessionActive(current) || current.status == RuntimeStatus.PAUSED ||
                 AccountSyncController.isActive || !com.atmacanext.app.core.AppServices.pilotEnabled ||
                 !appServicesQueueRunning(current)) return@runOnAutomationThread
             val root = service.freshPilotRoot() ?: return@runOnAutomationThread
@@ -256,6 +256,7 @@ object AutomationController {
     private var pendingAction: PendingAction? = null
     private var stageStartedAt = 0L
     private var stageAttempts = 0
+    private var linkedPost: LinkedPostEngagement? = null
     private var nextActionNotBefore = 0L
     private var tweetFabAt = 0L
     private var tweetHomeAt = 0L
@@ -420,7 +421,9 @@ object AutomationController {
         if (current.taskId != null && current.status !in terminalStatuses()) return false
         if (task.type.retired) return false
         val action = task.type.toAction() ?: return false
-        if (task.type.requiresLink && !validXUrl(task.targetUrl)) return false
+        if (task.type == TaskType.LINK_ENGAGEMENT) {
+            if (PostLink.parse(task.targetUrl) == null || task.limit != 1 || task.repeatCount != 1) return false
+        } else if (task.type.requiresLink && !validXUrl(task.targetUrl)) return false
         if (task.type in setOf(TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK) && !AccountEngagementTweetPolicy.validTweetUrl(task.targetUrl)) return false
         if (task.type == TaskType.ACCOUNT_ENGAGEMENT && !com.atmacanext.app.domain.engine.AccountEngagementPolicy.valid(task)) return false
         val requestedTargets = if (task.type == TaskType.COMMENT_QUOTE_TARGETS && task.quoteTargetHandles.isNotEmpty()) task.quoteTargetHandles else targets
@@ -584,7 +587,7 @@ object AutomationController {
             handleIntervalWait(service, System.currentTimeMillis())
             return
         }
-        if (pendingAction != null) {
+        if (linkedPost != null || pendingAction != null) {
             pause("X işlem sonucu okunmadan ön plandan çıktı; aynı işlem tekrar gönderilmedi")
             return
         }
@@ -612,6 +615,10 @@ object AutomationController {
         return service.runOnAutomationThread {
             val current = _state.value
             if (current.taskId == taskId && current.sessionId == sessionId && !unfollowRecoveryReturning && AutomationStallPolicy.shouldWatch(current)) {
+                if (linkedPost != null) {
+                    service.requestAutomationTickExact(0L)
+                    return@runOnAutomationThread
+                }
                 val signature = AutomationStallPolicy.signature(current)
                 if (stuckSignature != null && signature != stuckSignature) return@runOnAutomationThread
                 if (navigationRecoveryReturning) {
@@ -756,6 +763,11 @@ object AutomationController {
         if (now < nextActionNotBefore) {
             _state.value = current.copy(status = RuntimeStatus.WAITING, message = "X ekran değişiminin oturması bekleniyor")
             service.requestAutomationTickExact((nextActionNotBefore - now).coerceAtLeast(16L))
+            return
+        }
+
+        if (linkedPost != null && current.accountVerified && current.flowStage == XFlowStage.OPEN_TARGET_LINK) {
+            handleLinkedPost(service, root, screen, popup, now)
             return
         }
 
@@ -1185,6 +1197,12 @@ object AutomationController {
                 service.requestAutomationTick(300L)
             }
             TaskType.COMMENTER_FOLLOW, TaskType.RETWEETER_FOLLOW, TaskType.QUOTER_FOLLOW, TaskType.COMMENT_QUOTE_TARGETS -> openDiscoveryTarget(service)
+            TaskType.LINK_ENGAGEMENT -> {
+                val link = PostLink.parse(activeTask?.targetUrl) ?: return fail("Gönderi bağlantısı geçersiz")
+                linkedPost = LinkedPostEngagement(link, System.currentTimeMillis())
+                moveStage(XFlowStage.OPEN_TARGET_LINK, "Gönderi bağlantısı X içinde açılıyor")
+                if (!service.launchXWebUrl(link.url, "post")) fail("Gönderi X içinde açılamadı")
+            }
             TaskType.ACCOUNT_ENGAGEMENT -> openPeerProfile(service)
             TaskType.TEXT_TWEET -> {
                 // Çekmece kapanınca alttaki ana sayfa duruyor. Home intent burada
@@ -1203,6 +1221,41 @@ object AutomationController {
             else -> fail("Desteklenmeyen eski görev türü")
         }
         service.requestAutomationTick(700L)
+    }
+
+    private fun handleLinkedPost(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, popup: PopupType, now: Long) {
+        val flow = linkedPost ?: return
+        val live = AccessibilityTree.nodes(root)
+        val nodes = live.map { it.toSnapshot() }
+        val delay = when (val step = flow.read(nodes, screen, popup, root?.windowId, now)) {
+            is LinkedPostEngagement.Step.Tap -> {
+                val control = live.getOrNull(step.index)
+                if (control == null || !control.isVisibleToUser || !control.isEnabled || !GestureClick.clickNodeOnly(service, control))
+                    return pause("${step.label} düğmesine ulaşılamadı. Gönderiyi kontrol et.")
+                OperationLog.i("LINK_POST", "${_state.value.username} · ${step.label}")
+                _state.value = _state.value.copy(status = RuntimeStatus.VERIFYING, message = "${step.label} sonucu bekleniyor")
+                500L
+            }
+            LinkedPostEngagement.Step.CloseMenu -> {
+                if (!service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+                    return pause("Yeniden gönderim menüsü kapatılamadı. Gönderiyi kontrol et.")
+                500L
+            }
+            LinkedPostEngagement.Step.Scroll -> {
+                if (!ListGesture.postStep(service, root, nodes)) return pause("Gönderi kaydırılamadı. X ekranını kontrol et.")
+                _state.value = _state.value.copy(listScrolls = _state.value.listScrolls + 1, message = "Gönderinin işlem satırı aranıyor")
+                850L
+            }
+            LinkedPostEngagement.Step.Wait -> 350L
+            LinkedPostEngagement.Step.Done -> {
+                linkedPost = null
+                recordSuccess(service, activeTask?.targetUrl)
+                return
+            }
+            is LinkedPostEngagement.Step.Stop -> return pause(step.reason)
+        }
+        nextActionNotBefore = now + delay
+        service.requestAutomationTickExact(delay)
     }
 
     private fun handleUnfollow(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, now: Long) {
@@ -4045,6 +4098,7 @@ object AutomationController {
     }
 
     private fun resetOperationNavigation() {
+        linkedPost = null
         verifiedPaging.reset()
         resetNonFollowerNavigation()
         discoveryPageGeneration++; discoveryPagination.reset(); discoveryPageResult = null; repostListWindow = null
@@ -4193,7 +4247,7 @@ object AutomationController {
         TaskType.TEXT_TWEET -> AutomationAction.POST_TEXT
         TaskType.IMAGE_TWEET -> AutomationAction.POST_IMAGE
         TaskType.FOLLOW -> AutomationAction.FOLLOW
-        TaskType.ACCOUNT_ENGAGEMENT -> AutomationAction.LIKE
+        TaskType.ACCOUNT_ENGAGEMENT, TaskType.LINK_ENGAGEMENT -> AutomationAction.LIKE
         TaskType.LIKE -> AutomationAction.LIKE
         TaskType.RETWEET -> AutomationAction.RETWEET
         TaskType.BOOKMARK -> AutomationAction.BOOKMARK
