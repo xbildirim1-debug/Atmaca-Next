@@ -149,7 +149,9 @@ class AutomationForegroundService : Service() {
                 .collect { (queue, runtime) ->
                     val active = queue.isActive || (runtime.taskId != null && runtime.status !in terminalRuntimeStatuses())
                     if (active) seenActive = true
-                    if (ScreenStayPolicy.hold(active, userPaused)) holdScreen() else releaseScreen()
+                    val waitingForAccess = (queue.status == QueueStatus.PREPARING || queue.status == QueueStatus.PAUSED) &&
+                        com.atmacanext.app.automation.AtmacaAccessibilityService.peek() == null
+                    if (ScreenStayPolicy.hold(active && !waitingForAccess, userPaused)) holdScreen() else releaseScreen()
                     updateNotification()
                     if (seenActive && !active && !accessibilityHeld && queue.status in setOf(QueueStatus.IDLE, QueueStatus.COMPLETED, QueueStatus.PARTIAL, QueueStatus.FAILED, QueueStatus.STOPPED)) {
                         delay(1_000L)

@@ -50,7 +50,6 @@ open class AtmacaAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        live = this
         if (Build.VERSION.SDK_INT >= 33) {
             serviceInfo = serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR }
             OperationLog.i("REPLY_INPUT", "Android ${Build.VERSION.SDK_INT}: erişilebilirlik metin giriş bağlantısı etkin")
@@ -61,9 +60,10 @@ open class AtmacaAccessibilityService : AccessibilityService() {
                 workerHandler = Handler(thread.looper)
             }
         }
-        AccessibilityServiceState.onConnected()
         AutomationController.attach(this)
         AccountSyncController.attach(this)
+        live = this
+        AccessibilityServiceState.onConnected(this)
         OperationLog.i("SVC", "Erişilebilirlik bağlandı")
         requestAutomationTick(250L)
     }
@@ -628,6 +628,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
     }
 
     private fun processSnapshot(packageName:String?) {
+        if (live !== this) return
         val runtime = AutomationController.state.value
         if (!AccountSyncController.isActive && (runtime.taskId == null || runtime.status in setOf(
                 RuntimeStatus.IDLE, RuntimeStatus.COMPLETED, RuntimeStatus.FAILED))) return
@@ -699,8 +700,23 @@ open class AtmacaAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt()=Unit
+    private fun disconnect() {
+        if (live !== this) return
+        live = null
+        AutomationController.detach(this)
+        AccountSyncController.detach(this)
+        AccessibilityServiceState.onDisconnected()
+        AccessibilityServiceState.refreshEnabled(this)
+        OperationLog.i("SVC", "Erişilebilirlik bağlantısı kapandı")
+    }
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        disconnect()
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
-        if (live === this) live = null
+        disconnect()
         synchronized(scheduleLock) {
             scheduledTick?.let(mainHandler::removeCallbacks)
             scheduledTick = null
@@ -712,8 +728,6 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         workerThread = null
         processing.set(false)
         refreshPending.set(false)
-        AutomationController.detach(this); AccountSyncController.detach(this)
-        AccessibilityServiceState.onDisconnected(); OperationLog.i("SVC","Erişilebilirlik koptu")
         super.onDestroy()
     }
 }

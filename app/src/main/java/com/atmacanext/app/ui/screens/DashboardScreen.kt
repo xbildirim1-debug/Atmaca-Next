@@ -187,7 +187,7 @@ fun DashboardScreen(modifier: Modifier = Modifier, onAccounts: () -> Unit = {}, 
             }
 
             // Kullanıcının isteği: Motor Durumu yalnız erişilebilirlik kapalıyken görünür.
-            if (!accessibility.enabled) {
+            if (accessibility.needsInitialSetup) {
                 item {
                     AtmacaCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
