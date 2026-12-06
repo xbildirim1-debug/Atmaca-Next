@@ -13,10 +13,10 @@ internal object LinkedPostViewport {
         if (!n.visible || n.editable) return false
         if (n.viewId?.substringAfterLast('/') in setOf("tweet_detail_time", "tweet_detail_timestamp")) return true
         return labels(n).any { raw ->
-            val parts = raw.trim().split('·', '•').map(String::trim)
+            val parts = raw.trim().split('·', '•').map(String::trim).filter(String::isNotEmpty)
             parts.size == 1 && views.matches(parts[0]) ||
                 parts.size in 2..3 && clock.matches(parts[0]) && date.matches(parts[1]) &&
-                (parts.size == 2 || views.matches(parts[2]))
+                (parts.size == 2 || views.matches(parts[2]) || parts[2].matches(Regex("""[\d.,\s]+[bBkKmMtT]?""")))
         }
     }
 
@@ -32,6 +32,38 @@ internal object LinkedPostViewport {
                 n.bounds.left >= time.bounds.right && n.bounds.top < time.bounds.bottom && n.bounds.bottom > time.bounds.top &&
                     labels(n).any { date.matches(it.trim(' ', '·', '•')) }
             } }
+    }
+
+    // The sort and quotes controls share a line below the original post and above its replies.
+    fun sortAndQuotesTop(nodes: List<NodeSnapshot>): Int? {
+        val sort = setOf("alakalı", "en alakalı", "most relevant", "relevant", "en yeni", "latest")
+        val quotes = setOf("alıntıları görüntüle", "view quotes")
+        fun named(n: NodeSnapshot, names: Set<String>) = n.visible && n.bounds.bottom > n.bounds.top &&
+            labels(n).any { XUiVocabulary.normalize(it).substringBefore(',').trim() in names }
+        return nodes.filter { named(it, sort) }.firstNotNullOfOrNull { a ->
+            nodes.firstOrNull { b -> named(b, quotes) && a.bounds.left < b.bounds.left &&
+                maxOf(a.bounds.top, b.bounds.top) < minOf(a.bounds.bottom, b.bounds.bottom) }
+                ?.let { minOf(a.bounds.top, it.bounds.top) }
+        }
+    }
+
+    /** A secondary check on the sole result of an exact-ID query, in the device's time zone. */
+    fun matchesPostMinute(nodes: List<NodeSnapshot>, bottom: Int, id: String,
+                          zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Boolean {
+        val number = id.toLongOrNull()?.takeIf { it > 0 } ?: return false
+        val published = java.time.Instant.ofEpochMilli((number ushr 22) + 1288834974657L).atZone(zone)
+        val footer = marker(nodes, bottom, allowViewsOnly = false) ?: return false
+        val sameLine = nodes.filter { n -> n.visible && !n.editable && n.bounds.bottom <= bottom &&
+            n.bounds.top < footer.bounds.bottom && footer.bounds.top < n.bounds.bottom }
+        val terms = sameLine.flatMap(::labels).flatMap { it.split('·', '•') }
+            .map { XUiVocabulary.normalize(it).trim() }.toSet()
+        val locales = listOf(java.util.Locale.forLanguageTag("tr-TR"), java.util.Locale.ENGLISH)
+        val timeMatches = listOf("H:mm", "HH:mm", "h:mm a").any {
+            XUiVocabulary.normalize(java.time.format.DateTimeFormatter.ofPattern(it, java.util.Locale.ENGLISH).format(published)) in terms
+        }
+        return timeMatches && locales.any { locale -> listOf("d MMM yy", "dd MMM yy", "d MMM yyyy", "MMM d, yyyy").any {
+            XUiVocabulary.normalize(java.time.format.DateTimeFormatter.ofPattern(it, locale).format(published)) in terms
+        } }
     }
 
     fun composerTop(nodes: List<NodeSnapshot>): Int = nodes.asSequence().filter { n ->

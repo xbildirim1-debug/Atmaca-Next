@@ -505,6 +505,33 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         return android.graphics.Bitmap.createBitmap(source, left, top, width, height)
     }
 
+    /** Toolbar rectangles already use display coordinates, including the system bars. */
+    @androidx.annotation.RequiresApi(30)
+    internal fun capturePostToolbar(area: android.graphics.Rect, onDone: (List<NodeSnapshot>) -> Unit) {
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        fun finish(result: List<NodeSnapshot>) {
+            executor.shutdown()
+            mainHandler.post { onDone(result) }
+        }
+        val started = runCatching {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, executor, object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    val result = runCatching {
+                        val full = screenshotBitmap(screenshot) ?: return@runCatching emptyList()
+                        try {
+                            if (!android.graphics.Rect(0, 0, full.width, full.height).contains(area)) return@runCatching emptyList()
+                            val crop = android.graphics.Bitmap.createBitmap(full, area.left, area.top, area.width(), area.height())
+                            try { LinkedToolbarIcons.read(crop, area) } finally { if (crop !== full) crop.recycle() }
+                        } finally { full.recycle() }
+                    }
+                    finish(result.getOrDefault(emptyList()))
+                }
+                override fun onFailure(errorCode: Int) = finish(emptyList())
+            })
+        }
+        if (started.isFailure) finish(emptyList())
+    }
+
     /** Crops the account photo out of the current screen. Never blocks the scan if it fails. */
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
     fun captureRegion(bounds: android.graphics.Rect, onDone: (android.graphics.Bitmap?) -> Unit) {
@@ -763,7 +790,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         }
         outsideReadSince = 0L
         val livePostNodes = if (AutomationController.readingLinkedPost) AccessibilityTree.nodes(root) else null
-        val snapshots = livePostNodes?.map { it.toSnapshot() } ?: AccessibilityTree.snapshots(root)
+        val snapshots = livePostNodes?.map { it.toSnapshot(readActionLabels = true) } ?: AccessibilityTree.snapshots(root)
         val screen=ScreenDetector.detect(root, snapshots)
         val popup=PopupClassifier.classify(snapshots, screen)
         XUiDiagnostics.record(this,snapshots.take(260),screen,popup)

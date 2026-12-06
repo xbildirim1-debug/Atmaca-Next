@@ -4,7 +4,7 @@ package com.atmacanext.app.automation
 internal object TweetEngagementEvidence {
     enum class Action { LIKE, REPOST, BOOKMARK }
     data class Control(val index: Int, val done: Boolean)
-    private fun labels(n: NodeSnapshot) = listOfNotNull(n.text, n.contentDescription).map(XUiVocabulary::normalize)
+    private fun labels(n: NodeSnapshot) = listOfNotNull(n.text, n.contentDescription, n.clickLabel, n.stateLabel).map(XUiVocabulary::normalize)
     private fun usable(n: NodeSnapshot) = n.visible && n.enabled && !n.editable && n.bounds.right > n.bounds.left && n.bounds.bottom > n.bounds.top
     private fun matches(raw: String, words: Set<String>): Boolean = words.any {
         VerifiedFollowPolicy.matchesAction(raw, setOf(it)) || raw == it || raw.startsWith("$it,") || raw.startsWith("$it.") ||
@@ -37,7 +37,7 @@ internal object TweetEngagementEvidence {
         val row = all.filter { i -> maxOf(nodes[i].bounds.top, first.top) < minOf(nodes[i].bounds.bottom, first.bottom) }
         if (Action.entries.count { a -> row.any { kind(nodes[it], a) } } < 2) return null
         val candidates = row.filter { kind(nodes[it], action) }
-        val index = candidates.minByOrNull { (nodes[it].bounds.right - nodes[it].bounds.left).toLong() * (nodes[it].bounds.bottom - nodes[it].bounds.top) } ?: return null
+        val index = candidates.firstOrNull { nodes[it].viewId == LinkedToolbarIcons.ROW_ID } ?: candidates.minByOrNull { (nodes[it].bounds.right - nodes[it].bounds.left).toLong() * (nodes[it].bounds.bottom - nodes[it].bounds.top) } ?: return null
         val done = candidates.any { i ->
             val n = nodes[i]
             val id = n.viewId.orEmpty().substringAfterLast('/')

@@ -21,6 +21,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         data object Done : Step
     }
 
+    val toolbarCapture = LinkedToolbarCapture()
     private var search: LinkedPostSearch? = null
     private var searchTried = false
     private var outsideHostSince: Long? = null
@@ -33,6 +34,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     private var feedCard: LinkedFeedCard? = null
     private var candidateWindow: Int? = null
     private var candidateAuthor: String? = null
+    private var searchCaptionMatched = false
     private var cardConfirmed = false
     private var awaitingPreview = false
     private var headerNeedsNoFollow = false
@@ -369,6 +371,18 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         // The card text or author can be clipped. A read-only scroll is needed to
         // reach the primary share row even before either of them can be matched.
         if (!searchTried && header != null && card != null && card.permalink?.id == link.id && card.bodyVisible(nodes, header)) cardConfirmed = true
+        if (card?.soleSearchResult == true && search != null) {
+            if (header != null && card.bodyVisible(nodes, header)) searchCaptionMatched = true
+            if (!cardConfirmed && searchCaptionMatched && candidateAuthor != null &&
+                LinkedPostViewport.matchesPostMinute(nodes, minOf(replyBoundary(nodes, header), LinkedPostViewport.composerTop(nodes)), link.id)) {
+                cardConfirmed = true
+                if (headerNeedsNoFollow) {
+                    author = candidateAuthor
+                    window = windowId
+                    headerChecked = true
+                }
+            }
+        }
         if (explicit) cardConfirmed = true
         if (awaitingPreview) {
             if (!cardConfirmed) return Step.Wait
@@ -392,13 +406,15 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             val action = row?.let { r -> Action.entries.firstNotNullOfOrNull(r::control) }
             if (action != null) {
                 val band = nodes[action.index].bounds
-                val share = nodes.indices.firstOrNull { i ->
+                val share = row.indices.filter { i ->
                     val n = nodes[i]
                     n.visible && n.enabled && n.bounds.top < band.bottom && n.bounds.bottom > band.top &&
                         n.bounds.bottom <= minOf(boundary, LinkedPostViewport.composerTop(nodes)) &&
                         (n.viewId?.substringAfterLast('/') in setOf("share", "share_button", "toolbar_share", "tweet_share") ||
-                            labels(n).any { XUiVocabulary.normalize(it) in shareLabels })
-                }
+                            (labels(n) + listOfNotNull(n.clickLabel)).any { raw ->
+                                XUiVocabulary.normalize(raw).split(',', '.').any { it.trim() in shareLabels }
+                            })
+                }.minByOrNull { i -> if (nodes[i].viewId == LinkedToolbarIcons.ROW_ID) 0 else 1 }
                 if (share != null) {
                     awaitingPreview = true
                     deadline = now + OPEN_TIMEOUT
@@ -435,9 +451,50 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         val fullyVisibleToolbar: Boolean get() = !clipped && Action.entries.any { control(it) != null }
     }
 
+    fun toolbarArea(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?): android.graphics.Rect? {
+        if (windowId == null || (window ?: candidateWindow)?.let { it != windowId } == true ||
+            !opening && !reachedPost || awaitingDeparture || awaitingDispatch || dragSince != null ||
+            search != null && feedCard == null || awaitingPreview && !cardConfirmed ||
+            popup != PopupType.NONE || LinkedPostSearch.onResults(nodes) || HomeTimelineEvidence.matches(nodes)) return null
+        if (screen != XScreen.TWEET_DETAIL && !(screen in setOf(XScreen.UNKNOWN, XScreen.HOME) &&
+                (window ?: candidateWindow) == windowId && LinkedPostViewport.composerTop(nodes) != Int.MAX_VALUE)) return null
+        if (pending && position == sequence.lastIndex && TweetEngagementEvidence.repostSheet(nodes)) return null
+        val header = CommentDetailEvidence.header(nodes) ?: feedCard?.primaryHeader(nodes)
+        val viewport = AdaptiveNavigationEvidence.viewport(nodes) ?: return null
+        val boundary = replyBoundary(nodes, header)
+        val composer = LinkedPostViewport.composerTop(nodes)
+        val end = minOf(boundary, composer, viewport.bottom)
+        val footer = LinkedPostViewport.marker(nodes, end, allowViewsOnly = header != null)
+        if (footer == null) {
+            val section = LinkedPostViewport.sortAndQuotesTop(nodes)
+            if (section != null && end == section)
+                return android.graphics.Rect(viewport.left, maxOf(viewport.top, section - viewport.width() / 5), viewport.right, section)
+            // On a short detail the composer can immediately follow the toolbar. Look only
+            // below this author's wide media, above the composer and before any reply.
+            if (header == null || boundary != Int.MAX_VALUE || end != composer) return null
+            val mediaBottom = nodes.filter { n -> n.visible && n.bounds.top >= nodes[header.index].bounds.bottom &&
+                n.bounds.width() >= viewport.width() * .65 && n.bounds.height() > viewport.width() / 4 &&
+                n.viewId?.substringAfterLast('/') in setOf("tweet_video", "video_player", "tweet_photo", "tweet_image") }
+                .maxOfOrNull { it.bounds.bottom } ?: return null
+            if (end - mediaBottom !in viewport.width() / 24..viewport.width() / 3) return null
+            return android.graphics.Rect(viewport.left, mediaBottom, viewport.right, end)
+        }
+        val top = footer.bounds.bottom
+        val bottom = minOf(end, top + maxOf(footer.bounds.height() * 6, viewport.width() / 7))
+        if (bottom - top < viewport.width() / 35) return null
+        return android.graphics.Rect(viewport.left, top, viewport.right, bottom)
+    }
+
     private fun mainRow(nodes: List<NodeSnapshot>, boundary: Int, hasHeader: Boolean): MainRow? {
         val composerTop = LinkedPostViewport.composerTop(nodes)
-        val marker = LinkedPostViewport.marker(nodes, minOf(boundary, composerTop), allowViewsOnly = hasHeader) ?: return null
+        val marker = LinkedPostViewport.marker(nodes, minOf(boundary, composerTop), allowViewsOnly = hasHeader)
+        if (marker == null) {
+            val section = LinkedPostViewport.sortAndQuotesTop(nodes)
+            if (section != null && section != boundary || section == null && (!hasHeader || boundary != Int.MAX_VALUE)) return null
+            val end = minOf(section ?: composerTop, composerTop)
+            val visual = nodes.indices.filter { nodes[it].viewId == LinkedToolbarIcons.ROW_ID && nodes[it].bounds.bottom <= end }
+            return if (visual.size == 5) MainRow(nodes, visual, false) else null
+        }
         val height = marker.bounds.bottom - marker.bounds.top
         val rowIndices = nodes.indices.filter {
             val b = nodes[it].bounds

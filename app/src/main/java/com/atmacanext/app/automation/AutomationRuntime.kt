@@ -1264,7 +1264,35 @@ object AutomationController {
                                  livePostNodes: List<AccessibilityNodeInfo>?, postSnapshot: List<NodeSnapshot>?) {
         val flow = linkedPost ?: return
         val live = livePostNodes ?: AccessibilityTree.nodes(root)
-        val nodes = if (livePostNodes != null && postSnapshot != null) postSnapshot else live.map { it.toSnapshot() }
+        val snapshot = if (livePostNodes != null && postSnapshot != null) postSnapshot else live.map { it.toSnapshot(readActionLabels = true) }
+        val area = if (android.os.Build.VERSION.SDK_INT >= 30) flow.toolbarArea(snapshot, screen, popup, root?.windowId) else null
+        val icons = if (area != null && root != null && android.os.Build.VERSION.SDK_INT >= 30) {
+            flow.toolbarCapture.frame(area, root.windowId, now) { token ->
+                service.capturePostToolbar(area) { result ->
+                    service.runOnAutomationThread {
+                        if (linkedPost === flow && _state.value.status != RuntimeStatus.PAUSED) {
+                            flow.toolbarCapture.complete(token, result, System.currentTimeMillis())
+                            service.requestPostTick(0L)
+                        }
+                    }
+                }
+            } ?: run { service.requestPostTick(180L); return }
+        } else {
+            flow.toolbarCapture.invalidate()
+            emptyList()
+        }
+        val nodes = if (icons.isEmpty()) snapshot else snapshot + icons
+        fun tap(index: Int): Boolean {
+            val icon = icons.getOrNull(index - live.size)
+            if (icon != null && root != null) {
+                val current = service.rootInActiveWindow ?: return false
+                if (current.windowId != root.windowId || current.packageName?.toString() != AtmacaAccessibilityService.X_PACKAGE)
+                    return false
+                return GestureClick.gestureTapAt(service, icon.bounds.exactCenterX(), icon.bounds.exactCenterY())
+            }
+            val node = live.getOrNull(index) ?: return false
+            return node.isVisibleToUser && node.isEnabled && GestureClick.clickNodeOnly(service, node)
+        }
         val step = flow.read(nodes, screen, popup, root?.windowId, now)
         if (flow.reachedPost && _state.value.flowStage == XFlowStage.OPEN_TARGET_LINK) {
             moveStage(XFlowStage.PERFORM_LINK_ACTION, "Hedef gönderi ${flow.link.id} açıldı, gönderinin işlemleri kontrol ediliyor")
@@ -1298,17 +1326,15 @@ object AutomationController {
             }
             is LinkedPostEngagement.Step.InspectShare, is LinkedPostEngagement.Step.MoreShare -> {
                 val index = if (step is LinkedPostEngagement.Step.InspectShare) step.index else (step as LinkedPostEngagement.Step.MoreShare).index
-                val control = live.getOrNull(index)
-                if (control == null || !GestureClick.clickNodeOnly(service, control))
+                if (!tap(index))
                     return pause("X paylaşım önizlemesi açılamadı.")
                 OperationLog.i("LINK_CARD", "Hedef gönderinin paylaşım bağlantısı okunuyor")
                 550L
             }
             is LinkedPostEngagement.Step.Tap -> {
-                val control = live.getOrNull(step.index)
-                if (control == null || !control.isVisibleToUser || !control.isEnabled || !GestureClick.clickNodeOnly(service, control))
+                if (!tap(step.index))
                     return pause("${step.label} düğmesine ulaşılamadı. Gönderiyi kontrol et.")
-                OperationLog.i("LINK_POST", "${_state.value.username} · ${step.label}")
+                OperationLog.i("LINK_POST", "${_state.value.username} · ${step.label} · kaynak=${if (step.index >= live.size) "ikon" else "erişilebilirlik"}")
                 _state.value = _state.value.copy(status = RuntimeStatus.VERIFYING, message = "${step.label} sonucu bekleniyor")
                 500L
             }
@@ -1342,6 +1368,7 @@ object AutomationController {
             }
             is LinkedPostEngagement.Step.Stop -> return pause(step.reason)
         }
+        if (step !is LinkedPostEngagement.Step.Wait) flow.toolbarCapture.invalidate()
         nextActionNotBefore = now + delay
         service.requestPostTick(delay)
     }
