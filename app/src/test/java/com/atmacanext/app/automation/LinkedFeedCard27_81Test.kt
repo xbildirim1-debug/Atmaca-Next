@@ -49,43 +49,37 @@ class LinkedFeedCard27_81Test {
     @Test fun idOnlyLinkMayInspectOneCardButStillNeedsItsExactPostNumber() {
         val anonymous = fromHomeAfterLaunch(PostLink(null, "777"))
         assertEquals(Step.OpenCard(2), anonymous.read(feed(), XScreen.HOME, PopupType.NONE, 9, 1100))
-        assertTrue(anonymous.read(detail + toolbar, XScreen.TWEET_DETAIL, PopupType.NONE, 9, 2000) is Step.InspectShare)
+        assertEquals(Step.Wait, anonymous.read(detail + toolbar, XScreen.TWEET_DETAIL, PopupType.NONE, 9, 2000))
+        assertTrue(anonymous.read(detail + toolbar, XScreen.TWEET_DETAIL, PopupType.NONE, 9, 4500) is Step.Stop)
         assertFalse(anonymous.reachedPost)
-        assertTrue(anonymous.systemPreview(listOf(n("https://x.com/i/status/888", 200, id = "content_preview_text")), 2500) is Step.Stop)
     }
 
-    @Test fun recipientLabelsAndEllipsizedNumbersCannotIdentifyThePost() {
-        val nodes = listOf(n(target.url, 210, id = "chooser_target_name"), n(target.url + "...", 110, id = "content_preview_text"))
-        assertTrue(LinkSharePreview.links(nodes, system = true).isEmpty())
-    }
-
-    @Test fun shareSheetProvesExactNumberBeforeAnyEngagementEvenForSameAuthor() {
+    @Test fun recipientLabelsAndPreviewTextCannotIdentifyThePost() {
         openCandidate()
-        assertEquals(Step.InspectShare(7), frame(detail + toolbar, XScreen.TWEET_DETAIL, 5500))
-        val sheet = listOf(n("Bağlantıyı kopyala", 300), n("Şununla paylaş…", 400))
-        assertEquals(Step.MoreShare(1), frame(sheet, XScreen.DIALOG, 6200, PopupType.UNKNOWN_DIALOG))
-        assertEquals(Step.Wait, frame(sheet, XScreen.DIALOG, 6800, PopupType.UNKNOWN_DIALOG))
-        assertEquals(Step.CloseMenu, flow.systemPreview(listOf(n(target.url + "?s=20", 100, id = "android:id/content_preview_text")), 7300))
-        assertEquals(Step.Wait, flow.systemPreview(emptyList(), 7500))
-        assertEquals(Step.CloseMenu, frame(sheet, XScreen.DIALOG, 8100, PopupType.UNKNOWN_DIALOG))
-        assertEquals(Step.Tap(2, "Takip et"), frame(detail + toolbar, XScreen.TWEET_DETAIL, 9000))
+        val sheet = listOf(n(target.url, 210, id = "chooser_target_name"), n(target.url, 110, id = "content_preview_text"))
+        assertEquals(Step.Wait, frame(sheet, XScreen.DIALOG, 5100, PopupType.UNKNOWN_DIALOG))
+        assertFalse(flow.reachedPost)
+    }
+
+    @Test fun matchingDetailPermalinkProvesExactNumberBeforeAnyEngagement() {
+        openCandidate()
+        assertEquals(Step.Wait, frame(detail + toolbar, XScreen.TWEET_DETAIL, 5500))
+        assertEquals(Step.Tap(2, "Takip et"), frame(detail + toolbar + n(target.url, 240, id = "tweet_detail_permalink"),
+            XScreen.TWEET_DETAIL, 6200))
     }
 
     @Test fun tallVideoGetsReadOnlyScrollAndReturnsToTheHeaderAfterProof() {
         openCandidate()
         assertEquals(Step.Scroll, frame(detail, XScreen.TWEET_DETAIL, 5400))
         val lower = listOf(n("Gönderi", 10)) + toolbar
-        assertEquals(Step.InspectShare(4), frame(lower, XScreen.TWEET_DETAIL, 6500))
-        assertEquals(Step.CloseMenu, flow.systemPreview(listOf(n(target.url, 150, id = "content_preview_text")), 7500))
-        assertEquals(Step.ScrollBack, frame(lower, XScreen.TWEET_DETAIL, 8500))
-        assertEquals(Step.Tap(2, "Takip et"), frame(detail, XScreen.TWEET_DETAIL, 9500))
+        assertEquals(Step.ScrollBack, frame(lower + n(target.url, 200, id = "post_detail_permalink"), XScreen.TWEET_DETAIL, 6500))
+        assertEquals(Step.Tap(2, "Takip et"), frame(detail, XScreen.TWEET_DETAIL, 7500))
     }
 
-    @Test fun differentOrMissingShareUrlDoesNotAct() {
+    @Test fun unrelatedDetailLinkDoesNotAct() {
         openCandidate()
-        assertTrue(frame(detail + toolbar, XScreen.TWEET_DETAIL, 5400) is Step.InspectShare)
-        assertEquals(Step.Wait, flow.systemPreview(listOf(n("Gönder · uygulamalar", 150)), 6800))
-        assertTrue(flow.systemPreview(listOf(n("https://x.com/ornekyazar/status/888", 150, id = "content_preview_text")), 7500) is Step.Stop)
+        assertTrue(frame(detail + toolbar + n("https://x.com/ornekyazar/status/888", 150, id = "post_detail_permalink"),
+            XScreen.TWEET_DETAIL, 5400) is Step.Stop)
         assertFalse(flow.reachedPost)
     }
 

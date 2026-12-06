@@ -56,17 +56,14 @@ class LinkedPostViewport27_82Test {
             n("Bugün şehre kar yağdı", 32, 170, 240, id = "tweet_text"))
         assertEquals(Step.OpenCard(1), read(feed, 1000, XScreen.HOME))
         assertEquals(Step.Scroll, read(top, 1650))
-        assertEquals(Step.InspectShare(4), read(lower, 2200, XScreen.UNKNOWN))
-        assertEquals(Step.CloseMenu, flow.systemPreview(listOf(n(link.url, 20, 80, id = "content_preview_text")), 2600))
-        assertEquals(Step.Tap(3, "Kaydet"), read(lower, 3000, XScreen.UNKNOWN))
+        assertEquals(Step.Tap(3, "Kaydet"), read(lower + n(link.url, 20, 80, id = "post_detail_permalink"), 2200, XScreen.UNKNOWN))
     }
 
     @Test fun splitCaptionStillRequiresExactUrlBeforeActions() {
         val feed = listOf(n("@ornekyazar · 52 dk", 32, 135), n("Bugün kar yağdı haberi…", 32, 170, id = "tweet_text"))
         assertEquals(Step.OpenCard(1), read(feed, 1000, XScreen.HOME))
         assertEquals(Step.Scroll, read(top, 1650))
-        assertEquals(Step.InspectShare(4), read(lower, 2200))
-        assertTrue(flow.systemPreview(listOf(n("https://x.com/i/status/999", 20, 80, id = "content_preview_text")), 2600) is Step.Stop)
+        assertTrue(read(lower + n("https://x.com/i/status/999", 20, 80, id = "post_detail_permalink"), 2200) is Step.Stop)
         assertFalse(flow.reachedPost)
     }
 

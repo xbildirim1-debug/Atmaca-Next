@@ -20,8 +20,13 @@ internal object TweetEngagementEvidence {
         Action.REPOST -> XUiVocabulary.undoRepostActions + setOf("yeniden gönderildi", "retweeted", "reposted")
         Action.BOOKMARK -> XUiVocabulary.removeBookmarkActions + setOf("kaydedildi", "bookmarked", "yer işaretini kaldır", "remove from bookmarks")
     }
+    private val shareLabels = setOf("share", "share post", "share tweet", "paylaş", "gönderiyi paylaş", "gönderi paylaş", "tweeti paylaş")
+    fun shareControl(n: NodeSnapshot): Boolean =
+        n.viewId.orEmpty().substringAfterLast('/').lowercase().split('_').contains("share") ||
+            labels(n).any { label -> label.split(',', '.').any { it.trim() in shareLabels } }
+
     private fun kind(n: NodeSnapshot, a: Action): Boolean {
-        if (!usable(n)) return false
+        if (!usable(n) || shareControl(n)) return false
         val id = n.viewId.orEmpty().substringAfterLast('/').lowercase()
         val ids = when(a) { Action.LIKE -> listOf("toolbar_like", "like_button", "favorite", "unlike", "liked")
             Action.REPOST -> listOf("toolbar_retweet", "retweet", "repost")

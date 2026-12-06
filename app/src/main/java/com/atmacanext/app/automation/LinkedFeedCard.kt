@@ -2,24 +2,42 @@ package com.atmacanext.app.automation
 
 /** Bind an opened detail to the author and caption of the result X displayed. */
 internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val permalink: PostLink?,
-                                  private val feedAuthor: String, private val truncated: Boolean, val soleSearchResult: Boolean = false) {
+                                  private val feedAuthor: String, private val truncated: Boolean, val soleSearchResult: Boolean = false,
+                                  val timestampOnly: Boolean = false) {
     fun matchesOpenedAuthor(handle: String) = if (truncated) handle.startsWith(feedAuthor) else handle == feedAuthor
 
     fun bodyVisible(nodes: List<NodeSnapshot>, header: CommentDetailEvidence.Header): Boolean {
         val top = nodes[header.index].bounds.top
-        val end = nodes.filter { n -> n.visible && n.bounds.top > top &&
-            labels(n).any { TweetContentEvidence.header(it) != null || XUiVocabulary.normalize(it) in replyLabels } }
-            .minOfOrNull { it.bounds.top } ?: Int.MAX_VALUE
-        return nodes.any { n -> n.visible && !n.editable && n.bounds.top >= top && n.bounds.top < end &&
-            labels(n).any { normalized(it).startsWith(prefix) } }
+        if (timestampOnly) return false
+        val end = minOf(LinkedPostViewport.composerTop(nodes), LinkedPostViewport.splitReplyTop(nodes, header, Int.MAX_VALUE),
+            nodes.filter { n -> n.visible && n.bounds.top > top && (LinkedPostViewport.footer(n) ||
+                labels(n).any { TweetContentEvidence.header(it) != null || XUiVocabulary.normalize(it) in replyLabels } ||
+                n.viewId?.substringAfterLast('/') in setOf("quoted_tweet", "quoted_status", "quote_tweet")) }
+                .minOfOrNull { it.bounds.top } ?: Int.MAX_VALUE)
+        val lines = nodes.filter { it.visible && !it.editable && it.bounds.top >= top && it.bounds.bottom <= end }
+            .sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+        if (lines.any { n -> labels(n).any { captionStarts(it) } }) return true
+        val parts = lines.filter { n -> n.viewId?.substringAfterLast('/') == "tweet_text" ||
+            n.className?.endsWith("TextView") == true }.mapNotNull { n -> (n.text ?: n.contentDescription)?.let(::normalized) }
+            .filter(String::isNotBlank).distinct()
+        return parts.indices.any { captionStarts(parts.drop(it).joinToString(" ")) }
+    }
+
+    private fun captionStarts(text: String): Boolean {
+        val actual = normalized(text)
+        return actual == prefix || actual.startsWith("$prefix ")
     }
 
     /** Match the clicked author above the first caption or media, before replies.
      * The exact post number is checked separately before the first interaction. */
     fun primaryHeader(nodes: List<NodeSnapshot>): CommentDetailEvidence.Header? {
+        val firstWords = prefix.split(' ').take(3).joinToString(" ")
         val bodyTop = nodes.asSequence().filter { n ->
             n.visible && !n.editable && n.bounds.bottom > n.bounds.top &&
-                (labels(n).any { normalized(it).startsWith(prefix) } ||
+                (labels(n).any { raw ->
+                    val text = normalized(raw)
+                    captionStarts(raw) || firstWords.length >= 8 && (text == firstWords || text.startsWith("$firstWords "))
+                } ||
                     n.viewId?.substringAfterLast('/') in primaryContentIds)
         }.minOfOrNull { it.bounds.top } ?: return null
         if (nodes.any { n -> n.visible && n.bounds.top < bodyTop && (LinkedPostViewport.footer(n) ||
@@ -45,7 +63,9 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
             "relevant", "latest", "en yeni", "alıntıları görüntüle", "view quotes")
         private val cardPermalinks = setOf("tweet_permalink", "post_permalink", "status_permalink", "tweet_detail_permalink", "post_detail_permalink")
         fun labels(n: NodeSnapshot) = listOfNotNull(n.text, n.contentDescription)
-        private fun normalized(text: String) = text.trim().replace(Regex("\\s+"), " ").lowercase()
+        private val words = Regex("""[\p{L}\p{N}]+""")
+        private fun normalized(text: String) = words.findAll(text.lowercase(java.util.Locale.ROOT)
+            .replace("i\u0307", "i")).joinToString(" ") { it.value }
 
         private fun matchesAuthor(row: FeedRowEvidence.Row, author: String) =
             if (row.authorTruncated) row.author.length >= 4 && author.startsWith(row.author) else row.author == author
@@ -80,34 +100,20 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
                 if (!exactSearch && links.isEmpty() && matchingHeaders != 1) return@mapIndexedNotNull null
                 val n = nodes[body]
                 val prefix = normalized(n.text ?: n.contentDescription.orEmpty())
-                    .substringBefore("daha fazlasını göster").substringBefore("show more").trimEnd(' ', '.', '…').take(60)
+                    .substringBefore("daha fazlasını göster").substringBefore("show more").trim()
+                    .split(' ').take(9).joinToString(" ")
                 if (prefix.isBlank() || !n.enabled) return@mapIndexedNotNull null
+                val header = nodes[row.headerIndex].bounds
+                val singleResult = exactSearch && rows.all { other ->
+                    val bounds = nodes[other.headerIndex].bounds
+                    bounds.top < header.bottom && header.top < bounds.bottom &&
+                        (matchesAuthor(other, row.author) || matchesAuthor(row, other.author))
+                }
                 LinkedFeedCard(body, prefix, links.firstOrNull(), row.author, row.authorTruncated,
-                    soleSearchResult = exactSearch && rows.size == 1 && !row.authorTruncated && row.bodyIndex != null && prefix.length >= 16)
+                    soleSearchResult = singleResult && (!row.authorTruncated || row.author.length >= 4),
+                    timestampOnly = row.bodyIndex == null)
             }
-            return candidates.filter { it.permalink?.id == link.id }.singleOrNull() ?: if (exactSearch) candidates.firstOrNull() else candidates.singleOrNull()
+            return candidates.filter { it.permalink?.id == link.id }.singleOrNull() ?: candidates.singleOrNull()
         }
     }
-}
-
-internal object LinkSharePreview {
-    private val previewIds = setOf("content_preview_text", "content_preview_url", "chooser_text", "share_url", "share_link_preview", "text_preview")
-    private val systemPreviewIds = setOf("content_preview_text", "content_preview_url", "chooser_text", "text_preview",
-        "content_preview_title", "share_preview_text")
-    private val copyLabels = setOf("copy link", "copy link to post", "bağlantıyı kopyala", "gönderi bağlantısını kopyala")
-    private val moreLabels = setOf("share via", "share via...", "share via…", "share post via", "share post via...",
-        "şununla paylaş", "şununla paylaş...", "şununla paylaş…", "aracılığıyla paylaş", "diğer paylaşım seçenekleri", "diğer", "more",
-        "gönderiyi şununla paylaş", "gönderiyi şununla paylaş…", "gönderiyi şununla paylaş...",
-        "gönderiyi paylaş", "gönderiyi paylaş…", "gönderiyi paylaş...", "share post via…")
-    fun isXSheet(nodes: List<NodeSnapshot>) = nodes.any { n -> n.visible && LinkedFeedCard.labels(n).any { XUiVocabulary.normalize(it) in copyLabels } }
-    fun more(nodes: List<NodeSnapshot>): Int? = nodes.indices.firstOrNull { i ->
-        val n = nodes[i]
-        n.visible && n.enabled && LinkedFeedCard.labels(n).any { XUiVocabulary.normalize(it) in moreLabels }
-    }
-
-    fun links(nodes: List<NodeSnapshot>, system: Boolean): Set<String> = nodes.asSequence().filter { n ->
-        n.visible && !n.editable && n.viewId?.substringAfterLast('/') in (if (system) systemPreviewIds else previewIds)
-    }.flatMap { n -> LinkedFeedCard.labels(n).asSequence() }.flatMap { text ->
-        Regex("""https?://[^\s<>"']+""").findAll(text).mapNotNull { match -> PostLink.parse(match.value.trimEnd(')', ','))?.id }
-    }.toSet()
 }

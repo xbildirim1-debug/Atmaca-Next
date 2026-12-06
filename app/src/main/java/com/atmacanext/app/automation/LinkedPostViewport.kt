@@ -49,14 +49,18 @@ internal object LinkedPostViewport {
 
     /** A secondary check on the sole result of an exact-ID query, in the device's time zone. */
     fun matchesPostMinute(nodes: List<NodeSnapshot>, bottom: Int, id: String,
-                          zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Boolean {
-        val number = id.toLongOrNull()?.takeIf { it > 0 } ?: return false
+                          zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Boolean = postMinuteMatch(nodes, bottom, id, zone) == true
+
+    fun postMinuteMatch(nodes: List<NodeSnapshot>, bottom: Int, id: String,
+                        zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Boolean? {
+        val number = id.toLongOrNull()?.takeIf { it > 0 } ?: return null
         val published = java.time.Instant.ofEpochMilli((number ushr 22) + 1288834974657L).atZone(zone)
-        val footer = marker(nodes, bottom, allowViewsOnly = false) ?: return false
+        val footer = marker(nodes, bottom, allowViewsOnly = false) ?: return null
         val sameLine = nodes.filter { n -> n.visible && !n.editable && n.bounds.bottom <= bottom &&
             n.bounds.top < footer.bounds.bottom && footer.bounds.top < n.bounds.bottom }
         val terms = sameLine.flatMap(::labels).flatMap { it.split('·', '•') }
             .map { XUiVocabulary.normalize(it).trim() }.toSet()
+        if (terms.none(clock::matches) || terms.none(date::matches)) return null
         val locales = listOf(java.util.Locale.forLanguageTag("tr-TR"), java.util.Locale.ENGLISH)
         val timeMatches = listOf("H:mm", "HH:mm", "h:mm a").any {
             XUiVocabulary.normalize(java.time.format.DateTimeFormatter.ofPattern(it, java.util.Locale.ENGLISH).format(published)) in terms

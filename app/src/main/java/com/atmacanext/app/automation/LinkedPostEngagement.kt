@@ -12,8 +12,6 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         data class Search(val index: Int, val action: LinkedPostSearch.Action) : Step
         data object RestoreX : Step
         data class OpenCard(val index: Int) : Step
-        data class InspectShare(val index: Int) : Step
-        data class MoreShare(val index: Int) : Step
         data object CloseMenu : Step
         data object ScrollBack : Step
         data object Scroll : Step
@@ -36,44 +34,16 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     private var candidateAuthor: String? = null
     private var searchCaptionMatched = false
     private var cardConfirmed = false
-    private var awaitingPreview = false
+    private var firstDetailAt = 0L
     private var headerNeedsNoFollow = false
     private var dragSince: Long? = null
     fun dragStarted(now: Long) { dragSince = now }
     fun dragFinished() { dragSince = null }
 
-    private var moreIssued = false
-    private var previewBackIssued = false
-    private var confirmedInSystemPreview = false
-    private var closedXShareAfterSystem = false
     private var lastProbeFrame: Int? = null
     private var identicalProbes = 0
     private var probeCount = 0
     val repeatedScroll: Boolean get() = identicalProbes > 0 || unchanged > 0
-
-    val inspectingPreview: Boolean get() = awaitingPreview
-
-    fun systemPreview(nodes: List<NodeSnapshot>, now: Long): Step {
-        timeout(now, "Android paylaşım önizlemesi")?.let { return it }
-        return readPreview(nodes, system = true)
-    }
-
-    private fun readPreview(nodes: List<NodeSnapshot>, system: Boolean): Step {
-        if (!awaitingPreview || previewBackIssued) return Step.Wait
-        val ids = LinkSharePreview.links(nodes, system)
-        if (ids.isNotEmpty()) {
-            if (ids != setOf(link.id)) return Step.Stop("Kartın paylaşım bağlantısı görevdeki gönderiyle eşleşmedi.")
-            cardConfirmed = true
-            confirmedInSystemPreview = system
-            previewBackIssued = true
-            return Step.CloseMenu
-        }
-        if (!system && !moreIssued) LinkSharePreview.more(nodes)?.let {
-            moreIssued = true
-            return Step.MoreShare(it)
-        }
-        return Step.Wait
-    }
 
     private val sequence = listOf(Action.BOOKMARK, Action.LIKE, Action.REPOST)
     private var position = 0
@@ -127,7 +97,6 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     private fun timeout(now: Long, surface: String): Step.Stop? {
         if (now < deadline) return null
         val reason = when {
-            awaitingPreview && !cardConfirmed -> "Paylaşım önizlemesinde gönderi numarası okunamadı"
             feedCard != null && !reachedPost -> "Akış kartının gönderi ayrıntısı doğrulanamadı"
             search != null && feedCard == null -> "X aramasında hedef sonuç açılamadı"
             awaitingDispatch -> "Gönderi bağlantısı X’e iletilemedi"
@@ -174,14 +143,6 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         val repostPending = position == sequence.lastIndex && pending
         if (popup !in setOf(PopupType.NONE, PopupType.UNKNOWN_DIALOG, PopupType.ACTION_CONFIRMATION))
             return Step.Stop("X bir uyarı gösterdi ($popup). Gönderiyi kontrol et.")
-        if (awaitingPreview && LinkSharePreview.isXSheet(nodes)) {
-            // Android's chooser can return to X's share menu first.
-            if (confirmedInSystemPreview && !closedXShareAfterSystem) {
-                closedXShareAfterSystem = true
-                return Step.CloseMenu
-            }
-            return readPreview(nodes, system = false)
-        }
         if (screen == XScreen.ACCOUNT_SWITCHER && popup == PopupType.NONE)
             return Step.Stop("Hesap seçici açıldı. Devam etmek için görev hesabını doğrula.")
         if (awaitingDispatch) {
@@ -258,7 +219,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             }
             return step
         }
-        if (lookup != null && !reachedPost && !awaitingPreview && LinkedPostSearch.onResults(nodes)) return Step.Wait
+        if (lookup != null && !reachedPost && LinkedPostSearch.onResults(nodes)) return Step.Wait
         val title = nodes.any { it.visible && labels(it).any(CommentDetailEvidence::isTitle) }
         val inline = LinkedPostViewport.composerTop(nodes) != Int.MAX_VALUE
         val sameDetail = windowId == (window ?: candidateWindow)
@@ -361,6 +322,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             return Step.Stop("Açılan kartın yazarı hedefle eşleşmedi.")
         if (candidateWindow == null) {
             candidateWindow = windowId
+            firstDetailAt = now
             deadline = now + SEARCH_TIMEOUT
         }
         if (candidateAuthor == null && header != null) {
@@ -368,78 +330,36 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             headerNeedsNoFollow = CommentDetailEvidence.actionIndex(nodes, header, VerifiedFollowPolicy.plainFollowLabels) == null &&
                 CommentDetailEvidence.actionIndex(nodes, header, subscriptionLabels + XUiVocabulary.followingActions + XUiVocabulary.requestedActions) != null
         }
-        // The card text or author can be clipped. A read-only scroll is needed to
-        // reach the primary share row even before either of them can be matched.
-        if (!searchTried && header != null && card != null && card.permalink?.id == link.id && card.bodyVisible(nodes, header)) cardConfirmed = true
-        if (card?.soleSearchResult == true && search != null) {
-            if (header != null && card.bodyVisible(nodes, header)) searchCaptionMatched = true
-            if (!cardConfirmed && searchCaptionMatched && candidateAuthor != null &&
-                LinkedPostViewport.matchesPostMinute(nodes, minOf(replyBoundary(nodes, header), LinkedPostViewport.composerTop(nodes)), link.id)) {
-                cardConfirmed = true
-                if (headerNeedsNoFollow) {
-                    author = candidateAuthor
-                    window = windowId
-                    headerChecked = true
-                }
-            }
+        val boundary = replyBoundary(nodes, header)
+        if (!cardConfirmed) {
+            if (card != null && header != null && card.bodyVisible(nodes, header)) searchCaptionMatched = true
+            val scoped = search != null && card?.soleSearchResult == true && candidateAuthor != null
+            val minute = LinkedPostViewport.postMinuteMatch(nodes, minOf(boundary, LinkedPostViewport.composerTop(nodes)), link.id)
+            if (scoped && !explicit && minute == false)
+                return Step.Stop("Ana gönderinin tarih ve saati hedef gönderiyle eşleşmedi.")
+            cardConfirmed = explicit || card?.permalink?.id == link.id && searchCaptionMatched ||
+                scoped && card != null && (searchCaptionMatched && (card.prefix.length >= 16 || minute == true) ||
+                    card.timestampOnly && minute == true)
         }
-        if (explicit) cardConfirmed = true
-        if (awaitingPreview) {
-            if (!cardConfirmed) return Step.Wait
-            awaitingPreview = false
-            if (headerNeedsNoFollow && candidateAuthor != null && candidateWindow == windowId) {
+        if (cardConfirmed) {
+            if (headerNeedsNoFollow && candidateAuthor != null) {
                 author = candidateAuthor
                 window = windowId
                 headerChecked = true
             }
-            candidateWindow = windowId
-            deadline = now + SEARCH_TIMEOUT
-            lastProbeFrame = null
-            identicalProbes = 0
-            probeCount = 0
+            if (header != null || headerChecked) return null
+        } else {
+            val blocked = boundary != Int.MAX_VALUE || mainRow(nodes, boundary, header != null)?.fullyVisibleToolbar == true
+            if (blocked) return if (now - firstDetailAt < 2300L) Step.Wait
+                else Step.Stop("Ana gönderinin kimliği X ekranında doğrulanamadı. Gönderi ${link.id}.")
+            if (search != null && now - firstDetailAt < 650L) return Step.Wait
         }
-        if (headerChecked) return null
-        if (cardConfirmed && header != null) return null
-        if (!cardConfirmed) {
-            val boundary = replyBoundary(nodes, header)
-            val row = mainRow(nodes, boundary, header != null)
-            val action = row?.let { r -> Action.entries.firstNotNullOfOrNull(r::control) }
-            if (action != null) {
-                val band = nodes[action.index].bounds
-                val share = row.indices.filter { i ->
-                    val n = nodes[i]
-                    n.visible && n.enabled && n.bounds.top < band.bottom && n.bounds.bottom > band.top &&
-                        n.bounds.bottom <= minOf(boundary, LinkedPostViewport.composerTop(nodes)) &&
-                        (n.viewId?.substringAfterLast('/') in setOf("share", "share_button", "toolbar_share", "tweet_share") ||
-                            (labels(n) + listOfNotNull(n.clickLabel)).any { raw ->
-                                XUiVocabulary.normalize(raw).split(',', '.').any { it.trim() in shareLabels }
-                            })
-                }.minByOrNull { i -> if (nodes[i].viewId == LinkedToolbarIcons.ROW_ID) 0 else 1 }
-                if (share != null) {
-                    awaitingPreview = true
-                    deadline = now + OPEN_TIMEOUT
-                    return Step.InspectShare(share)
-                }
-            }
-            if (boundary != Int.MAX_VALUE || row?.fullyVisibleToolbar == true) {
-                return waitForShareRow(now)
-            }
-        }
-        blockedShareSince = null
         val frame = LinkedPostViewport.position(nodes)
         identicalProbes = if (frame == lastProbeFrame) identicalProbes + 1 else 0
         lastProbeFrame = frame
         if (++probeCount > 30 || identicalProbes >= 3)
-            return Step.Stop("Kartın gönderi başlığı veya paylaşım düğmesi bulunamadı.")
+            return Step.Stop("Ana gönderinin yazarı veya metni doğrulanamadı.")
         return if (cardConfirmed) Step.ScrollBack else Step.Scroll
-    }
-
-    private var blockedShareSince: Long? = null
-
-    private fun waitForShareRow(now: Long): Step {
-        val since = blockedShareSince ?: now.also { blockedShareSince = it }
-        return if (now - since < 2300L) Step.Wait
-        else Step.Stop("Ana gönderinin paylaşım düğmesi yorumlardan önce doğrulanamadı. Gönderi ${link.id}.")
     }
 
     private class MainRow(val nodes: List<NodeSnapshot>, val indices: List<Int>, val clipped: Boolean) {
@@ -454,7 +374,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     fun toolbarArea(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?): android.graphics.Rect? {
         if (windowId == null || (window ?: candidateWindow)?.let { it != windowId } == true ||
             !opening && !reachedPost || awaitingDeparture || awaitingDispatch || dragSince != null ||
-            search != null && feedCard == null || awaitingPreview && !cardConfirmed ||
+            search != null && feedCard == null ||
             popup != PopupType.NONE || LinkedPostSearch.onResults(nodes) || HomeTimelineEvidence.matches(nodes)) return null
         if (screen != XScreen.TWEET_DETAIL && !(screen in setOf(XScreen.UNKNOWN, XScreen.HOME) &&
                 (window ?: candidateWindow) == windowId && LinkedPostViewport.composerTop(nodes) != Int.MAX_VALUE)) return null
@@ -532,7 +452,6 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         const val OPEN_TIMEOUT = 15_000L
         const val ACTION_TIMEOUT = 8_000L
         const val SEARCH_TIMEOUT = 40_000L
-        val shareLabels = setOf("share", "share post", "share tweet", "paylaş", "gönderiyi paylaş", "gönderi paylaş", "tweeti paylaş")
         val subscriptionLabels = setOf("abone ol", "subscribe")
         val replySections = setOf("alıntıları görüntüle", "view quotes", "alakalı", "en alakalı", "most relevant", "relevant", "en yeni", "latest", "yanıtlar", "replies")
 
