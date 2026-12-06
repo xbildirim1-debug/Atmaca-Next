@@ -9,6 +9,7 @@ internal class LinkedToolbarCapture {
     private var generation = 0L
     private var started = 0L
     private var finished: Long? = null
+    private var consumed = false
     private var icons = emptyList<NodeSnapshot>()
 
     fun invalidate() {
@@ -26,12 +27,19 @@ internal class LinkedToolbarCapture {
                 finished = now
                 return emptyList()
             }
-            if (now - end < 1000L) return icons
+            // A fresh X accessibility snapshot can take longer than one second on device.
+            // Let its first read consume the finished capture while its window and bounds match.
+            val maxAge = if (consumed || icons.isEmpty()) 1000L else 3000L
+            if (now - end < maxAge) {
+                consumed = true
+                return icons
+            }
         }
         area = Rect(bounds)
         window = windowId
         started = now
         finished = null
+        consumed = false
         icons = emptyList()
         capture(++generation)
         return null

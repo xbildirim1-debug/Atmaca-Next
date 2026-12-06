@@ -31,9 +31,11 @@ internal object LinkedToolbarIcons {
         }
     }
 
+    private val actionIcons = listOf(Icon.REPOST, Icon.LIKE, Icon.BOOKMARK)
+
     private data class Glyph(val icon: Icon, val box: Rect, val selected: Boolean)
 
-    fun read(bitmap: Bitmap, area: Rect): List<NodeSnapshot> {
+    fun read(bitmap: Bitmap, area: Rect, allowActionTrio: Boolean = false): List<NodeSnapshot> {
         val w = bitmap.width
         val h = bitmap.height
         if (w < 100 || h < 8 || w.toLong() * h > 4_000_000 || area.isEmpty) return emptyList()
@@ -68,11 +70,17 @@ internal object LinkedToolbarIcons {
                 if (box.height() * 2 < box.width() || box.width() * 2 < box.height()) return@column null
                 recognize(ink, pixels, w, box)
             }
-            if (shapes.map { it.icon } != Icon.entries.toList()) return@mapNotNull null
-            val centres = shapes.map { it.box.centerX() }
+            val glyphs = shapes.map { it.icon }
+            val full = glyphs == Icon.entries.toList()
+            val actions = shapes.filter { it.icon in actionIcons }
+            if (!full && (!allowActionTrio || actions.map { it.icon } != actionIcons)) return@mapNotNull null
+            val row = if (full) shapes else actions
+            val centres = row.map { it.box.centerX() }
             val gaps = centres.zipWithNext { a, b -> b - a }
-            if (centres.last() - centres.first() < w * .60 || gaps.min() < gaps.max() * .48) return@mapNotNull null
-            shapes
+            val span = centres.last() - centres.first()
+            if (full && span < w * .60 || !full && (span.toDouble() !in w * .32..w * .65 ||
+                    centres[1].toDouble() !in w * .35..w * .65) || gaps.min() < gaps.max() * .48) return@mapNotNull null
+            row
         }.singleOrNull() ?: return emptyList()
 
         return matches.map { g ->

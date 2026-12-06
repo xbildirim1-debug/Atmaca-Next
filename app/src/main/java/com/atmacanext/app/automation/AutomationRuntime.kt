@@ -1282,20 +1282,21 @@ object AutomationController {
             emptyList()
         }
         val nodes = if (icons.isNullOrEmpty()) snapshot else snapshot + icons
-        fun tap(index: Int): Boolean {
-            if (nodes.getOrNull(index)?.let(TweetEngagementEvidence::shareControl) != false) return false
-            val icon = icons?.getOrNull(index - live.size)
-            if (icon != null && root != null) {
-                val current = service.rootInActiveWindow ?: return false
-                if (current.windowId != root.windowId || current.packageName?.toString() != AtmacaAccessibilityService.X_PACKAGE)
-                    return false
-                return GestureClick.gestureTapAt(service, icon.bounds.exactCenterX(), icon.bounds.exactCenterY())
-            }
-            val node = live.getOrNull(index) ?: return false
-            return node.isVisibleToUser && node.isEnabled && GestureClick.clickNodeOnly(service, node)
-        }
         val step = flow.read(nodes, screen, popup, root?.windowId, now, visualPending = icons == null)
-        flow.nextDecisionLog()?.let { OperationLog.i("LINK_DECISION", "Gönderi=${flow.link.id} $it karar=${step.javaClass.simpleName}") }
+        val decision = when (step) {
+            LinkedPostEngagement.Step.Wait -> "bekle"
+            LinkedPostEngagement.Step.Scroll -> "aşağı kaydır"
+            LinkedPostEngagement.Step.ScrollBack -> "yukarı kaydır"
+            is LinkedPostEngagement.Step.Tap -> "dokun/${step.label}"
+            is LinkedPostEngagement.Step.Stop -> "dur"
+            else -> "ilerle"
+        }
+        val evidence = when {
+            area == null -> "alan yok"
+            icons == null -> "bekleniyor"
+            else -> "${icons.size} ikon"
+        }
+        flow.nextDecisionLog("$decision görsel=$evidence")?.let { OperationLog.i("LINK_DECISION", "Gönderi=${flow.link.id} $it") }
         if (flow.reachedPost && _state.value.flowStage == XFlowStage.OPEN_TARGET_LINK) {
             moveStage(XFlowStage.PERFORM_LINK_ACTION, "Hedef gönderi ${flow.link.id} açıldı, gönderinin işlemleri kontrol ediliyor")
         }
@@ -1327,9 +1328,10 @@ object AutomationController {
                 550L
             }
             is LinkedPostEngagement.Step.Tap -> {
-                if (!tap(step.index))
+                val control = nodes.getOrNull(step.index)
+                if (control == null || !service.tapPostControl(root, live.getOrNull(step.index), control))
                     return pause("${step.label} düğmesine ulaşılamadı. Gönderiyi kontrol et.")
-                OperationLog.i("LINK_POST", "${_state.value.username} · ${step.label} · kaynak=${if (step.index >= live.size) "ikon" else "erişilebilirlik"}")
+                OperationLog.i("LINK_POST", "${_state.value.username} · ${step.label} · kaynak=${if (step.index >= live.size) "ikon" else "erişilebilirlik"} x=${control.bounds.centerX()} y=${control.bounds.centerY()} kabul=true")
                 _state.value = _state.value.copy(status = RuntimeStatus.VERIFYING, message = "${step.label} sonucu bekleniyor")
                 500L
             }

@@ -1,3 +1,22 @@
+Atmaca Next 27.89 · 6 Aralık 2026
+
+18.28 cihaz denemesinde Keşfet açıldı, sorgu gönderildi ve 18:28:27.100'de arama sonucu seçildi. 18:28:29.681'de kısa kaydırma bitti. 18:28:30.023'te ana gönderinin yayın dakikası eşleşti. Görev hâlâ OPEN_TARGET_LINK aşamasındaydı. Yazar okunamadı, metin UNREADABLE kaldı. Sonrasında bir LINK_POST kaydı yok. Videoda Kaydet, Beğen ve Yeniden gönder, ana gönderinin tarih satırı ile sabit yanıt alanı arasında görünür. Günlükte tam erişilebilirlik ağacı veya ekran yakalama sonucu yer almıyor.
+
+Başlangıç olarak 27.88 (236) APK'sı ve tam paket karşılaştırıldı. Paket içindeki APK aynı SHA-256 özetini taşıyor (7d68661158be85f89b3c6d8f97b7e09b7e1e4d3251234b8ca3da6e95435cb33f). Paketteki 553 kaynak dosyası başlangıç commit'i ae1f6c60c389b46dc27125b1cf8067616be6f84b ile eşleşti. Cihaz günlüğündeki EXPLORE ekranı 27.88'de eklenen davranıştır. Kaydın içinde telefonun yüklü sürüm numarası gösterilmiyor.
+
+27.88'de arama sonucunun tekliği ve metni, ayrıntıda yazar düğümünün yeniden okunmasına bağlıydı. Yazar okunamayınca görev tek bir sonuç seçmiş olsa da tekSonuç=false yazabiliyordu. 27.89, kartta okunan yazarı ve tek gönderi numarasına daraltılmış sorguyu, açılan ayrıntının ana yayın tarihi ve dakikasıyla birleştirir. Görünen metin parçalarını başlık ayrı bir düğüm olarak okunamadığında da karşılaştırır. Farklı bir yazar, gönderi numarası, açıkça farklı metin veya uyuşmayan tarih bu yoldan işlem başlatamaz. Yanıtların altındaki saat ve simgeler ana gönderiye ait sayılmaz.
+
+Ana gönderinin satırı görüldüğünde Kaydet, Beğen ve Yeniden gönder simgelerinin o anda okunan merkezlerine dokunulur. Açılan yeniden gönderme menüsünde onay seçilir. Bir işlemin seçili durumu doğrulanmadan sonraki işleme geçilmez. Satırın yüksekliği sabit değildir. İlk kaydırma gerekli olabilir. Satır iki işlem arasında yer değiştirirse tekrar okunur. Yalnızca üç orta simge görünür olduğunda biçimleri, sıraları ve aralarındaki mesafe doğrulanır. Görsel okuma, geciken ilk erişilebilirlik kontrolü için aynı pencere ve aynı sınırlardaki görüntüyü kısa süre saklar. LINK_DECISION kimlik ve fotoğraf okuma kararını, LINK_POST dokunma kaynağını ve o dokunuşun merkezini kaydeder.
+
+Değişen dosyalar LinkedFeedCard, LinkedPostEngagement, LinkedToolbarIcons, LinkedToolbarCapture, AutomationRuntime ve AtmacaAccessibilityService ile sürüm ve teslim yapılandırmalarıdır. Yeni regresyonlar LinkedPostIcons27_89Test ve post-toolbar-27-89.png içindedir. Bu görsel test kaynağı videonun 37. saniyesinden kırpılmıştır. Telefonda çalışma sırasında kullanıcının ekran görüntüsüne veya kayıttaki koordinatlara başvurulmaz.
+
+Başlangıçtaki beş regresyonun üçü 27.88'de başarısız oldu. Uzun gönderide görünür Kaydet düğmesi yerine yeniden kaydırma, kısa gönderide görünür düğme yerine bekleme, gecikmeli ilk okumada hazır ekran görüntüsünün düşmesi yeniden üretildi. 27.89'da 10 yeni test dahil 1121 test geçti. Android 13 Robolectric ortamında servis üç gerçek Android dokunma isteği oluşturdu ve yolların koordinatları seçilen simgelerin merkeziyle karşılaştırıldı. Görüntü okuyucu videonun 29, 32, 37, 43, 48 ve 54. saniyelerinde üç hedefi ayırt etti. Ölçeklenen dokunma merkezlerinden yalnızca bu üçü kullanıcının kırmızı çizgisinin içinde kaldı. Lint 0 hata, 68 uyarı bildirdi. İki eski v5 şeması için geçiş doğrulandı. Fiziksel Android cihazı bağlı değildi. Canlı X üzerinde üç işlemin sunucuya yansıması bu ortamda denenemedi.
+
+Android paketi com.atmacanext.v258, sürüm 27.89, kod 237. Yayın imzası 27.88 ile aynı. Android 13 için doğrulama, v2/v3, 16 KiB hizalama, manifest ve imzalı APK'nın release içerikleri denetlendi. APK kaynak commit'i 87058739987d318174bdb93b1c4a3cce8fa90e11. Çalışma dalı fix/27.89-ana-gonderi-ikonlari. Ana dal aktarım kaydı https://github.com/xbildirim1-debug/Atmaca-Next/pull/32
+APK ve tam paket sohbetten indirilebilir. GitHub Releases yayını için yetkili oturum bekleniyor.
+APK SHA-256 65b1c695717022c0ab103504807b997366285b618f0848c56e590e76d2bebc83
+Yayın sertifikası SHA-256 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765
+
 Atmaca Next 27.88 · 6 Aralık 2026
 
 Başlangıç 27.87 (235). Teslim edilen APK, tam paketteki APK ile aynı SHA-256 özetini taşıyor (b0aaf2c0b1ed9f8905ba712a5bea642af5317e4e548a930e76e592d383018e9b). ZIP içindeki 551 kaynak dosyası başlangıç commit'i 9a0dccc0de07faacc4b14a79a3642a2a6f0a6811 ile karşılaştırıldı. 17.45 günlüğü telefonun kurulu sürüm numarasını yazmıyor.
