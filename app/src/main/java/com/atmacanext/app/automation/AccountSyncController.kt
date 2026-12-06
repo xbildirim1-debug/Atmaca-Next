@@ -320,7 +320,8 @@ object AccountSyncController {
                     val maxPx = (160 * metrics.density).toInt()
                     val photo = ProfileAvatarEvidence.bounds(nodes, metrics.widthPixels, minPx, maxPx)
                     OperationLog.i("ACCOUNT_AVATAR", "@$target profil kare=${photo?.let { "${it.left},${it.top} ${it.width()}x${it.height()}" } ?: "yok"} beklenen=${waited}ms")
-                    save(service, AccountSwitcherInspector.ProfileStats(followers, following), photo, metrics, profileVerified = true)
+                    save(service, AccountSwitcherInspector.ProfileStats(followers, following), photo, metrics, profileVerified = true,
+                        content = PilotProfileContent.read(nodes, target.orEmpty()))
                     return
                 }
                 if (screen == XScreen.ACCOUNT_DRAWER && profileTries++ < 2) {
@@ -432,6 +433,7 @@ object AccountSyncController {
         photo: android.graphics.Rect?,
         metrics: android.util.DisplayMetrics,
         profileVerified: Boolean = false,
+        content: PilotProfileContent? = null,
     ) {
         val handle = target ?: return
         val token = generation
@@ -470,6 +472,7 @@ object AccountSyncController {
                             ?: Account(UUID.nameUUIDFromBytes("x:$handle".toByteArray()).toString(), "@$handle", "",
                                 stats.followers!!, stats.following!!, "—", 100, AccountAccent.BLUE)
                         AppServices.repository.upsertSyncedAccount(account)
+                        content?.let { com.atmacanext.app.data.settings.TweetTextPool.rememberProfile(service, account.id, it) }
                         com.atmacanext.app.data.settings.AccountPulse.noteScan(service, handle, stats.followers, stats.following)
                         service.runOnAutomationThread { saved(token, handle) }
                     } catch (cancelled: CancellationException) { throw cancelled }

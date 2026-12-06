@@ -23,16 +23,18 @@ object PilotIntentPolicy {
         return listOfNotNull(tweet.find(s)?.range?.first?.let { it to ContentPool.TWEET },
             reply.find(s)?.range?.first?.let { it to ContentPool.REPLY }).sortedBy { it.first }.map { it.second }
     }
-    private fun number(s: String): Int? = Regex("(?<![0-9])([0-9]+)\\s*(?:tane|adet)?\\s*(?:hazir\\s+)?(?:tweet|twit|twet|metin|metn|yorum|gonderi|yazi)")
+    private fun number(s: String): Int? = Regex("(?<![a-z0-9_-])(-?[0-9]+)(?:['’]?(?:ser|sar|er|ar))?\\s*(?:tane|adet)?\\s*(?:hazir\\s+)?(?:tweet|twit|twet|metin|metn|yorum|gonderi|yazi)")
         .find(s)?.groupValues?.get(1)?.toLongOrNull()?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
         ?: Regex("\\bson\\s+(?:ekledigin\\s+)?([0-9]+)\\b").find(s)?.groupValues?.get(1)?.toIntOrNull()
+    private fun requestedCount(s: String): Int? = number(s) ?: if ("havuz" in s)
+            Regex("""(?<![a-z0-9_-])(-?[0-9]+)\s*(?:tane|adet)\b""").find(s)?.groupValues?.get(1)?.toIntOrNull() else null
     private fun negative(s: String): Boolean = Regex("\\b(yapma|silme|tasima|kopyalama|uretme|ekleme|durdurma|baslatma|istemiyorum)\\b").containsMatchIn(s)
     fun local(raw: String): PilotToolPlan? {
         val s = normalized(raw).trim().trimEnd('.', '!', '?')
         if (Regex("\\b(geri al|undo)\\b").containsMatchIn(s)) return PilotToolPlan(actions = listOf(PilotAction(PilotTool.UNDO_POOL)))
         if (negative(s)) return null
         PilotProgramPolicy.examples(raw)?.let { return PilotToolPlan(actions = listOf(it)) }
-        val selected = pools(s); val count = number(s)
+        val selected = pools(s); val count = requestedCount(s)
         val transfer = Regex("\\b(tasi|aktar|transfer|move|kopyala)\\b").containsMatchIn(s) ||
             (Regex("\\b(sil|cikar)\\b").containsMatchIn(s) && Regex("\\bekle\\b").containsMatchIn(s))
         if (transfer && selected.size == 2 && count != null) return PilotToolPlan(actions = listOf(
@@ -109,7 +111,8 @@ object PilotIntentPolicy {
         if (action.tool == PilotTool.UNDO_POOL) return "geri al" in s || "undo" in s
         if (negative(s)) return false
         if (action.tool in setOf(PilotTool.GENERATE, PilotTool.TRANSFER, PilotTool.COPY, PilotTool.DELETE_LAST)) {
-            val explicitCount = number(s)
+            val explicitCount = requestedCount(s)
+            if (action.tool == PilotTool.GENERATE && explicitCount == null) return false
             if (explicitCount != null && explicitCount != action.count) return false
             val mentioned = pools(s)
             if (mentioned.size == 1 && action.pool != mentioned.single()) return false

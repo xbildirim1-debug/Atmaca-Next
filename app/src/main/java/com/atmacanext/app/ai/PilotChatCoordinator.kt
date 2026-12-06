@@ -6,6 +6,7 @@ import com.atmacanext.app.automation.AccountSyncController
 import com.atmacanext.app.automation.AutomationController
 import com.atmacanext.app.core.AppServices
 import com.atmacanext.app.data.settings.ContentPoolStore
+import com.atmacanext.app.data.settings.TweetTextPool
 import com.atmacanext.app.domain.model.QueueStatus
 import com.atmacanext.app.domain.model.TaskType
 import kotlinx.coroutines.*
@@ -16,7 +17,8 @@ import java.util.UUID
 
 data class PilotChatLine(val mine: Boolean, val text: String, val imagePath: String? = null)
 data class PilotGeneration(val concept: String, val requested: Int, val saved: Int = 0,
-                           val active: Boolean = true, val pool: ContentPool = ContentPool.TWEET)
+                           val active: Boolean = true, val pool: ContentPool = ContentPool.TWEET,
+                           val owner: String = "", val ownerSaved: Int = 0, val perAccount: Int = requested)
 data class PilotChatState(val lines: List<PilotChatLine>, val chatting: Boolean = false,
     val generation: PilotGeneration? = null, val poolCount: Int = 0, val replyCount: Int = 0,
     val pendingImage: PilotImage? = null, val imageLoading: Boolean = false)
@@ -27,7 +29,8 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val execution = Mutex()
     private var generationJob: Job? = null
-    private var generationVersion = 0L
+    // Coordinators run on Main. Reserve all destinations through the last confirmed write.
+    private companion object { val busyPools = mutableSetOf<String>() }
     private var conversationJob: Job? = null
     private var conversationVersion = 0L
     private var lastApiFailure: String? = null
@@ -87,12 +90,7 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
     }
     fun clearImage() { imageVersion++; _state.update { it.copy(pendingImage = null, imageLoading = false) } }
     fun stopGeneration() {
-        val job = _state.value.generation
-        generationVersion++; generationJob?.cancel(); generationJob = null
-        if (job?.active == true) {
-            _state.update { it.copy(generation = job.copy(active = false)) }
-            say(false, "Gemini metin üretimi durduruldu; ${job.saved}/${job.requested} metin ${job.pool.title} havuzunda korundu.")
-        }
+        generationJob?.cancel()
     }
     fun send(raw: String) {
         if (_state.value.imageLoading) return
@@ -103,7 +101,7 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
         say(true, text.ifBlank { "Bu resmi incele." }, attachment?.path)
         val token = ++conversationVersion
         conversationJob?.cancel()
-        val followup = if (attachment == null) PilotGenerationFollowup.resolve(text, generationContext(), pendingGeneration)
+        val followup = if (attachment == null && !AccountTweetWriter.specifiesDestinations(text)) PilotGenerationFollowup.resolve(text, generationContext(), pendingGeneration)
             else PilotGenerationFollowup.Decision.None
         pendingGeneration = null
         when (followup) {
@@ -205,7 +203,7 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
         }
         for (action in plan.actions) {
             try {
-                val result = execute(action)
+                val result = execute(action, raw)
                 if (result.isNotBlank()) {
                     // Stored text previews stay in the user's chat; do not copy their contents into diagnostic logs.
                     if (action.tool == PilotTool.SHOW_POOL) say(false, result) else receipt(action, result)
@@ -219,13 +217,17 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
         }
     }
 
-    private suspend fun execute(action: PilotAction): String {
+    private suspend fun execute(action: PilotAction, raw: String): String {
         val q = AppServices.orchestrator.state.value
         require(action.pool != ContentPool.REPLY && action.destination != ContentPool.REPLY) { "Bu hesapta yalnız tweet havuzu kullanılabilir." }
         return when (action.tool) {
-            PilotTool.GENERATE -> { generate(action); "" }
+            PilotTool.GENERATE -> {
+                val accounts = AppServices.repository.snapshotAccountDomains()
+                generate(action, AccountTweetWriter.targetIds(raw, accountId, accounts))
+                ""
+            }
             PilotTool.TRANSFER, PilotTool.COPY, PilotTool.DELETE_LAST, PilotTool.UNDO_POOL -> {
-                check(_state.value.generation?.active != true) { "Metin üretimi sürüyor. Önce üretimi durdur, sonra havuz işlemini ver." }
+                check(accountId !in busyPools && _state.value.generation?.active != true) { "Metin üretimi sürüyor. Önce üretimi durdur, sonra havuz işlemini ver." }
                 val active = AutomationController.state.value
                 check(!q.isActive || active.taskType !in setOf(TaskType.TEXT_TWEET, TaskType.IMAGE_TWEET, TaskType.COMMENT_QUOTE_TARGETS)) {
                     "Havuz metinlerini kullanan bir görev çalışıyor; önce görevi durdur."
@@ -277,65 +279,96 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
         }
     }
 
-    fun generateTweets(concept: String, count: Int) {
-        generate(PilotAction(PilotTool.GENERATE, ContentPool.TWEET, count = count, concept = concept))
+    fun generateTweets(concept: String, count: Int, targets: Set<String> = setOf(accountId)) {
+        generate(PilotAction(PilotTool.GENERATE, ContentPool.TWEET, count = count, concept = concept), targets)
     }
 
-    private fun generate(action: PilotAction) {
+    private suspend fun <T> withGeminiRetry(call: suspend () -> T): T {
+        var attempts = 0
+        while (true) {
+            try { return call() }
+            catch (e: GeminiApiException) {
+                val wait = GeminiApiErrors.generationRetryDelay(e, ++attempts) ?: throw e
+                say(false, "Gemini yoğunluk bildirdi. ${(wait + 999) / 1000} saniye sonra yeniden deneyeceğim.")
+                delay(wait)
+            }
+        }
+    }
+
+    private fun generate(action: PilotAction, targets: Set<String> = setOf(accountId)) {
         check(_state.value.generation?.active != true) { "Metin üretimi zaten sürüyor" }
         check(AppServices.contentService.hasApiKey()) { "Ayarlar > Pilot API anahtarını ekle" }
-        val pool = requireNotNull(action.pool); val count = requireNotNull(action.count)
-        require(count in 1..TweetGenerationRequest.MAX_COUNT) { "Tek istekte 1–1000 metin üretebilirsin" }
-        require(action.concept.isNotBlank()) { "Metin konseptini belirt" }
-        require(pool == ContentPool.TWEET) { "Bu hesapta yalnız tweet havuzu kullanılabilir." }
-        val existing = ContentPoolStore.lines(app, pool, accountId)
-        require(existing.size + count <= TweetPoolPolicy.MAX_LINES) { "Havuzda yeterli yer yok" }
-        val token = ++generationVersion
-        val topic = com.atmacanext.app.data.settings.TweetTextPool.concept(app, accountId)
-        val request = TweetGenerationRequest(listOf(topic, action.concept).filter { it.isNotBlank() }.distinct().joinToString("\n"), count)
-        memory.edit().putString("followup_pool", pool.name).apply()
-        _state.update { it.copy(generation = PilotGeneration(action.concept, count, pool = pool)) }
-        say(false, "Gemini ile $count yeni metin üretimi başlatılıyor. ${pool.title} havuzuna kaydedilen gerçek adedi göstereceğim.")
+        val count = requireNotNull(action.count)
+        require(count in 1..TweetGenerationRequest.MAX_COUNT) { "Hesap başına 1–1000 tweet isteyebilirsin." }
+        require(action.pool == ContentPool.TWEET) { "Bu hesapta yalnız tweet havuzu kullanılabilir." }
+        val ids = targets.toSet()
+        require(ids.isNotEmpty()) { "En az bir hesap seç." }
+        check(ids.none { it in busyPools }) { "Seçtiğin hesaplardan birinin havuzu için üretim zaten sürüyor." }
+        val total = count * ids.size
+        val pool = ContentPool.TWEET
+        _state.update { it.copy(generation = PilotGeneration("", total, perAccount = count)) }
+        busyPools.addAll(ids)
         generationJob = scope.launch {
+            var saved = 0
+            var owner = ""
             try {
+                val accounts = AppServices.repository.snapshotAccountDomains().filter { it.id in ids }
+                require(accounts.size == ids.size) { "Seçilen hesaplardan biri artık kayıtlı değil." }
                 val model = AppServices.settings.settings.first().geminiModel
-                val engine = TweetBatchGeneration(produce = { topic, wanted, batch, avoid ->
-                    var attempts = 0; var values: List<String>? = null
-                    while (values == null) {
-                        try { values = AppServices.contentService.generateTweetBatch(topic, wanted, batch, avoid, model) }
-                        catch (e: GeminiApiException) {
-                            val wait = GeminiApiErrors.generationRetryDelay(e, ++attempts) ?: throw e
-                            say(false, "Gemini kısa süreli sınır veya yoğunluk bildirdi; en az ${(wait + 999) / 1000} saniye bekleyip yeniden deneyeceğim. Kaydedilen metinler korunuyor.")
-                            delay(wait)
-                        }
-                    }; values
-                }, save = { values ->
-                    currentCoroutineContext().ensureActive()
-                    if (token != generationVersion) throw CancellationException("Yeni üretim sürümü")
-                    withContext(Dispatchers.IO) { ContentPoolStore.append(app, pool, values, accountId) }.also { added ->
-                        if (added.isNotEmpty()) memory.edit()
-                            .putString("generation_concept_${pool.name}", action.concept.take(2_000))
-                            .putString("last_pool", pool.name).apply()
-                        _state.update { s -> s.copy(generation = s.generation?.let { it.copy(saved = it.saved + added.size) }) }
-                        refreshCounts()
-                    }
-                })
-                val result = engine.generate(request, existing) { saved, _ ->
-                    if (token == generationVersion) _state.update { it.copy(generation = it.generation?.copy(saved = saved)) }
+                say(false, "${accounts.size} hesap için hesap başına $count tweet hazırlanıyor.")
+                for (account in accounts) {
+                    ensureActive()
+                    owner = account.username
+                    val context = withContext(Dispatchers.IO) { TweetTextPool.generationContext(app, account) }
+                    _state.update { s -> s.copy(generation = s.generation?.copy(owner = owner, ownerSaved = 0, concept = "")) }
+                    val result = AccountTweetWriter.generate(context, count, action.concept,
+                        infer = { prompt -> withGeminiRetry { AppServices.contentService.inferAccountConcept(prompt, model) } },
+                        onConcept = { concept ->
+                            TweetTextPool.setAutoConcept(app, account.id, concept)
+                            _state.update { s -> s.copy(generation = s.generation?.copy(concept = concept)) }
+                            val label = if (context.hasContent) "Yayın konsepti" else "Önerilen yayın konsepti"
+                            say(false, "$owner · $label\n$concept")
+                        },
+                        produce = { brief, wanted, batch, avoid ->
+                            withGeminiRetry { AppServices.contentService.generateTweetBatch(brief, wanted, batch, avoid, model) }
+                        },
+                        save = { id, values ->
+                            currentCoroutineContext().ensureActive()
+                            // Once committed, count this batch even when Stop is pressed during the disk write.
+                            withContext(NonCancellable) {
+                                val added = withContext(Dispatchers.IO) { ContentPoolStore.append(app, pool, values, id) }
+                                if (added.isNotEmpty()) {
+                                    saved += added.size
+                                    val concept = _state.value.generation?.concept.orEmpty()
+                                    app.getSharedPreferences("pilot_agent_$id", Context.MODE_PRIVATE).edit()
+                                        .putString("followup_pool", pool.name).putString("last_pool", pool.name)
+                                        .putString("generation_concept_${pool.name}", action.concept.ifBlank { concept }.take(2000)).apply()
+                                    _state.update { s -> s.copy(generation = s.generation?.let {
+                                        it.copy(saved = saved, ownerSaved = it.ownerSaved + added.size)
+                                    }) }
+                                    refreshCounts()
+                                }
+                                added
+                            }
+                        }, progress = { _, _ -> })
+                    say(false, "$owner · ${result.saved}/$count yeni tweet hesabın havuzuna kaydedildi.")
                 }
-                if (token == generationVersion) {
-                    lastApiFailure = null
-                    receipt(action, "Gemini üretimi tamamlandı: ${result.saved}/${result.requested} farklı metin ${pool.title} havuzuna kaydedildi.")
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { if (token == generationVersion) {
-                val saved = _state.value.generation?.saved ?: 0
+                lastApiFailure = null
+                if (accountId in ids) memory.edit().putString("last_receipt", "GENERATE: ${pool.title}, $count tweet").apply()
+                say(false, "Gemini üretimi tamamlandı. $saved/$total tweet kaydedildi.")
+                runCatching { AppServices.repository.log("INFO", "PILOT_ACTION", null, null, "Havuz üretimi tamamlandı", "hesap=${ids.size}; kaydedilen=$saved") }
+            } catch (cancelled: CancellationException) {
+                say(false, "Üretim durduruldu. $saved/$total tweet kaydedildi.")
+                throw cancelled
+            } catch (error: Exception) {
                 if (error is GeminiApiException && error.statusCode == 429) lastApiFailure = error.message
-                val reason = if (error is GeminiApiException && error.statusCode == 429) error.message.orEmpty() else error.message.orEmpty().take(200)
-                say(false, "Gemini üretimi tamamlanamadı; $saved/$count metin ${pool.title} havuzunda korundu. $reason")
-            } } finally { if (token == generationVersion) {
-                _state.update { it.copy(generation = it.generation?.copy(active = false)) }; generationJob = null; refreshCounts()
-            } }
+                say(false, "Üretim tamamlanamadı. $owner · ${error.message.orEmpty().take(360)} Toplam $saved/$total tweet kaydedildi.")
+            } finally {
+                busyPools.removeAll(ids)
+                _state.update { it.copy(generation = it.generation?.copy(active = false)) }
+                generationJob = null
+                refreshCounts()
+            }
         }
     }
 }

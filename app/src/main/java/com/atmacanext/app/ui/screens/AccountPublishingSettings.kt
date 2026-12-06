@@ -84,15 +84,18 @@ internal fun AccountPublishingSettings(enabled: Boolean) {
                 var result by rememberSaveable { mutableStateOf("") }
                 val job = chat.generation
                 Text("Tweet havuzu · $count kayıt", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(concept, { concept = it.take(1500) }, label = { Text("Hesabın konsepti") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(concept, { concept = it.take(1500) }, label = { Text("Konsept tercihi (isteğe bağlı)") }, modifier = Modifier.fillMaxWidth())
                 TextButton(onClick = { TweetTextPool.setConcept(context, id, concept); result = "Konsept kaydedildi." }) { Text("Konsepti kaydet") }
-                OutlinedTextField(amount, { amount = it.filter(Char::isDigit).take(4) }, label = { Text("Üretilecek tweet sayısı") }, singleLine = true,
+                OutlinedTextField(amount, { if (it.all(Char::isDigit)) amount = it }, label = { Text("Üretilecek tweet sayısı") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                Button(enabled = enabled && job?.active != true && concept.isNotBlank() && (amount.toIntOrNull() ?: 0) in 1..1000,
+                Button(enabled = enabled && job?.active != true && (amount.toIntOrNull() ?: 0) in 1..1000,
                     onClick = {
                         TweetTextPool.setConcept(context, id, concept)
                         result = runCatching { pilot.generateTweets(concept, amount.toInt()); "" }.getOrElse { it.localizedMessage.orEmpty() }
-                    }) { Text("Gemini ile üret ve havuza ekle") }
+                    }) { Text("Konsepti belirle ve havuza ekle") }
+                val inferred = job?.takeIf { it.owner == account.username }?.concept?.takeIf { it.isNotBlank() }
+                    ?: TweetTextPool.autoConcept(context, id)
+                if (inferred.isNotBlank()) Text("Pilot’un belirlediği konsept · $inferred")
                 if (job != null) {
                     Text("${job.saved} / ${job.requested} tweet kaydedildi")
                     if (job.active) TextButton(onClick = pilot::stopGeneration) { Text("Üretimi durdur") }
