@@ -1268,15 +1268,15 @@ object AutomationController {
                         }
                     }
                 }
-            } ?: run { service.requestPostTick(180L); return }
+            }
         } else {
             flow.toolbarCapture.invalidate()
             emptyList()
         }
-        val nodes = if (icons.isEmpty()) snapshot else snapshot + icons
+        val nodes = if (icons.isNullOrEmpty()) snapshot else snapshot + icons
         fun tap(index: Int): Boolean {
             if (nodes.getOrNull(index)?.let(TweetEngagementEvidence::shareControl) != false) return false
-            val icon = icons.getOrNull(index - live.size)
+            val icon = icons?.getOrNull(index - live.size)
             if (icon != null && root != null) {
                 val current = service.rootInActiveWindow ?: return false
                 if (current.windowId != root.windowId || current.packageName?.toString() != AtmacaAccessibilityService.X_PACKAGE)
@@ -1286,7 +1286,8 @@ object AutomationController {
             val node = live.getOrNull(index) ?: return false
             return node.isVisibleToUser && node.isEnabled && GestureClick.clickNodeOnly(service, node)
         }
-        val step = flow.read(nodes, screen, popup, root?.windowId, now)
+        val step = flow.read(nodes, screen, popup, root?.windowId, now, visualPending = icons == null)
+        flow.nextDecisionLog()?.let { OperationLog.i("LINK_DECISION", "Gönderi=${flow.link.id} $it karar=${step.javaClass.simpleName}") }
         if (flow.reachedPost && _state.value.flowStage == XFlowStage.OPEN_TARGET_LINK) {
             moveStage(XFlowStage.PERFORM_LINK_ACTION, "Hedef gönderi ${flow.link.id} açıldı, gönderinin işlemleri kontrol ediliyor")
         }

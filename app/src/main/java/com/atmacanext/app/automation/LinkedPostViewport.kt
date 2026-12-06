@@ -8,7 +8,15 @@ internal object LinkedPostViewport {
     private val clock = Regex("""(?i)^\d{1,2}:\d{2}(?:\s*[ap]m)?$""")
     private val date = Regex("""(?i)^(?:\d{1,2}\s+)?(?:oca|şub|mar|nis|may|haz|tem|ağu|eyl|eki|kas|ara|jan|feb|apr|jun|jul|aug|sep|oct|nov|dec)[\p{L}]*\s+\d{1,4}(?:,?\s+\d{2,4})?$""")
 
-    private fun labels(n: NodeSnapshot) = listOfNotNull(n.text, n.contentDescription)
+    private val formatCharacters = Regex("""[\p{Cf}]""")
+    private fun labels(n: NodeSnapshot) = listOfNotNull(n.text, n.contentDescription).map {
+        it.replace('\u00a0', ' ').replace('\u202f', ' ').replace(formatCharacters, "")
+    }
+
+    fun videoSurface(n: NodeSnapshot) = n.className?.substringAfterLast('.') in setOf("TextureView", "SurfaceView")
+
+    fun inContent(n: NodeSnapshot, bottom: Int): Boolean = n.visible && !n.editable &&
+        n.bounds.right > n.bounds.left && n.bounds.bottom > n.bounds.top && n.bounds.bottom > 0 && n.bounds.top < bottom
     fun footer(n: NodeSnapshot): Boolean {
         if (!n.visible || n.editable) return false
         if (n.viewId?.substringAfterLast('/') in setOf("tweet_detail_time", "tweet_detail_timestamp")) return true
@@ -85,11 +93,11 @@ internal object LinkedPostViewport {
 
     fun splitReplyTop(nodes: List<NodeSnapshot>, header: CommentDetailEvidence.Header?, bottom: Int): Int =
         nodes.asSequence().filter { n ->
-            n.visible && !n.editable && n.bounds.top < bottom &&
+            inContent(n, bottom) &&
                 (header == null || n.bounds.top > nodes[header.index].bounds.bottom) &&
-                labels(n).any { AccountSwitcherInspector.dedicatedHandle(it) != null } &&
+                labels(n).any { it.trimStart().startsWith("@") && AccountSwitcherInspector.dedicatedHandle(it) != null } &&
                 nodes.any { time ->
-                    time.visible && time.bounds.left >= n.bounds.right &&
+                    inContent(time, bottom) && time.bounds.left >= n.bounds.right &&
                         maxOf(time.bounds.top, n.bounds.top) < minOf(time.bounds.bottom, n.bounds.bottom) &&
                         labels(time).any { XTweetInspector.parseAgeMinutes(it.trim().trimStart('·', '•').trim()) != null }
                 }

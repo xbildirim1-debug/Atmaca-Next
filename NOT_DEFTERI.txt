@@ -1,3 +1,20 @@
+Atmaca Next 27.87 · 6 Aralık 2026
+
+Başlangıç 27.86 (234), ana dal 557d866ce4a6d5de7cf9201a54131b5c11bfdcbb. Teslim edilmiş APK ve tam ZIP içindeki APK bayt bayt aynıydı. Paket içindeki 549 kaynak dosyası 27.86 çalışma ağacıyla eşleşti. Video telefonun paket sürümü ekranını göstermiyor. Son cihaz günlüğündeki kimlik durdurma mesajı 27.86 koduyla eşleşiyor.
+
+17.27 denemesinde 17:27:53'te arama sonucu açıldı. 17:27:55'te kısa kaydırma yapıldı. Kaydırma 17:27:56.367'de tamamlandı. Videoda 23:49, 05 Ara 26 ve işlem ikonları görülüyor. LinkedPostEngagement.inspectDetail, 17:27:56.975'te ana gönderiyi doğrulayamayarak durdu. 17:27:59'da genel devam yolu hesap doğrulamayı sıfırladı ve X'te Geri işlemi kaydedildi. Kodda kendiliğinden devam eden Pilot bu tür bir duraklamayı iki saniye sonra açabiliyordu. 17.23 denemesi hedefi doğruladı ve PERFORM_LINK_ACTION aşamasında bekledi. Dokunmayı bildiren LINK_POST satırı yok. Eski günlük tek tek düğümlerin konumlarını, metin karşılaştırmasını ve ekran yakalamanın sonucunu kaydetmediği için o cihaz okumasında eksik olan alan kesin olarak belirlenemiyor.
+
+Kimlik doğrulama tek numaralık, yazarla sınırlı X aramasından açılan kartın tam yazarını ve ana gönderinin tarih/dakikasını önceki ekranla ilişkilendirir. Bu gönderinin numarası İstanbul saatinde 05 Ara 26 23:49'a karşılık geliyor. Okunabilir, çelişkili bir gönderi metni, yazar, gönderi numarası veya zaman varsa görev durur. Kaydırma sırasında kısmen okunan metin ve geç yüklenen satır kimlik bilgisini silmez. Kimlik beklemesi, işlem satırının gerçekten göründüğü anda başlar. İçeriği görünür alanda yer tutmayan yorum düğümü, işlem satırını perdeleyemez. Ana gönderinin işleminde Kaydet, Beğen, Yeniden gönder ve kendi onayı izlenir. Paylaş'a dokunulmaz.
+
+Kimlik veya işlem aşamasındaki bağlantı görevi durduğunda genel Pilot otomatik olarak X ana sayfasına dönmez. Native düğme varsa ekran görüntüsü alınırken de okunur. Görsel okuyucu bölümün konumunu doğrulanmış gönderideki video yüzeyi ve sabit yanıt alanından da hesaplayabilir. LINK_DECISION satırları kimlik veya düğme kararında kullanılan bilgileri ve bekleme nedenini yazar. Karar değişmedikçe aynı kayıt tekrarlanmaz.
+
+LinkedPostEngagement, LinkedFeedCard, LinkedPostViewport, CommentDetailEvidence, AutomationRuntime, PilotDuty ve AutomationForegroundService güncellendi. Yeni regresyon dosyası LinkedPostDecision27_87Test'tir. Cihaz videosunun 22,0–24,5 saniyeleri arasındaki altı karede simge okuyucu Kaydet merkezini x=760, Paylaş merkezini x=1010 olarak ayırdı. 22,5 saniyedeki kırpım, okuyucuyla birlikte ana görev akışının seçtiği ilk dokunmayı doğrulayan teste de eklendi. 27.86 kodunda ilk beş senaryonun üçü başarısız oldu. Düzeltilen sürümde 10 sürüme özel test dahil 1100 test geçti. Lint 0 hata, 68 uyarı verdi. Her iki v5 düzeni için geçiş kontrolü geçti. Canlı Android/X telefon testi bekliyor.
+
+APK com.atmacanext.v258, sürüm 27.87, kod 235. Release çıktısı 27.86 ile aynı sertifikayla imzalandı. Android 13 için v2/v3 imzası, paket kimliği, 16 KiB hizalama ve APK içeriği kontrol edildi. Kaynak commit'i 645e1ff5f131d02969b7cf119635c3e3cbdaf523, dal fix/27.87-islem-satiri. Ana dal aktarım kaydı https://github.com/xbildirim1-debug/Atmaca-Next/pull/30
+Sohbet teslimi imzalı APK ve kaynak, test raporları ve doğrulama bilgilerini içeren tam pakettir. GitHub Releases yüklemesi için yetkili oturum bekleniyor.
+APK SHA-256 b0aaf2c0b1ed9f8905ba712a5bea642af5317e4e548a930e76e592d383018e9b
+Sertifika SHA-256 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765
+
 Atmaca Next 27.86 · 6 Aralık 2026
 
 16.51 cihaz kaydında ana gönderinin işlem satırına ulaşıldı. Sürüm 27.85 gönderi numarasını doğrulamak için Paylaş simgesine dokundu. X alıcı seçme ekranını açtı. Bağlantı okunamayınca görev Kaydet aşamasından önce durdu.

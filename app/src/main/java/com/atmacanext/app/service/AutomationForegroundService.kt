@@ -242,7 +242,7 @@ class AutomationForegroundService : Service() {
         if (selfPauseSince == 0L) selfPauseSince = now
         if (now - selfPauseSince < 2_000L) return
         val message = runtime.message.ifBlank { queue.message }
-        if (!com.atmacanext.app.ai.PilotDuty.shouldAutoResume(message)) return
+        if (!com.atmacanext.app.ai.PilotDuty.shouldAutoResume(message, runtime)) return
         val readiness = com.atmacanext.app.scheduling.DeviceReadinessChecker.read(this)
         if (!readiness.readyForUiAutomation) return
         if (com.atmacanext.app.automation.AtmacaAccessibilityService.peek() == null &&
