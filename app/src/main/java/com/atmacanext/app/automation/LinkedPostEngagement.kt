@@ -9,6 +9,8 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         data class Stop(val reason: String) : Step
         data object CloseAccountDrawer : Step
         data class Open(val route: PostLink.Route) : Step
+        data class Search(val index: Int, val action: LinkedPostSearch.Action) : Step
+        data object RestoreX : Step
         data class OpenCard(val index: Int) : Step
         data class InspectShare(val index: Int) : Step
         data class MoreShare(val index: Int) : Step
@@ -17,6 +19,15 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         data object Scroll : Step
         data object Wait : Step
         data object Done : Step
+    }
+
+    private var search: LinkedPostSearch? = null
+    private var searchTried = false
+    private var outsideHostSince: Long? = null
+    private var restoredX = false
+    val searchQuery: String? get() = search?.query
+    fun searchActionResult(action: LinkedPostSearch.Action, accepted: Boolean, now: Long) {
+        search?.accepted(action, accepted, now)
     }
 
     private var feedCard: LinkedFeedCard? = null
@@ -76,7 +87,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     private var awaitingDispatch = false
     private var dispatchedAt = 0L
     private var launchRejected = false
-    val opening: Boolean get() = requestedRoute != null && !reachedPost
+    val opening: Boolean get() = (requestedRoute != null || search != null) && !reachedPost
     private var awaitingDeparture = true
     private var clearSurface: Pair<XScreen, Int>? = null
     private var clearSince = 0L
@@ -116,18 +127,45 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         val reason = when {
             awaitingPreview && !cardConfirmed -> "Paylaşım önizlemesinde gönderi numarası okunamadı"
             feedCard != null && !reachedPost -> "Akış kartının gönderi ayrıntısı doğrulanamadı"
+            search != null && feedCard == null -> "X aramasında hedef sonuç açılamadı"
             awaitingDispatch -> "Gönderi bağlantısı X’e iletilemedi"
-            requestedRoute == null || awaitingDeparture -> "Gönderiyi açmak için hesap menüsünden çıkış doğrulanamadı"
+            (requestedRoute == null && search == null) || awaitingDeparture -> "Gönderiyi açmak için hesap menüsünden çıkış doğrulanamadı"
             reachedPost -> "Gönderide işlem sonucu doğrulanamadı"
             else -> "Hedef gönderi açılamadı"
         }
         return Step.Stop("$reason. Gönderi ${link.id}, ekran $surface.")
     }
 
-    fun outsideBeforeArrival(now: Long, surface: String): Step = timeout(now, surface) ?: Step.Wait
+    fun outsideBeforeArrival(now: Long, surface: String, atHost: Boolean = false): Step {
+        timeout(now, surface)?.let { return it }
+        if (!atHost || requestedRoute == null || feedCard != null || candidateWindow != null || search != null || restoredX) {
+            outsideHostSince = null
+            return Step.Wait
+        }
+        val since = outsideHostSince ?: now.also { outsideHostSince = it }
+        if (now - since < 1200L) return Step.Wait
+        restoredX = true
+        return Step.RestoreX
+    }
+
+    private fun startSearch(nodes: List<NodeSnapshot>, now: Long): Step {
+        searchTried = true
+        val lookup = LinkedPostSearch(link)
+        search = lookup
+        deadline = now + SEARCH_TIMEOUT
+        return lookup.read(nodes, XScreen.HOME, now)
+    }
 
     fun read(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?, now: Long): Step {
-        timeout(now, screen.name)?.let { return it }
+        outsideHostSince = null
+        timeout(now, screen.name)?.let {
+            if (search != null && feedCard == null && requestedRoute == null && windowId != null &&
+                popup == PopupType.NONE && screen !in setOf(XScreen.ACCOUNT_DRAWER, XScreen.ACCOUNT_SWITCHER, XScreen.COMPOSER, XScreen.DIALOG)) {
+                search = null
+                return requestRoute(PostLink.Route.HTTPS, now)
+            }
+            return it
+        }
         dragSince?.let { started ->
             return if (now - started < 2500L) Step.Wait else Step.Stop("Gönderi kaydırmasının bittiği doğrulanamadı.")
         }
@@ -186,7 +224,11 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             }
             if (now - clearSince < 300L) return Step.Wait
             awaitingDeparture = false
-            if (requestedRoute == null) return requestRoute(PostLink.Route.HTTPS, now)
+            if (requestedRoute == null && search == null) {
+                if (screen == XScreen.HOME && LinkedPostSearch.onTimeline(nodes) && DiscoverySearchSelector.searchTab(nodes) != null)
+                    return startSearch(nodes, now)
+                return requestRoute(PostLink.Route.HTTPS, now)
+            }
         }
         if (repostPending && TweetEngagementEvidence.repostSheet(nodes)) {
             if (confirmedMenu) return Step.Wait
@@ -201,17 +243,33 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             return Step.Tap(index, "Yeniden gönder onayı")
         }
         if (popup != PopupType.NONE || screen in setOf(XScreen.ACCOUNT_SWITCHER, XScreen.DIALOG) || windowId == null) return Step.Wait
+        val lookup = search
+        if (lookup != null && feedCard == null) {
+            val step = lookup.read(nodes, screen, now)
+            if (step is Step.Stop && requestedRoute == null) {
+                search = null
+                return requestRoute(PostLink.Route.HTTPS, now)
+            }
+            if (step is Step.OpenCard) {
+                feedCard = lookup.card
+                deadline = now + SEARCH_TIMEOUT
+            }
+            return step
+        }
+        if (lookup != null && !reachedPost && !awaitingPreview && LinkedPostSearch.onResults(nodes)) return Step.Wait
         val title = nodes.any { it.visible && labels(it).any(CommentDetailEvidence::isTitle) }
         val inline = LinkedPostViewport.composerTop(nodes) != Int.MAX_VALUE
         val sameDetail = windowId == (window ?: candidateWindow)
-        val timeline = HomeTimelineEvidence.matches(nodes)
+        val timeline = HomeTimelineEvidence.matches(nodes) || screen == XScreen.HOME && LinkedPostSearch.onTimeline(nodes)
         // The first detail frame can already have a collapsed app bar. UNKNOWN and
         // HOME still need the inline reply field in the known detail window.
         val detail = screen in setOf(XScreen.TWEET_DETAIL, XScreen.UNKNOWN, XScreen.HOME) &&
             !timeline && (screen != XScreen.HOME || inline) && (title || sameDetail && inline || screen == XScreen.TWEET_DETAIL && (opening || sameDetail))
         if (!detail) {
             if (feedCard == null && candidateWindow == null && opening && !launchRejected && screen == XScreen.HOME) {
-                val card = LinkedFeedCard.find(nodes, link)
+                if (!searchTried && timeline && (restoredX || now - dispatchedAt >= ROUTE_WAIT) && DiscoverySearchSelector.searchTab(nodes) != null)
+                    return startSearch(nodes, now)
+                val card = LinkedFeedCard.find(nodes, link)?.takeIf { !timeline || it.permalink?.id == link.id }
                 if (card != null) {
                     feedCard = card
                     deadline = now + SEARCH_TIMEOUT
@@ -230,7 +288,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         val header = (if (title) CommentDetailEvidence.header(nodes) else null)
             ?: feedCard?.primaryHeader(nodes)
         val card = feedCard
-        val needsProof = card != null || candidateWindow != null || header == null || link.author == null && explicitLinks.isEmpty()
+        val needsProof = searchTried || card != null || candidateWindow != null || header == null || link.author == null && explicitLinks.isEmpty()
         if (!reachedPost && needsProof) {
             if (card == null && candidateWindow == null && now - dispatchedAt < 600L) return Step.Wait
             inspectDetail(card, nodes, header, windowId, explicitLinks.isNotEmpty(), now)?.let { return it }
@@ -310,7 +368,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         }
         // The card text or author can be clipped. A read-only scroll is needed to
         // reach the primary share row even before either of them can be matched.
-        if (header != null && card != null && card.permalink?.id == link.id && card.bodyVisible(nodes, header)) cardConfirmed = true
+        if (!searchTried && header != null && card != null && card.permalink?.id == link.id && card.bodyVisible(nodes, header)) cardConfirmed = true
         if (explicit) cardConfirmed = true
         if (awaitingPreview) {
             if (!cardConfirmed) return Step.Wait
