@@ -1,3 +1,20 @@
+Atmaca Next 27.88 · 6 Aralık 2026
+
+Başlangıç 27.87 (235). Teslim edilen APK, tam paketteki APK ile aynı SHA-256 özetini taşıyor (b0aaf2c0b1ed9f8905ba712a5bea642af5317e4e548a930e76e592d383018e9b). ZIP içindeki 551 kaynak dosyası başlangıç commit'i 9a0dccc0de07faacc4b14a79a3642a2a6f0a6811 ile karşılaştırıldı. 17.45 günlüğü telefonun kurulu sürüm numarasını yazmıyor.
+
+17:45:44'te görev X'i açtı. Video, alt gezinme çubuğu gizli olan Keşfet sayfasını, üstte hesap avatarı ile Ara alanını ve bunların altında konu sekmelerini gösteriyor. Günlükte 17:45:46'da ekran UNKNOWN kaldı. Hesap menüsüne dokunulduğuna ilişkin kayıt yok. 17:45:58 ve 17:46:10'da doğrulama kurtarması çalıştı. 17:46:13'te ön plan değişti. Ön planı değiştiren ilk hareket günlükte belirtilmiyor. Önceki sürümde ScreenDetector bu sayfayı ayırt edemiyordu. verifyTargetAccount, UNKNOWN ve görünür Geri düğmesi bulunmayan ekranı AccountVerificationReturnPolicy'ye gönderiyordu. Politika 12 saniye sonra kurtarma çağırıyordu.
+
+Bağlantı görevinde üst arama alanı ve aynı hizada iki ayrı konu sekmesi Keşfet sayfasını tanımlar. Hesap menüsü üst çubuktaki avatardan açılır. Avatarın erişilebilirlik düğümü yoksa dikey ekranda ayarlar düğmesinin konumu arama çubuğuyla birlikte kontrol edilir. Çekmecedeki etkin kullanıcı adı hedefle eşleşince çekmece kapatılır ve aynı sayfanın Ara alanına geçilir. Dokunmanın kaynağı ve kabul bilgisi ACCOUNT_RETURN kaydına yazılır. Diğer görevler önceki ekran sınıflandırmasını kullanır. Önceki sürümün gönderi doğrulama ve işlem satırı kodu bu sürümün temelindedir.
+
+Değişen üretim dosyaları ExploreSurface, ScreenDetector, XScreen, XNavigator, AtmacaAccessibilityService, AutomationRuntime, DiscoveryHandoffPolicy, LinkedPostEngagement ve LinkedPostSearch. Regresyonlar ExploreAccount27_88Test içinde, sürüm ve paket kontrolleri app/build.gradle.kts, android-build.yml ve verify_delivery.py içinde.
+
+27.87 üzerinde kayıttaki yerleşimden oluşturulan ilk dört testin ikisi başarısızdı. Keşfet UNKNOWN döndü ve doğrulanmış hesap çekmecesinden çıkınca arama WAIT verdi. 27.88'de 11 yeni test dahil 1111 test geçti. Android 13 Robolectric testinde gerçek servis gezinme metodu yalnızca avatar düğümüne ACTION_CLICK gönderdi. Ayrıca arama alanına geçiş, sorgu yazma, gizli avatar, İngilizce düzen, yanlış hesap, farklı pencere ve diğer görevlerin ana sayfa sınıflandırması kontrol edildi. Lint 0 hata ve 68 uyarı bildirdi. İki eski v5 veritabanı şemasının geçişi doğrulandı. Fiziksel cihaz bağlı değildi. Testlerdeki erişilebilirlik düğümleri videodaki yerleşimden oluşturuldu. Gerçek cihazda X'in gönderdiği düğümler ve dokunmaların uçtan uca sonucu ayrıca doğrulanmalı.
+
+Paket com.atmacanext.v258, sürüm 27.88 (236). Release APK 27.87 ile aynı yayın sertifikasıyla imzalandı. Android 13 için imza, v2/v3, manifest ve 16 KiB hizalama doğrulandı. İmzalı APK içeriği release derlemesi ile karşılaştırıldı. APK kaynak commit'i 659a98cef1241645457c2575b7c110b2c0bbbd0d. Çalışma dalı fix/27.88-kesfet. Ana dal aktarım kaydı https://github.com/xbildirim1-debug/Atmaca-Next/pull/31
+APK ve kaynak, imzalı APK, test raporları ve doğrulama sonuçlarını içeren tam paket sohbetten indirilebilir. GitHub Releases yüklemesi için yetkili yayın oturumu bekleniyor.
+APK SHA-256 7d68661158be85f89b3c6d8f97b7e09b7e1e4d3251234b8ca3da6e95435cb33f
+Yayın sertifikası SHA-256 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765
+
 Atmaca Next 27.87 · 6 Aralık 2026
 
 Başlangıç 27.86 (234), ana dal 557d866ce4a6d5de7cf9201a54131b5c11bfdcbb. Teslim edilmiş APK ve tam ZIP içindeki APK bayt bayt aynıydı. Paket içindeki 549 kaynak dosyası 27.86 çalışma ağacıyla eşleşti. Video telefonun paket sürümü ekranını göstermiyor. Son cihaz günlüğündeki kimlik durdurma mesajı 27.86 koduyla eşleşiyor.
