@@ -1,7 +1,10 @@
 package com.atmacanext.app.automation
 
 /** Feed text is used for opening and continuity. Only a post permalink proves the post number. */
-internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val permalink: PostLink?) {
+internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val permalink: PostLink?,
+                                  private val feedAuthor: String, private val truncated: Boolean) {
+    fun matchesOpenedAuthor(handle: String) = if (truncated) handle.startsWith(feedAuthor) else handle == feedAuthor
+
     fun bodyVisible(nodes: List<NodeSnapshot>, header: CommentDetailEvidence.Header): Boolean {
         val top = nodes[header.index].bounds.top
         val end = nodes.filter { n -> n.visible && n.bounds.top > top &&
@@ -9,6 +12,28 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
             .minOfOrNull { it.bounds.top } ?: Int.MAX_VALUE
         return nodes.any { n -> n.visible && !n.editable && n.bounds.top >= top && n.bounds.top < end &&
             labels(n).any { normalized(it).startsWith(prefix) } }
+    }
+
+    /** A collapsed app bar can leave the card author as a single timed feed row.
+     * Bind it to the clicked body above the primary footer and first reply section. */
+    fun primaryHeader(nodes: List<NodeSnapshot>): CommentDetailEvidence.Header? {
+        val bodyTop = nodes.asSequence().filter { n -> n.visible && !n.editable &&
+            labels(n).any { normalized(it).startsWith(prefix) } }.minOfOrNull { it.bounds.top } ?: return null
+        if (nodes.any { n -> n.visible && n.bounds.top < bodyTop && (LinkedPostViewport.footer(n) ||
+                labels(n).any { XUiVocabulary.normalize(it).substringBefore(',') in replyLabels }) }) return null
+        val handles = nodes.indices.filter { i ->
+            val n = nodes[i]
+            n.visible && !n.editable && n.bounds.bottom <= bodyTop &&
+                labels(n).any { it.trim().startsWith("@") && AccountSwitcherInspector.dedicatedHandle(it)?.let(::matchesOpenedAuthor) == true }
+        }
+        if (handles.size == 1) {
+            val index = handles.single()
+            val handle = labels(nodes[index]).mapNotNull(AccountSwitcherInspector::dedicatedHandle).first(::matchesOpenedAuthor)
+            return CommentDetailEvidence.Header(handle, index)
+        }
+        val row = FeedRowEvidence.rows(nodes, includePinned = true, useIdentityCache = false)
+            .filter { !it.authorTruncated && matchesOpenedAuthor(it.author) && nodes[it.headerIndex].bounds.top < bodyTop }.singleOrNull() ?: return null
+        return CommentDetailEvidence.Header(row.author, row.headerIndex)
     }
 
     companion object {
@@ -39,7 +64,7 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
                 val prefix = normalized(n.text ?: n.contentDescription.orEmpty())
                     .substringBefore("daha fazlasını göster").substringBefore("show more").trimEnd(' ', '.', '…').take(60)
                 if (prefix.isBlank() || !n.enabled) return@mapIndexedNotNull null
-                LinkedFeedCard(body, prefix, links.firstOrNull())
+                LinkedFeedCard(body, prefix, links.firstOrNull(), row.author, row.authorTruncated)
             }
             return candidates.filter { it.permalink?.id == link.id }.singleOrNull() ?: candidates.singleOrNull()
         }

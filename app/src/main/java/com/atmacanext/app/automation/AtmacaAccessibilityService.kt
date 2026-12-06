@@ -250,6 +250,14 @@ open class AtmacaAccessibilityService : AccessibilityService() {
     fun launchXFollowing(handle:String):Boolean=launchXUrl(handle,"following") { "https://x.com/$it/following" }
     fun launchXFollowers(handle:String):Boolean=launchXUrl(handle,"followers") { "https://x.com/$it/followers" }
 
+    internal fun launchLinkedPost(link: PostLink, route: PostLink.Route): Boolean {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link.uri(route))).apply {
+            setPackage(X_PACKAGE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return startSafely(intent, "post/${link.id}/$route", throttle = false)
+    }
+
     fun launchXWebUrl(url: String, key: String = "target"): Boolean {
         val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return false
         if (uri.scheme !in setOf("https", "http") || uri.host?.lowercase() !in setOf("x.com", "www.x.com", "twitter.com", "www.twitter.com")) return false

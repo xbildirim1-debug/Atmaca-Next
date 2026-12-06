@@ -505,7 +505,6 @@ object AutomationController {
     }
 
     fun pause(reason: String = "Görev duraklatıldı") {
-        ForegroundPostOpener.cancel()
         navigationRecoveryReturning = false
         unfollowRecoveryReturning = false
         val current = _state.value
@@ -595,14 +594,13 @@ object AutomationController {
             val now = System.currentTimeMillis()
             val chooser = flow.inspectingPreview && root != null && service.isPostChooser(root)
             val next = if (chooser) flow.systemPreview(AccessibilityTree.snapshots(root), now)
-                else flow.outsideBeforeArrival(now, surface, packageName == service.packageName)
+                else flow.outsideBeforeArrival(now, surface)
             when (val step = next) {
                 LinkedPostEngagement.Step.CloseMenu -> {
                     if (!chooser || !service.closePostChooser(root!!.windowId))
                         return pause("Doğrulanan paylaşım önizlemesi kapatılamadı")
                     OperationLog.i("LINK_CARD", "Android paylaşım önizlemesinde hedef numara doğrulandı")
                 }
-                is LinkedPostEngagement.Step.Open -> beginForegroundPostLaunch(service, flow, step.route)
                 is LinkedPostEngagement.Step.Stop -> return pause(step.reason)
                 else -> Unit
             }
@@ -1258,35 +1256,6 @@ object AutomationController {
         service.requestAutomationTick(700L)
     }
 
-    private fun beginForegroundPostLaunch(service: AtmacaAccessibilityService, flow: LinkedPostEngagement, route: PostLink.Route) {
-        val session = _state.value.sessionId ?: return pause("Gönderi görevinin oturumu bulunamadı")
-        fun active(): Boolean {
-            val state = _state.value
-            return state.sessionId == session && state.accountVerified && state.flowStage == XFlowStage.OPEN_TARGET_LINK &&
-                state.status != RuntimeStatus.PAUSED && state.status !in terminalStatuses()
-        }
-        val request = ForegroundPostOpener.Request(flow.link, route, ::active) { accepted ->
-            service.runOnAutomationThread {
-                if (active() && linkedPost === flow) {
-                    flow.activityResult(route, accepted, System.currentTimeMillis())
-                    service.requestAutomationTickExact(0L)
-                }
-            }
-        }
-        OperationLog.i("LINK_OPEN", "Gönderi=${flow.link.id} yol=$route; Atmaca penceresi bekleniyor")
-        ForegroundPostOpener.offer(request)
-        fun failed() {
-            service.runOnAutomationThread {
-                if (active() && linkedPost === flow && ForegroundPostOpener.pending.value === request)
-                    pause("Gönderi bağlantısını açmak için Atmaca penceresine ulaşılamadı")
-            }
-        }
-        val queued = service.bringAtmacaWhile({ active() && ForegroundPostOpener.pending.value === request }) { shown ->
-            if (!shown) failed()
-        }
-        if (!queued) failed()
-    }
-
     private fun handleLinkedPost(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, popup: PopupType, now: Long,
                                  livePostNodes: List<AccessibilityNodeInfo>?, postSnapshot: List<NodeSnapshot>?) {
         val flow = linkedPost ?: return
@@ -1303,7 +1272,7 @@ object AutomationController {
                 400L
             }
             is LinkedPostEngagement.Step.Open -> {
-                beginForegroundPostLaunch(service, flow, step.route)
+                flow.activityResult(step.route, service.launchLinkedPost(flow.link, step.route), System.currentTimeMillis())
                 400L
             }
             is LinkedPostEngagement.Step.OpenCard -> {
@@ -1337,7 +1306,8 @@ object AutomationController {
             LinkedPostEngagement.Step.Scroll, LinkedPostEngagement.Step.ScrollBack -> {
                 flow.dragStarted(now)
                 val back = step == LinkedPostEngagement.Step.ScrollBack
-                val accepted = ListGesture.postStep(service, root, nodes, back) { success ->
+                OperationLog.i("LINK_SCROLL", "Gönderi=${flow.link.id} yön=${if (back) "yukarı" else "aşağı"} pencere=${root?.windowId}")
+                val accepted = ListGesture.postStep(service, root, nodes, back, flow.repeatedScroll) { success ->
                     service.runOnAutomationThread {
                         if (linkedPost === flow && _state.value.status != RuntimeStatus.PAUSED) {
                             flow.dragFinished()
@@ -4202,7 +4172,6 @@ object AutomationController {
     }
 
     private fun resetOperationNavigation() {
-        ForegroundPostOpener.cancel()
         linkedPost = null
         verifiedPaging.reset()
         resetNonFollowerNavigation()

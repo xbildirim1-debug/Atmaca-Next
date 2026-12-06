@@ -64,7 +64,7 @@ internal object LinkedPostViewport {
         31 * hash + 31 * n.bounds.top + n.bounds.bottom
     }
 
-    fun drag(area: Rect, nodes: List<NodeSnapshot>, backward: Boolean): ListGestureGeometry.Stroke? {
+    fun drag(area: Rect, nodes: List<NodeSnapshot>, backward: Boolean, alternate: Boolean = false): ListGestureGeometry.Stroke? {
         val bottom = minOf(area.bottom, composerTop(nodes))
         val height = bottom - area.top
         val width = area.right - area.left
@@ -81,7 +81,11 @@ internal object LinkedPostViewport {
                     listOf("video","media","player","photo").any { n.viewId.orEmpty().contains(it, true) })
         }
         val gutter = media.minOfOrNull { it.bounds.left }?.takeIf { it > area.left + 4 && it < area.left + width * .18f }
-        val preferred = if (gutter != null) (area.left + gutter) / 2f else area.left + width * .06f
+        val preferred = when {
+            alternate -> area.left + width * .85f
+            gutter != null -> (area.left + gutter) / 2f
+            else -> area.left + width * .06f
+        }
         val x = DiscoveryScrollGesturePolicy.safeX(area, nodes, preferred, start, end)
         return ListGestureGeometry.Stroke(x, if (backward) end else start, x, if (backward) start else end)
     }

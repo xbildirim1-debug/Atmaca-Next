@@ -1,3 +1,11 @@
+Atmaca Next 27.83 · 6 Aralık 2026
+
+12.17 cihaz kaydında HTTPS ve yerel bağlantı ayrı ayrı son uygulamalar üzerinden Atmaca'yı açtı. 12.17.52'de X gönderi ayrıntısına geçti. Hedef doğrulanmadan 12.18.31'de görev durakladı. Kayıtta kaydırma isteği yok. Cihazın o andaki erişilebilirlik düğümleri kaydedilmedi.
+
+Bağlantı görevi her iki yolu doğrudan X paketine gönderir. Gönderi ayrıntısı açılınca yazar veya kart metni eksik olsa bile ana gönderinin paylaşım satırına kadar kısa kaydırma yapılabilir. İlk hareket ekranı yerinden oynatmazsa dokunma yeri değişir. Karttan açılan gönderinin numarası doğrulanmadan etkileşim başlamaz. Yorumlar, başka pencere, ana akış ve yanlış paylaşım numarası için kontroller vardır. LINK_SCROLL, hareketin yönünü ve X pencere numarasını kaydeder.
+
+Sürüm kodu 231. Çalışma dalı fix/27.83-x-gonderi-kaydirma. Değişiklikler MainActivity, erişilebilirlik hizmeti, AutomationRuntime, LinkedPostEngagement, LinkedFeedCard, LinkedPostViewport, ListGesture ve ilgili testlerdedir. Eski Atmaca pencere aracısı kaldırıldı. Android 13 denemeleri ve paket doğrulaması hazırlık aşamasında. Gerçek telefonda canlı X testi bekliyor.
+
 # Atmaca Next 27.82 · 6 Aralık 2026
 
 Android 13 cihaz kaydında uzun videonun altında işlem çubuğu gizli. Yaklaşık 53. saniyedeki kısa kaydırma üst başlığı ekran dışına taşıyor. Görünen sıra gönderinin saat ve görüntülenme satırı, eylem düğmeleri, Alakalı ve Alıntıları görüntüle, sabit yanıt alanı. Videoda erişilebilirlik ağacı ve çalışma günlüğü bulunmadığından önceki bekleyişin tek bir nedeni doğrulanamıyor.
