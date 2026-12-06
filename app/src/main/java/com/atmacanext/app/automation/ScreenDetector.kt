@@ -6,21 +6,22 @@ import android.view.accessibility.AccessibilityNodeInfo
 object ScreenDetector {
     fun detect(root: AccessibilityNodeInfo?): XScreen = detect(root, AccessibilityTree.snapshots(root))
 
-    fun detect(root: AccessibilityNodeInfo?, nodes: List<NodeSnapshot>): XScreen {
-        val surface = detect(nodes)
-        if (surface == XScreen.ACCOUNT_SWITCHER || surface == XScreen.DIALOG) return surface
+    fun detect(root: AccessibilityNodeInfo?, nodes: List<NodeSnapshot>, includeExplore: Boolean = false): XScreen {
+        val surface = detect(nodes, includeExplore = includeExplore)
+        if (surface == XScreen.ACCOUNT_SWITCHER || surface == XScreen.DIALOG || surface == XScreen.EXPLORE) return surface
         if (PopupClassifier.classify(nodes, surface) != PopupType.NONE) return surface
         if (EngagementListEvidence.selected(root)) return XScreen.ENGAGEMENT_LIST
         val tab = RelationshipTabInspector.selectedTab(root)
-        return if (tab == RelationshipTabInspector.NONE) surface else detect(nodes, tab)
+        return if (tab == RelationshipTabInspector.NONE) surface else detect(nodes, tab, includeExplore)
     }
 
-    internal fun detect(nodes: List<NodeSnapshot>): XScreen = detect(nodes, RelationshipTabInspector.NONE)
+    internal fun detect(nodes: List<NodeSnapshot>, includeExplore: Boolean = false): XScreen =
+        detect(nodes, RelationshipTabInspector.NONE, includeExplore)
 
-    internal fun detect(nodes: List<NodeSnapshot>, selectedRelationshipTab: Int): XScreen {
+    internal fun detect(nodes: List<NodeSnapshot>, selectedRelationshipTab: Int, includeExplore: Boolean = false): XScreen {
         // Cached, hidden pages can retain an editable composer or another account's
         // tabs. They must not override the visible foreground surface.
-        if (nodes.any { !it.visible }) return detect(nodes.filter { it.visible }, selectedRelationshipTab)
+        if (nodes.any { !it.visible }) return detect(nodes.filter { it.visible }, selectedRelationshipTab, includeExplore)
         if (nodes.isEmpty()) return XScreen.UNKNOWN
         val labels = nodes.flatMap { listOfNotNull(it.text, it.contentDescription) }
             .map(XUiVocabulary::normalize)
@@ -100,6 +101,7 @@ object ScreenDetector {
         // The HOME pager also has a Following tab and tweet author handles. Resolve
         // its own tab strip before either raw-node or snapshot relationship heuristics.
         // Account overlays above must still win when the feed remains behind them.
+        if (includeExplore && ExploreSurface.read(nodes) != null) return XScreen.EXPLORE
         if (HomeTimelineEvidence.matches(nodes)) return XScreen.HOME
         if (EngagementListEvidence.title(nodes)) return XScreen.ENGAGEMENT_LIST
         // A scrolled profile retains Posts, even when recommendation cards contain Following.

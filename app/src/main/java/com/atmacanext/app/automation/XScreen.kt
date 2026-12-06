@@ -13,4 +13,5 @@ enum class XScreen {
     COMPOSER,
     ENGAGEMENT_LIST,
     DIALOG,
+    EXPLORE,
 }

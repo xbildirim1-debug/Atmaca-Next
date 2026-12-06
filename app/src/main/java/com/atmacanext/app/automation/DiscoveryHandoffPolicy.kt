@@ -14,7 +14,7 @@ internal object DiscoveryHandoffPolicy {
         backVisible: Boolean,
         unknownSettled: Boolean,
     ): Action {
-        if (screen == XScreen.HOME) return Action.DONE
+        if (screen == XScreen.HOME || screen == XScreen.EXPLORE) return Action.DONE
         if (screen == XScreen.ACCOUNT_DRAWER || screen == XScreen.ACCOUNT_SWITCHER) return Action.DONE
         if (bottomHomeVisible) return Action.TAP_BOTTOM_HOME
         // A settling tree after a back is often UNKNOWN. Do not tap until it settles,

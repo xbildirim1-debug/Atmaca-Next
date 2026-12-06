@@ -77,6 +77,28 @@ object XNavigator {
         return candidates.firstOrNull()?.first
     }
 
+    fun clickExploreAccountMenu(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?): Boolean {
+        if (root?.packageName?.toString() != AtmacaAccessibilityService.X_PACKAGE) return false
+        val live = AccessibilityTree.nodes(root)
+        val nodes = live.map { it.toSnapshot() }
+        if (ScreenDetector.detect(root, nodes, includeExplore = true) != XScreen.EXPLORE ||
+            PopupClassifier.classify(nodes, XScreen.EXPLORE) != PopupType.NONE) return false
+        val bar = ExploreSurface.read(nodes) ?: return false
+        val index = bar.avatarIndex
+        val accepted = when {
+            index != null -> GestureClick.clickNodeOnly(service, live[index])
+            bar.avatarX != null -> GestureClick.gestureTapAt(service, bar.avatarX, bar.toolbarY)
+            else -> false
+        }
+        val source = when {
+            index != null -> "avatar"
+            bar.avatarX != null -> "ayarlar hizası"
+            else -> "hedef bulunamadı"
+        }
+        OperationLog.i("ACCOUNT_RETURN", "Keşfet hesap menüsü: hedef=$source kabul=$accepted")
+        return accepted
+    }
+
     fun clickAccountMenu(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?): Boolean {
         if (root == null) { OperationLog.w("NAV", "drawer click: root null"); return false }
         val labeled = NodeSelector.best(root, NodeSelector.Query(

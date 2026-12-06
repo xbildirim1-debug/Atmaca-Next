@@ -123,12 +123,12 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         return Step.RestoreX
     }
 
-    private fun startSearch(nodes: List<NodeSnapshot>, now: Long): Step {
+    private fun startSearch(nodes: List<NodeSnapshot>, now: Long, screen: XScreen = XScreen.HOME): Step {
         searchTried = true
         val lookup = LinkedPostSearch(link)
         search = lookup
         deadline = now + SEARCH_TIMEOUT
-        return lookup.read(nodes, XScreen.HOME, now)
+        return lookup.read(nodes, screen, now)
     }
 
     fun read(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?, now: Long,
@@ -174,7 +174,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         }
         if (awaitingDeparture) {
             val ready = when (screen) {
-                XScreen.HOME -> true
+                XScreen.HOME, XScreen.EXPLORE -> true
                 XScreen.PROFILE -> nodes.any { it.visible && labels(it).any { label ->
                     XUiVocabulary.normalize(label) in XUiVocabulary.ownProfileSignals
                 } } && ProfileSurfaceEvidence.read(nodes)?.handle == actor
@@ -194,6 +194,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             if (now - clearSince < 300L) return Step.Wait
             awaitingDeparture = false
             if (requestedRoute == null && search == null) {
+                if (screen == XScreen.EXPLORE) return startSearch(nodes, now, screen)
                 if (screen == XScreen.HOME && LinkedPostSearch.onTimeline(nodes) && DiscoverySearchSelector.searchTab(nodes) != null)
                     return startSearch(nodes, now)
                 return requestRoute(PostLink.Route.HTTPS, now)

@@ -51,6 +51,10 @@ internal class LinkedPostSearch(private val link: PostLink) {
             DiscoverySearchSelector.searchTab(nodes)?.let { return issue(Action.TAB, it, now) }
             return Step.Wait
         }
+        if (!submitted && screen == XScreen.EXPLORE) {
+            val header = ExploreSurface.read(nodes) ?: return Step.Wait
+            return issue(Action.ENTRY, header.searchIndex, now)
+        }
         val field = DiscoverySearchSelector.searchField(nodes)?.takeIf { i ->
             val n = nodes[i]
             upper(n) && (searchId(n) || searchLabel(n) || entryOpened && n.viewId.isNullOrBlank())
@@ -128,10 +132,10 @@ internal class LinkedPostSearch(private val link: PostLink) {
         private val emptyResults = setOf("sonuç bulunamadı", "hiç sonuç bulunamadı", "no results", "no results for")
         private val searchIds = setOf("query", "search_src_text", "search_query", "search_edit_text", "search_box",
             "search_bar", "query_view", "search_bar_text", "search_hint", "search_text")
-        private fun searchId(n: NodeSnapshot) = n.viewId?.substringAfterLast('/') in searchIds
+        internal fun searchId(n: NodeSnapshot) = n.viewId?.substringAfterLast('/') in searchIds
         private fun tabLabel(n: NodeSnapshot) = LinkedFeedCard.labels(n).map { XUiVocabulary.normalize(it).substringBefore(',').trim() }
             .firstOrNull { it in latestLabels || it in otherTabs }
-        private fun searchLabel(n: NodeSnapshot) = LinkedFeedCard.labels(n).any {
+        internal fun searchLabel(n: NodeSnapshot) = LinkedFeedCard.labels(n).any {
             XUiVocabulary.normalize(it).substringBefore(',') in setOf("ara", "search", "x'te ara", "x’te ara", "search x", "search twitter", "x'te arama yap")
         }
     }

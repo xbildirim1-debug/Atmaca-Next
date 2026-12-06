@@ -182,7 +182,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
             OperationLog.w("NAV", "hesap devri X dışında; telefon ana ekranına çıkılmadı")
             return false
         }
-        val screen = ScreenDetector.detect(root)
+        val screen = ScreenDetector.detect(root, AccessibilityTree.snapshots(root), includeExplore = useLinkedPostExplore)
         val now = System.currentTimeMillis()
         if (screen == XScreen.UNKNOWN) {
             if (handoffUnknownSince == 0L) handoffUnknownSince = now
@@ -706,6 +706,10 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         } catch(t:Throwable) { OperationLog.e("NAV","X acilamadi: $why ${t.javaClass.simpleName}"); false }
     }
 
+    private val useLinkedPostExplore: Boolean
+        get() = !AccountSyncController.isActive &&
+            AutomationController.state.value.taskType == com.atmacanext.app.domain.model.TaskType.LINK_ENGAGEMENT
+
     private fun processSnapshot(packageName:String?) {
         if (live !== this) return
         val runtime = AutomationController.state.value
@@ -771,7 +775,8 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         outsideReadSince = 0L
         val livePostNodes = if (AutomationController.readingLinkedPost) AccessibilityTree.nodes(root) else null
         val snapshots = livePostNodes?.map { it.toSnapshot(readActionLabels = true) } ?: AccessibilityTree.snapshots(root)
-        val screen=ScreenDetector.detect(root, snapshots)
+        val screen = ScreenDetector.detect(root, snapshots,
+            includeExplore = useLinkedPostExplore)
         val popup=PopupClassifier.classify(snapshots, screen)
         XUiDiagnostics.record(this,snapshots.take(260),screen,popup)
         AccessibilityServiceState.onEvent(resolvedPackage,screen,popup)
