@@ -1,3 +1,23 @@
+Atmaca Next 27.92 · 6 Aralık 2026
+
+Kullanıcı haber hesaplarının yayın dilinde tarihe yön veren büyük olayları anlatmasını istedi. NotifNews1 ekranında Türkçe bir gündem tanıtımı, Haber17483 ekranında tarih ve kaynak belirtilmeden verilmiş bir faiz oranı vardı. Ekran görüntüleri bu metinlerin hangi işlemle üretildiğini tek başına göstermiyor. 27.91’de AccountTweetWriter, konsept belirlendikten sonra üretime hesabın varsayılan tr dilini veriyordu. Havuzdan paylaşım her metni yayın için uygun sayıyordu. 27.91 tam paketindeki APK ve 561 kaynak dosyası başlangıç sürümüyle karşılaştırıldı. Başlangıç ana dalı fe19c6938d0ef443f7c4358542649eea44a0078c.
+
+Pilot’ta hesabı ve adedi seçerek üretimi başlat. Örnek komut “@NotifNews1 için 10 tweet hazırla”. Gemini, haber hesabına geçmişteki bir olayı, tarihini ve etkisini anlatan kısa tweetler üretir. Kullanıcının belirttiği NotifNews1 yayını İngilizcedir. Diğer hesaplarda dil ve tür için doğrulanmış profilden okunabilen örnekler, biyografi ve hesap adından yararlanılır. Havuzdan kopyalandığı saptanan gönderiler bağımsız dil örneği sayılmaz. Ayarlar’daki hesap dilinin açıkça kaydedilmesi otomatik seçime göre önceliklidir. Eski sürümlerde varsayılan tr ile özellikle seçilmiş tr ayırt edilemediğinden 27.92’den önceki tr kaydı otomatik analiz edilir.
+
+HistoricalTweets ve GeminiContentService, üretim sırasında aday olaylar için İngilizce Wikipedia girişlerini okur. Gemini, hesabın yayın dilinde taslağı ve kaynak pasajını verir. Uygulama madde kimliğini, pasajın ilgili maddede bulunduğunu, sayısal yıl ve diğer sayıların pasajda yer aldığını ve MÖ ayrımını denetler. İkinci Gemini okuması olayı, gün ve ayı, kişileri, sonucu ve dili maddeye göre değerlendirir. Kaynağı okunamayan, soruyla yazılan veya bu denetimlerden geçmeyen taslak kaydedilmez. Kaynak aynı olay için tekrar kullanılmazken takılı kalan üretim başarısızlığı ve gerçek adet Pilot’ta görünür. Bir haber akışına bağlanılmaz. Paylaşım sırasında Gemini veya ansiklopedi isteği yapılmaz. Kaynak denetimi bir model değerlendirmesi de içerdiği için bilimsel bir doğruluk garantisi vermez.
+
+PublicationProfile, AccountTweetWriter, PilotChatCoordinator ve TweetTextPool hesap bazında yayın türünü ve dili yönetir. ContentPoolStore bir tarihsel metnin kaynak madde kimliğini ve dilini metinle aynı disk yazımında kaydeder. Pilot’un havuz gösteriminde kaynağın bağlantısı görülebilir. TaskOrchestrator ile AutomationRuntime, havuz kullanan haber hesabında yalnız uygun kaynak ve dil kaydı olan taslakları seçer. Eski metinler saklanır. Bu nedenle 27.91’den geçişte, tarihsel kayıt yoksa haber görevi için önce Pilot’ta istenen sayıda yeni tweet üretmek gerekir. Göreve özel elle girilmiş metin ayrı çalışır. Haber hesaplarının tarihsel tweetleri soru içermez. Diğer hesaplardaki havuz üretiminde ve paylaşımında bir sorunun ardından en az dört bildirme cümlesi gerekir. PilotScreen, AccountPublishingSettings ve hesap dili ayarları bu davranışı açıklar.
+
+Uygulamadaki parametrelerle ansiklopediye yapılan bağlantı denemesinde Apollo 11 ve Berlin Duvarı’nın yıkılışı maddelerinin ikisi de HTTP 200 ile okundu. Otomatik testler kontrollü Gemini yanıtları kullandı. HistoricalTweets27_92Test içindeki sekiz test; ekran görüntülerine karşılık gelen eski metinleri, farklı hesap ve dilleri, kaynağa dayanmayan iddiaları, milat öncesi tarihleri ve soru sıklığını kapsar. Toplam 1143 test geçti. Lint 0 hata ve 74 uyarı bildirdi. İki eski v5 veritabanı şeması için geçiş kontrolü geçti. Fiziksel telefonda kullanıcının Gemini anahtarıyla üretim ve X paylaşımı denenmedi. Kullanıcı hesabına tweet eklenmedi.
+
+Paket com.atmacanext.v258, sürüm kodu 240. APK önceki 27.91 sürümünün yayın anahtarıyla imzalandı. Android 13 imzası, APK girdileri ve ZIP hizalaması kontrol edildi.
+APK kaynak commit'i ff6930fb206a2c33aa6a75cef3403aec12687b03
+Çalışma dalı feat/27.92-haber-yayin
+Ana dala aktarım kaydı https://github.com/xbildirim1-debug/Atmaca-Next/pull/35
+APK SHA-256 23c1738d60d420ba033cb4dd08472d63f9481aa4ed0c753b76280d57bf9a0828
+Yayın sertifikası SHA-256 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765
+APK ve tam paket sohbetten teslim edilir. GitHub Releases’e varlık yükleyecek oturum bu ortamda bulunmuyor.
+
 Atmaca Next 27.91 · 6 Aralık 2026
 
 Başlangıç sürümü, kullanıcının telefonda başarılı bulduğu 27.90. Ana dalın başlangıç commit'i 0b8bd644aa6347d117c0df6f7e503d0436754e6f.

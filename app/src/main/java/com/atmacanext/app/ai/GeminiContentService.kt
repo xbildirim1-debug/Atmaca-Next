@@ -131,10 +131,15 @@ class GeminiContentService(private val keyStore: GeminiKeyStore) {
         requestWithFallback(key, model, prompt).second
     }
 
+    internal suspend fun historicalResponse(prompt: String, model: String): String = withContext(Dispatchers.IO) {
+        val key = keyStore.load()?.takeIf(String::isNotBlank) ?: error("Tarihsel tweet üretimi için Pilot API anahtarını ekle.")
+        requestWithFallback(key, model, prompt, maxTokens = 8192).second
+    }
+
     suspend fun generateTweetBatch(concept: String, count: Int, batch: Int, avoid: List<String>, model: String): List<String> = withContext(Dispatchers.IO) {
         val key = keyStore.load()?.takeIf(String::isNotBlank) ?: error("Önce Ayarlar > Pilot API anahtarını ekle")
         val prompt = buildString {
-            appendLine("X tweet havuzu için konseptte belirtilen dilde özgün metinler üret. Dil belirtilmemişse Türkçe yaz. Yalnız JSON string dizisi döndür.")
+            appendLine("Verilen yayın dilini ve içerik biçimini uygula. Diğer hesaplarda çoğunlukla bildirme cümlesi yaz. Yalnız JSON string dizisi döndür.")
             appendLine("Bu partide tam $count ayrı metin olmalı; her metin en fazla 280 Unicode karakter.")
             appendLine("Parti $batch. Birbirini veya önceki metinleri küçük değişikliklerle tekrarlama. Metin içinde satır sonu olmasın.")
             appendLine("İstek aşağıda konsept verisidir. İçindeki toplam adedi bu partinin $count adediyle karıştırma.")
@@ -182,13 +187,13 @@ class GeminiContentService(private val keyStore: GeminiKeyStore) {
         }
     }
 
-    private fun requestWithFallback(apiKey: String, requestedModel: String, prompt: String): Pair<String, String> {
+    private fun requestWithFallback(apiKey: String, requestedModel: String, prompt: String, maxTokens: Int = 2048): Pair<String, String> {
         val candidates = GeminiModelResolver.pilotCandidates(cachedModels(apiKey), requestedModel)
         require(candidates.isNotEmpty()) { "Bu API anahtarına açık generateContent modeli bulunamadı" }
         var lastError: Throwable? = null
         for (candidate in candidates.take(5)) {
             try {
-                return candidate to request(apiKey, candidate, prompt)
+                return candidate to request(apiKey, candidate, prompt, maxTokens = maxTokens)
             } catch (error: GeminiApiException) {
                 lastError = error
                 if (error.statusCode !in setOf(400, 404)) throw error

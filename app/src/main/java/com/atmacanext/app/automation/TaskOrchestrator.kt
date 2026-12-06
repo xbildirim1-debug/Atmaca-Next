@@ -269,6 +269,13 @@ class TaskOrchestrator(
                     repository.log("ERROR", "CONTENT_PREPARE", task.id, task.username, "İçerik hazırlanamadı", "Tweet dosyası boş")
                     return failAndAdvance("Bu hesabın tweet havuzu boş. Ayarlar’dan metin ekle veya Gemini ile üret.")
                 }
+                val edition = TweetTextPool.publication(appContext, account)
+                if (edition.news) {
+                    val lines = TweetTextPool.lines(appContext, account.id)
+                    val credits = com.atmacanext.app.data.settings.ContentPoolStore.historyCredits(appContext, account.id, lines)
+                    if (edition.nextIndex(lines, 0, credits, emptyList()) == null)
+                        return failAndAdvance("Bu hesabın yayın dilinde kaynaklı tarihsel tweet yok. Pilot’tan havuza yeni tweet hazırla.")
+                }
                 repository.log("INFO", "TWEET_POOL", task.id, task.username, "Gönderi metni tweet dosyasından alınacak", "satır=$pooled")
                 emptyList()
             }
@@ -329,6 +336,7 @@ class TaskOrchestrator(
             targets = targets,
             contents = contents,
             initialUnfollowReverts = account.unfollowRevertCount,
+            publicationAccount = account,
             delegateCycleWait = true,
         )
         if (!started) failAndAdvance("Yeni görev motoru görevi kabul etmedi; alanları kontrol et")

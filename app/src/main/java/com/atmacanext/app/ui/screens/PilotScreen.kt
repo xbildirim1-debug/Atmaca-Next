@@ -95,7 +95,7 @@ private fun PilotAccountPane(pilot: com.atmacanext.app.ai.PilotChatCoordinator, 
         Text(if (settings.pilotEnabled) "Görev denetimi açık" else "Hızlı görev denetimi kapalı", color = TextSecondary, fontSize = 12.sp)
         Text("${runtime.status} · Tweet: $poolCount", color = TextSecondary, fontSize = 12.sp)
         chat.generation?.let { job ->
-            Text("Toplam ${job.saved}/${job.requested} tweet kaydedildi", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            Text("Toplam ${job.saved}/${job.requested} havuz kaydı eklendi", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             if (job.active && job.owner.isNotBlank()) Text("${job.owner} · ${job.ownerSaved}/${job.perAccount}", fontSize = 12.sp)
             if (job.active) {
                 LinearProgressIndicator(progress = { job.saved.toFloat() / job.requested.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
@@ -155,7 +155,7 @@ private fun PilotPoolDialog(accounts: List<Account>, selectedId: String, close: 
     val count = amount.toIntOrNull()
     AlertDialog(onDismissRequest = close, title = { Text("Havuza tweet hazırla") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("Gemini seçtiğin her hesabın konseptini belirler.")
+            Text("Gemini her hesabın dilini ve konseptini belirler. Haber hesaplarının havuzuna önemli tarihsel olayları anlatan tweetler hazırlanır.")
             OutlinedTextField(amount, { if (it.all(Char::isDigit)) amount = it },
                 label = { Text("Hesap başına tweet (1–1000)") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))

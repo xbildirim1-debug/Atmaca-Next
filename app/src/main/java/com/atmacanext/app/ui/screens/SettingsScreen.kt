@@ -92,7 +92,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     var modelText by remember(settings.geminiModel) { mutableStateOf(settings.geminiModel) }
     var persona by remember(selectedAccount?.id, selectedAccount?.aiPersona) { mutableStateOf(selectedAccount?.aiPersona.orEmpty()) }
     var tone by remember(selectedAccount?.id, selectedAccount?.aiTone) { mutableStateOf(selectedAccount?.aiTone ?: "doğal") }
-    var language by remember(selectedAccount?.id, selectedAccount?.aiLanguage) { mutableStateOf(selectedAccount?.aiLanguage ?: "tr") }
+    var language by remember(selectedAccount?.id, selectedAccount?.aiLanguage) { mutableStateOf(selectedAccount?.let { com.atmacanext.app.data.settings.TweetTextPool.languageOverride(context, it.id) ?: it.aiLanguage.takeUnless { v -> v == "tr" } }.orEmpty()) }
     var followLimit by remember(settings.defaultFollowLimit) { mutableStateOf(settings.defaultFollowLimit.toString()) }
     var unfollowLimit by remember(settings.defaultUnfollowLimit) { mutableStateOf(settings.defaultUnfollowLimit.toString()) }
     var actionMs by remember(settings.betweenActionsMs) { mutableStateOf(settings.betweenActionsMs.toString()) }
@@ -328,13 +328,17 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                         OutlinedTextField(persona, { persona = it.take(500) }, label = { Text("Kişilik / içerik odağı") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(language, { language = it.take(12) }, label = { Text("Dil") }, singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(language, { language = it.take(12) }, label = { Text("Yayın dili (boş = otomatik)") }, singleLine = true, modifier = Modifier.weight(1f))
                             OutlinedTextField(tone, { tone = it.take(40) }, label = { Text("Ton") }, singleLine = true, modifier = Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(8.dp))
                         Button(
                             onClick = {
-                                scope.launch { AppServices.repository.upsertAccount(selectedAccount.copy(aiPersona = persona.trim(), aiLanguage = language.trim(), aiTone = tone.trim())) }
+                                scope.launch {
+                                    com.atmacanext.app.data.settings.TweetTextPool.setLanguageOverride(context, selectedAccount.id, language)
+                                    AppServices.repository.upsertAccount(selectedAccount.copy(aiPersona = persona.trim(),
+                                        aiLanguage = language.trim().ifBlank { "tr" }, aiTone = tone.trim()))
+                                }
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("AI Profilini Kaydet") }

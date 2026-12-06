@@ -95,9 +95,18 @@ internal fun AccountPublishingSettings(enabled: Boolean) {
                     }) { Text("Konsepti belirle ve havuza ekle") }
                 val inferred = job?.takeIf { it.owner == account.username }?.concept?.takeIf { it.isNotBlank() }
                     ?: TweetTextPool.autoConcept(context, id)
-                if (inferred.isNotBlank()) Text("Pilot’un belirlediği konsept · $inferred")
+                if (inferred.isNotBlank()) {
+                    val profile = TweetTextPool.publication(context, account)
+                    Text("Pilot · ${profile.language} · $inferred")
+                    if (profile.news) {
+                        val available = remember(id, changes, profile.language) {
+                            ContentPoolStore.historyCredits(context, id, TweetTextPool.lines(context, id)).values.count { it.language == profile.language }
+                        }
+                        Text("Yayına hazır tarihsel tweet · $available")
+                    }
+                }
                 if (job != null) {
-                    Text("${job.saved} / ${job.requested} tweet kaydedildi")
+                    Text("${job.saved} / ${job.requested} havuz kaydı eklendi")
                     if (job.active) TextButton(onClick = pilot::stopGeneration) { Text("Üretimi durdur") }
                     else chat.lines.lastOrNull()?.let { Text(it.text, style = MaterialTheme.typography.bodySmall) }
                 }
