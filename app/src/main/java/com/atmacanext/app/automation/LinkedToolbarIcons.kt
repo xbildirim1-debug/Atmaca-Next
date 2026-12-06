@@ -22,7 +22,7 @@ internal object LinkedToolbarIcons {
             var union = 0
             for (y in mask.indices) {
                 var expected = mask[y]
-                if (filled && expected != 0 && (this == BOOKMARK || this == LIKE && y > 3))
+                if (filled && expected != 0 && (this == BOOKMARK || this == LIKE && y > 0))
                     expected = (Integer.highestOneBit(expected) * 2 - Integer.lowestOneBit(expected))
                 intersection += Integer.bitCount(expected and bits[y])
                 union += Integer.bitCount(expected or bits[y])
@@ -45,7 +45,7 @@ internal object LinkedToolbarIcons {
         val rows = BooleanArray(h)
         for (y in 0 until h) {
             val base = y * w
-            val background = (1..15).map { pixels[base + w * it / 16] }.sortedBy { it and 255 }[7]
+            val background = rowBackground(pixels, base, w)
             var count = 0
             for (x in 0 until w) {
                 val p = pixels[base + x]
@@ -90,6 +90,20 @@ internal object LinkedToolbarIcons {
             NodeSnapshot(null, if (g.selected) g.icon.activeLabel else g.icon.label, ROW_ID, "ImageButton",
                 true, true, bounds, selected = g.selected)
         }
+    }
+
+    // The backdrop occupies at least half of each eligible scanline. Fixed sample
+    // columns can instead land on the heart, bookmark and their colored counts.
+    private fun rowBackground(pixels: IntArray, start: Int, width: Int): Int {
+        var candidate = pixels[start]
+        var balance = 0
+        for (i in start until start + width) {
+            val pixel = pixels[i]
+            if (balance == 0) candidate = pixel
+            // Group near-identical background shades before voting.
+            balance += if (((pixel xor candidate) and 0x00f0f0f0) == 0) 1 else -1
+        }
+        return candidate
     }
 
     private fun runs(values: BooleanArray): List<IntRange> = buildList {

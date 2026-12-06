@@ -52,17 +52,20 @@ internal object TweetEngagementEvidence {
         return Control(index, done)
     }
     private val quote = setOf("alıntı", "alıntıla", "quote", "quote post", "quote tweet")
+    private fun menuLabels(node: NodeSnapshot) = labels(node).map {
+        it.removeSuffix(", düğme").removeSuffix(", button")
+    }
     private fun sheetRows(nodes: List<NodeSnapshot>): List<Int> = nodes.indices.filter { i ->
         val r = nodes[i]
-        usable(r) && labels(r).any { it in XUiVocabulary.repostActions || it in XUiVocabulary.undoRepostActions } &&
-            nodes.any { q -> usable(q) && labels(q).any { it in quote } && q.bounds.top >= r.bounds.bottom &&
+        usable(r) && !shareControl(r) && menuLabels(r).any { it in XUiVocabulary.repostActions || it in XUiVocabulary.undoRepostActions } &&
+            nodes.any { q -> usable(q) && menuLabels(q).any { it in quote } && q.bounds.top >= r.bounds.bottom &&
                 q.bounds.top - r.bounds.bottom <= 4 * maxOf(q.bounds.bottom - q.bounds.top, r.bounds.bottom - r.bounds.top) &&
-                kotlin.math.abs(q.bounds.left - r.bounds.left) <= maxOf(q.bounds.bottom - q.bounds.top, r.bounds.bottom - r.bounds.top) }
+                minOf(q.bounds.right, r.bounds.right) > maxOf(q.bounds.left, r.bounds.left) }
     }
     fun repostSheet(nodes: List<NodeSnapshot>): Boolean = sheetRows(nodes).isNotEmpty()
     fun repostConfirmation(nodes: List<NodeSnapshot>): Int? {
-        return sheetRows(nodes).filter { i -> labels(nodes[i]).any { it in XUiVocabulary.repostActions } }
+        return sheetRows(nodes).filter { i -> menuLabels(nodes[i]).any { it in XUiVocabulary.repostActions } }
             .maxByOrNull { nodes[it].bounds.top }
     }
-    fun undoRepostSheet(nodes: List<NodeSnapshot>): Boolean = sheetRows(nodes).any { i -> labels(nodes[i]).any { it in XUiVocabulary.undoRepostActions } }
+    fun undoRepostSheet(nodes: List<NodeSnapshot>): Boolean = sheetRows(nodes).any { i -> menuLabels(nodes[i]).any { it in XUiVocabulary.undoRepostActions } }
 }

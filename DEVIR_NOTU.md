@@ -1,3 +1,22 @@
+Atmaca Next 27.90 · 6 Aralık 2026
+
+19.28 denemesinde hedef gönderi bulundu. Kaydet 19:28:58.236'da, Beğen 19:28:59.895'te kabul edildi. Videoda kalp pembe oldu. 19:29:00.738'den itibaren LIKE sonucunu bekleyen görev 0 ikon okudu. 19:29:07.887'de durakladı. Bu oturumda çift oka dokunma veya yeniden gönderme menüsünü açma kaydı yok. Kullanıcının ayrı ekran görüntüsü alttaki iki seçeneğin adını ve sırasını gösteriyor.
+
+27.89 tam paketindeki APK önceki teslim ile birebir eşleşti. SHA-256 özeti 65b1c695717022c0ab103504807b997366285b618f0848c56e590e76d2bebc83. Kaynak ZIP'teki 555 dosya başlangıç commit'i 695a67d58241df6bb9d4cdc58eb608e78f810dcf ile karşılaştırıldı. 27.89'un kodu cihaz videosundaki 31 ve 33. saniyelerde beş ikon okudu. Kalp dolduktan sonra 35, 38, 43 ve 48. saniyelerin dördünde de sıfır ikon döndürdü. Günlük telefonun kurulu sürüm numarasını yazmıyor.
+
+LinkedToolbarIcons, arka plan rengini seçerken uygun piksel satırının tamamındaki baskın ton grubunu kullanıyor. Eski 15 sütunlu örnekleme, pembe kalp ve mavi kaydetme sayacı görünürken beyaz satırın ortasında mavi arka plan seçebiliyordu. Dolu kalp kalıbının üst lobları, küçük çizimde de kalp ile yer işaretini ayırt edecek şekilde güncellendi. TweetEngagementEvidence üstteki yeniden gönderme eylemini ve hemen altındaki Alıntı seçeneğini, seçeneklerin biri geniş satır diğeri dar metin olarak göründüğünde de eşleştiriyor. Düğme rolü içeren etiketler ve geri alma seçeneği ayrı ele alınıyor. Görev beğenilmiş durumu okuduktan sonra ana gönderinin çift okuna dokunuyor, açılan menüde Yeniden gönder seçeneğini bir kez seçiyor ve seçili durumu yeniden okuyor.
+
+LinkedRepost27_90Test için videodan yalnızca işlem satırının iki küçük kırpımı alındı. Aynı altı Android 13 regresyonunun dördü 27.89'da başarısız oldu. 27.90'da altısı da geçti. Altı video karesinin üç ölçek ve iki zeminle oluşturulan 36 örneğinde çift ok okundu. Testte menüde metin düğmesinin merkezine gönderilen Android dokunma hareketi, ekran görüntüsündeki Yeniden gönder satırının sınırlarıyla kontrol edildi. Kaydet ve Beğen seçili durumları cihaz videosundan okundu. Onaydan sonra yeşil çift okla tamamlanma, kontrollü bir test görseliyle sınandı. Cihaz videosu bu son durumu göstermiyor. Fiziksel telefondaki X uygulamasıyla uçtan uca deneme bu ortamda yapılmadı.
+
+Tam doğrulamada 1127 test geçti. Lint 0 hata ve 68 uyarı verdi. Her iki eski v5 şeması için veri geçişi doğrulandı. Sürüm yapılandırması, teslim doğrulayıcısı ve derleme iş akışındaki dosya adları güncellendi. Uygulama kimliği com.atmacanext.v258, sürüm 27.90, kod 238. APK önceki sürümün yayın anahtarı ile imzalandı. Android 13 imza denetimi, APK içeriği ve 16 KiB hizalama kontrol edildi.
+
+APK kaynak commit'i 71613f41301ca14234c993116048233e0658957e
+Çalışma dalı fix/27.90-yeniden-gonder
+Ana dala aktarım kaydı https://github.com/xbildirim1-debug/Atmaca-Next/pull/33
+APK SHA-256 9bcae7b345981d5aa4670663810f5ec0d3141e178669a2797a376bf3604222d8
+Yayın sertifikası SHA-256 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765
+APK ve tam paket sohbetten indirilebilir. GitHub Releases sayfasında yayın yapacak bir oturum bulunmuyor.
+
 Atmaca Next 27.89 · 6 Aralık 2026
 
 18.28 cihaz denemesinde Keşfet açıldı, sorgu gönderildi ve 18:28:27.100'de arama sonucu seçildi. 18:28:29.681'de kısa kaydırma bitti. 18:28:30.023'te ana gönderinin yayın dakikası eşleşti. Görev hâlâ OPEN_TARGET_LINK aşamasındaydı. Yazar okunamadı, metin UNREADABLE kaldı. Sonrasında bir LINK_POST kaydı yok. Videoda Kaydet, Beğen ve Yeniden gönder, ana gönderinin tarih satırı ile sabit yanıt alanı arasında görünür. Günlükte tam erişilebilirlik ağacı veya ekran yakalama sonucu yer almıyor.
