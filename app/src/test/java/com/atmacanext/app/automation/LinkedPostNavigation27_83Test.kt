@@ -22,6 +22,7 @@ class LinkedPostNavigation27_83Test {
     private val feed = listOf(n("Haber @ornekyazar · 2 sa", 120), n("Bugünkü video haberi", 175, id = "tweet_text"))
     private val videoOnly = listOf(n("Video", 185, id = "video_player"), n("Yanıtını gönder", 755))
     private val lower = listOf(n("12:17 · 06 Ara 26", 500), n("Beğen", 550), n("Kaydet", 550, 180), n("Paylaş", 550, 320))
+    private val permalink = n(link.url, 180, id = "post_detail_permalink")
     private fun read(nodes: List<NodeSnapshot>, t: Long, screen: XScreen = XScreen.TWEET_DETAIL, window: Int = 7) =
         flow.read(nodes, screen, PopupType.NONE, window, t)
 
@@ -47,13 +48,11 @@ class LinkedPostNavigation27_83Test {
         assertTrue(read(emptyList(), 5900, XScreen.HOME) is Step.Stop)
     }
 
-    @Test fun anonymousCardScrollsWithNoTitleAuthorOrCaptionAndVerifiesThePrimaryShareUrl() {
+    @Test fun anonymousCardScrollsWithNoTitleAuthorOrCaptionAndVerifiesThePrimaryPermalink() {
         assertEquals(Step.OpenCard(1), read(feed, 4400, XScreen.HOME))
         assertEquals(Step.Scroll, read(videoOnly, 5200))
         assertFalse(flow.reachedPost)
-        assertEquals(Step.InspectShare(3), read(lower + videoOnly.last(), 6100))
-        assertEquals(Step.CloseMenu, flow.systemPreview(listOf(n(link.url, 160, id = "content_preview_text")), 7000))
-        assertEquals(Step.ScrollBack, read(lower + videoOnly.last(), 7700))
+        assertEquals(Step.ScrollBack, read(lower + videoOnly.last() + permalink, 6100))
         val top = listOf(n("Gönderi", 30), n("@ornekyazar", 120), n("Takip et", 120, 330)) + videoOnly
         assertEquals(Step.Tap(2, "Takip et"), read(top, 8400))
     }
@@ -62,16 +61,14 @@ class LinkedPostNavigation27_83Test {
         assertEquals(Step.OpenCard(1), read(feed, 1000, XScreen.HOME))
         val detail = listOf(n("Gönderi", 20), n("@ornekyazar", 125), n("Farklı görünen kısa başlık", 170)) + videoOnly
         assertEquals(Step.Scroll, read(detail, 1700))
-        assertEquals(Step.InspectShare(3), read(lower + videoOnly.last(), 2300))
-        assertTrue(flow.systemPreview(listOf(n("https://x.com/i/status/123", 160, id = "content_preview_url")), 2900) is Step.Stop)
+        assertTrue(read(lower + videoOnly.last() + permalink.copy(text = "https://x.com/i/status/123"), 2300) is Step.Stop)
         assertFalse(flow.reachedPost)
     }
 
     @Test fun titlelessTimedAuthorIsBoundToClickedBodyAboveFooter() {
         assertEquals(Step.OpenCard(1), read(feed, 1100, XScreen.HOME))
         assertEquals(Step.Scroll, read(feed + videoOnly, 1700))
-        assertEquals(Step.InspectShare(3), read(lower + videoOnly.last(), 2300))
-        assertEquals(Step.CloseMenu, flow.systemPreview(listOf(n(link.url, 160, id = "content_preview_text")), 2800))
+        assertEquals(Step.ScrollBack, read(lower + videoOnly.last() + permalink, 2300))
         assertEquals(Step.Tap(2, "Takip et"), read(feed + n("Takip et", 120, 330) + videoOnly, 3400))
     }
 
@@ -82,9 +79,8 @@ class LinkedPostNavigation27_83Test {
         val detail = ScreenDetector.detect(first)
         assertEquals(XScreen.TWEET_DETAIL, detail)
         assertEquals(Step.Scroll, read(first, 1700, detail))
-        assertEquals(Step.InspectShare(3), read(lower + videoOnly.last(), 2300))
-        assertEquals(Step.CloseMenu, flow.systemPreview(listOf(n(link.url, 160, id = "content_preview_text")), 2800))
-        assertEquals(Step.Tap(2, "Kaydet"), read(lower + videoOnly.last(), 3400))
+        assertEquals(Step.Tap(2, "Kaydet"), read(lower + videoOnly.last() + permalink, 2300))
+        assertEquals(Step.Wait, read(lower + videoOnly.last(), 3400))
     }
 
     @Test fun stalledSwipeSwitchesLaneAndNeverScrollsInAnotherWindowOrOnTheTimeline() {
@@ -102,16 +98,14 @@ class LinkedPostNavigation27_83Test {
 
     @Test fun directLandingWithMissingHeaderAlsoAllowsOnlyReadOnlyInspection() {
         assertEquals(Step.Scroll, read(videoOnly, 1200))
-        assertEquals(Step.InspectShare(3), read(lower + videoOnly.last(), 1800))
-        assertTrue(flow.systemPreview(listOf(n("https://x.com/i/status/555", 200, id = "content_preview_url")), 2300) is Step.Stop)
+        assertTrue(read(lower + videoOnly.last() + permalink.copy(text = "https://x.com/i/status/555"), 1800) is Step.Stop)
         assertFalse(flow.reachedPost)
     }
 
-    @Test fun proofFromAShareSheetCannotAuthorizeAnotherDetailWindow() {
+    @Test fun proofFromTheDetailCannotAuthorizeAnotherDetailWindow() {
         assertEquals(Step.OpenCard(1), read(feed, 1100, XScreen.HOME))
         assertEquals(Step.Scroll, read(videoOnly, 1700))
-        assertEquals(Step.InspectShare(3), read(lower + videoOnly.last(), 2300))
-        assertEquals(Step.CloseMenu, flow.systemPreview(listOf(n(link.url, 160, id = "content_preview_text")), 2800))
+        assertEquals(Step.ScrollBack, read(lower + videoOnly.last() + permalink, 2300))
         assertTrue(read(lower + videoOnly.last(), 3400, window = 8) is Step.Stop)
         assertFalse(flow.reachedPost)
     }

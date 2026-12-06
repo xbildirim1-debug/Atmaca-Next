@@ -1,3 +1,22 @@
+Atmaca Next 27.86 · 6 Aralık 2026
+
+16.51 cihaz kaydında ana gönderinin işlem satırına ulaşıldı. Sürüm 27.85 gönderi numarasını doğrulamak için Paylaş simgesine dokundu. X alıcı seçme ekranını açtı. Bağlantı okunamayınca görev Kaydet aşamasından önce durdu.
+
+27.86'da bağlantı görevi X'in veya Android'in paylaşım ekranını açmaz. Tek gönderi numarasına karşılık gelen X aramasının sonucunu açar. Sonucun yazarı ile metnini ana gönderide karşılaştırır. Karttaki kısaltılmış kullanıcı adı ayrıntıda tam olarak okunur. Metin farklı satırlarda veya düğümlerde gösterilebilir. Okunabilen bir tarih ve saat hedefle çelişirse görev durur. X doğrudan ana gönderinin kalıcı bağlantısını gösterdiğinde o bağlantı da kullanılabilir. Kimliği belirsiz gönderinin veya altındaki yanıtın etkileşim düğmesine dokunulmaz.
+
+İşlem satırı görünüyorsa görev Kaydet, Beğen ve Yeniden gönder sırasıyla ilerler. Her işlemden sonra düğmenin durumunu kontrol eder. Yeniden gönder için X'in kendi onay menüsünü kullanır. Uzun gönderide işlem satırına ulaşmak için kısa kaydırma yapabilir. Paylaş simgesi görsel satırın yerini saptamaya yardım eder. Erişilebilirlik ve görsel dokunma yolları bu simgeyi işlem hedefi olarak reddeder.
+
+Değişiklikler LinkedFeedCard, LinkedPostEngagement, LinkedPostViewport, TweetEngagementEvidence, AutomationRuntime ve AtmacaAccessibilityService içindedir. 27.81–27.85 arasındaki bağlantı testleri yeni davranışa uyarlandı. LinkedPostIdentity27_86Test, sürüm yapılandırması ve teslim doğrulama betiği güncellendi.
+
+Toplam 1090 birim testi geçti. 9 yeni test arasında kayıttaki @sabri… / @sabriamcaparodi geçişi, uzun video, bölünmüş başlık, yanlış gönderi, alıcı listesi ve üç işlemin onayı var. Lint 0 hata ve 68 uyarı bildirdi. Eski iki v5 veritabanı için geçiş doğrulandı. Simge okuyucu kullanıcının son videosundan alınan dört karede beş simgeyi ayırt etti. Canlı X üzerinde fiziksel telefon testi bekliyor.
+
+Paket com.atmacanext.v258, sürüm 27.86, sürüm kodu 234. Dağıtılan APK doğrulanan release çıktısından imzalandı. Android 13 imzası, v2/v3, manifest ve 16 KiB hizalama kontrol edildi. Yayın sertifikası 27.85 ile aynıdır. Tam ZIP kaynak kodunu, imzalı APK'yı, test raporlarını, sürüm notlarını ve dosya özetlerini içerir.
+
+APK kaynak commit'i 01efeaf05814dd98e89dd358090d380dfc15c03b. Çalışma dalı fix/27.86-paylasimsiz-dogrulama. Ana dal aktarım kaydı https://github.com/xbildirim1-debug/Atmaca-Next/pull/29
+APK ve tam paket sohbetten indirilebilir. GitHub Releases için yetkili oturum bekleniyor.
+APK SHA-256 3c1dbfed41094be3a9a215492b13fd34ad283e4a9035bb7d098ef51ceaa199bc
+Yayın sertifikası SHA-256 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765
+
 Atmaca Next 27.85 · 6 Aralık 2026
 
 16.05 cihaz günlüğünde hedef gönderi açıldı ve aşağı kaydırma tamamlandı. Kaydın devamında ana gönderinin paylaşım düğmesi okunamadığı için görev durakladı. Videoda zaman ve görüntüleme metninin altında yanıt, yeniden gönder, beğeni, kaydet ve paylaş ikonları görünüyor. Telefonun o andaki erişilebilirlik ağacı kayıtta yok.

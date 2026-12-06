@@ -48,11 +48,12 @@ class LinkedPostSearch27_84Test {
     }
     private fun openResult() {
         submit()
-        assertEquals(Step.Search(3, Action.LATEST), read(results, 7400))
+        val result = results.take(6)
+        assertEquals(Step.Search(3, Action.LATEST), read(result, 7400))
         flow.searchActionResult(Action.LATEST, true, 7400)
-        assertEquals(Step.Wait, read(results, 7500))
-        assertEquals(Step.OpenCard(5), read(results, 8300))
-        assertEquals(Step.Wait, read(results, 9000, XScreen.TWEET_DETAIL))
+        assertEquals(Step.Wait, read(result, 7500))
+        assertEquals(Step.OpenCard(5), read(result, 8300))
+        assertEquals(Step.Wait, read(result, 9000, XScreen.TWEET_DETAIL))
     }
 
     @Test fun bothHomeHeadersWithQuotedVideoChooseTheBottomSearchTab() {
@@ -61,15 +62,14 @@ class LinkedPostSearch27_84Test {
         start()
         assertEquals(Step.Wait, read(home, 1250, XScreen.HOME))
     }
-    @Test fun searchResultOpensThenTallVideoScrollsToThePrimaryShareRow() {
+    @Test fun searchResultOpensThenTallVideoScrollsToThePrimaryActionRow() {
         openResult()
         val video = listOf(root, node("Video", 185, id = "video_player"), node("Yanıtını gönder", 1120))
-        assertEquals(Step.Scroll, read(video, 9800, XScreen.TWEET_DETAIL))
+        assertEquals(Step.Wait, read(video, 9500, XScreen.TWEET_DETAIL))
+        assertEquals(Step.Scroll, read(video, 10300, XScreen.TWEET_DETAIL))
         val toolbar = listOf(root, node("12:17 · 06 Ara 26", 600), node("Beğen", 650),
             node("Kaydet", 650, 180), node("Paylaş", 650, 325), video.last())
-        assertEquals(Step.InspectShare(4), read(toolbar, 10500, XScreen.TWEET_DETAIL))
-        assertEquals(Step.CloseMenu, flow.systemPreview(listOf(node(link.url, 120, id = "content_preview_text")), 11200))
-        assertEquals(Step.ScrollBack, read(toolbar, 12000, XScreen.TWEET_DETAIL))
+        assertEquals(Step.ScrollBack, read(toolbar + node(link.url, 120, id = "post_detail_permalink"), 10900, XScreen.TWEET_DETAIL))
         val header = listOf(node("Gönderi", 30), node("@ornekyazar", 120), node("Takip et", 120, 335))
         assertEquals(Step.Tap(2, "Takip et"), read(header + video, 13000, XScreen.TWEET_DETAIL))
     }

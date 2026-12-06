@@ -171,19 +171,18 @@ class LinkedPostToolbar27_85Test {
             val wrong = fromHomeAfterLaunch(link)
             openOnlySearchResult(wrong)
             val other = header + footer.copy(text = "23:48 · 05 Ara 26 ·") + below + icons()
-            assertTrue(wrong.read(other, XScreen.TWEET_DETAIL, PopupType.NONE, 7, 9300) is Step.InspectShare)
+            assertTrue(wrong.read(other, XScreen.TWEET_DETAIL, PopupType.NONE, 7, 9300) is Step.Stop)
         } finally {
             java.util.TimeZone.setDefault(old)
         }
     }
 
-    @Test fun genuineUnverifiedCardUsesVisibleShareWithoutScrollingOrTouchingTheButtons() {
+    @Test fun unverifiedCardStaysOnTheVisibleRowWithoutTouchingTheButtons() {
         val candidates = listOf(n("Haber @yazar · 2 sa", 60, 200, 650), n(caption, 60, 300, 700, id = "tweet_text"))
         assertEquals(Step.OpenCard(1), flow.read(candidates, XScreen.HOME, PopupType.NONE, 7, 1200))
         val detail = header + footer + below + icons()
         val step = read(detail, 1900)
-        assertTrue(step.toString(), step is Step.InspectShare)
-        assertEquals("Paylaş", detail[(step as Step.InspectShare).index].contentDescription)
-        assertTrue(flow.systemPreview(listOf(n("https://x.com/i/status/99", 30, 320, id = "content_preview_url")), 2600) is Step.Stop)
+        assertEquals(Step.Wait, step)
+        assertTrue(read(detail, 4300) is Step.Stop)
     }
 }

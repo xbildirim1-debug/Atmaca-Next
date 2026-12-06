@@ -571,7 +571,7 @@ object AutomationController {
         serviceRef?.get()?.closeXAfterFullQueue()
     }
 
-    fun onOutsideXSnapshot(service: AtmacaAccessibilityService, packageName: String?, root: AccessibilityNodeInfo?) {
+    fun onOutsideXSnapshot(service: AtmacaAccessibilityService, packageName: String?) {
         attach(service)
         val current = _state.value
         if (navigationRecoveryReturning || !isSessionActive(current) || current.status in terminalStatuses() || current.status == RuntimeStatus.PAUSED) return
@@ -592,15 +592,7 @@ object AutomationController {
         if (flow != null && flow.opening && current.flowStage == XFlowStage.OPEN_TARGET_LINK) {
             val surface = packageName ?: "Android geçişi"
             val now = System.currentTimeMillis()
-            val chooser = flow.inspectingPreview && root != null && service.isPostChooser(root)
-            val next = if (chooser) flow.systemPreview(AccessibilityTree.snapshots(root), now)
-                else flow.outsideBeforeArrival(now, surface, packageName == service.packageName)
-            when (val step = next) {
-                LinkedPostEngagement.Step.CloseMenu -> {
-                    if (!chooser || !service.closePostChooser(root!!.windowId))
-                        return pause("Doğrulanan paylaşım önizlemesi kapatılamadı")
-                    OperationLog.i("LINK_CARD", "Android paylaşım önizlemesinde hedef numara doğrulandı")
-                }
+            when (val step = flow.outsideBeforeArrival(now, surface, packageName == service.packageName)) {
                 LinkedPostEngagement.Step.RestoreX -> {
                     if (!service.launchX()) return pause("Gönderi aranırken X yeniden öne alınamadı.")
                     OperationLog.i("LINK_LOOKUP", "Atmaca önde kaldı; doğrulanmış görev için X bir kez yeniden açıldı")
@@ -1283,6 +1275,7 @@ object AutomationController {
         }
         val nodes = if (icons.isEmpty()) snapshot else snapshot + icons
         fun tap(index: Int): Boolean {
+            if (nodes.getOrNull(index)?.let(TweetEngagementEvidence::shareControl) != false) return false
             val icon = icons.getOrNull(index - live.size)
             if (icon != null && root != null) {
                 val current = service.rootInActiveWindow ?: return false
@@ -1322,13 +1315,6 @@ object AutomationController {
                 if (node == null || !GestureClick.gestureTapText(service, node))
                     return pause("Akıştaki aday gönderinin metni açılamadı.")
                 OperationLog.i("LINK_CARD", "Aday kart açılıyor; gönderi ${flow.link.id} doğrulanıyor")
-                550L
-            }
-            is LinkedPostEngagement.Step.InspectShare, is LinkedPostEngagement.Step.MoreShare -> {
-                val index = if (step is LinkedPostEngagement.Step.InspectShare) step.index else (step as LinkedPostEngagement.Step.MoreShare).index
-                if (!tap(index))
-                    return pause("X paylaşım önizlemesi açılamadı.")
-                OperationLog.i("LINK_CARD", "Hedef gönderinin paylaşım bağlantısı okunuyor")
                 550L
             }
             is LinkedPostEngagement.Step.Tap -> {
