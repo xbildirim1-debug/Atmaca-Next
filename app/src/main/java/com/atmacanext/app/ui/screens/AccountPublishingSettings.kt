@@ -3,6 +3,8 @@ package com.atmacanext.app.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.atmacanext.app.ai.PilotChatCoordinator
 import com.atmacanext.app.ai.ContentPool
 import com.atmacanext.app.core.AppServices
 import com.atmacanext.app.data.settings.*
@@ -36,6 +39,41 @@ internal fun AccountChoice(accounts: List<Account>, content: @Composable (Accoun
         }
     }
     key(account.id) { content(account) }
+}
+
+@Composable
+internal fun AccountConceptButton(account: Account, pilot: PilotChatCoordinator, enabled: Boolean = true) {
+    val context = LocalContext.current
+    val revision by TweetTextPool.revision.collectAsStateWithLifecycle()
+    val active = remember(account.id, revision) { TweetTextPool.activeConcept(context, account.id) }
+    val manual = remember(account.id, revision) { TweetTextPool.concept(context, account.id).isNotBlank() }
+    val chat by pilot.state.collectAsStateWithLifecycle()
+    var open by rememberSaveable(account.id) { mutableStateOf(false) }
+    TextButton(onClick = { open = true }, enabled = enabled) { Text("Hesap konsepti") }
+    if (!open) return
+    var draft by rememberSaveable(account.id, active) { mutableStateOf(active) }
+    var error by remember { mutableStateOf("") }
+    val available = enabled && !chat.reviewingConcept && chat.generation?.active != true
+    AlertDialog(onDismissRequest = { open = false }, title = { Text("${account.username} · Hesap konsepti") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(when {
+                active.isBlank() -> "Henüz bir konsept seçilmedi."
+                manual -> "Senin seçtiğin konsept: $active"
+                else -> "Gemini’nin seçtiği konsept: $active"
+            })
+            OutlinedTextField(draft, { draft = it.take(1500); error = "" }, label = { Text("Yeni konsept") },
+                modifier = Modifier.fillMaxWidth(), maxLines = 5)
+            Button(enabled = available && draft.isNotBlank(), onClick = {
+                error = runCatching { pilot.saveConcept(account, draft); "" }.getOrElse { it.localizedMessage.orEmpty() }
+            }) { Text("Konsepti kaydet") }
+            Text("Gemini kayıtlı profil bilgilerini yeniden inceler. Başarılı olursa seçtiği konsept sonraki üretimlerde kullanılır.")
+            OutlinedButton(enabled = available, onClick = { error = ""; pilot.reassessConcept(account) }) {
+                Text("Gemini ile yeniden değerlendir")
+            }
+            val message = error.ifBlank { chat.conceptMessage }
+            if (message.isNotBlank()) Text(message)
+        }
+    }, confirmButton = { TextButton(onClick = { open = false }) { Text("Kapat") } })
 }
 
 @Composable
@@ -78,23 +116,20 @@ internal fun AccountPublishingSettings(enabled: Boolean) {
                 val chat by pilot.state.collectAsStateWithLifecycle()
                 val changes by ContentPoolStore.revision.collectAsStateWithLifecycle()
                 val count = remember(id, changes) { TweetTextPool.count(context, id) }
-                var concept by rememberSaveable { mutableStateOf(TweetTextPool.concept(context, id).ifBlank { account.aiPersona }) }
+                val conceptRevision by TweetTextPool.revision.collectAsStateWithLifecycle()
                 var amount by rememberSaveable { mutableStateOf("10") }
                 var draft by rememberSaveable { mutableStateOf("") }
                 var result by rememberSaveable { mutableStateOf("") }
                 val job = chat.generation
                 Text("Tweet havuzu · $count kayıt", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(concept, { concept = it.take(1500) }, label = { Text("Konsept tercihi (isteğe bağlı)") }, modifier = Modifier.fillMaxWidth())
-                TextButton(onClick = { TweetTextPool.setConcept(context, id, concept); result = "Konsept kaydedildi." }) { Text("Konsepti kaydet") }
+                AccountConceptButton(account, pilot, enabled)
                 OutlinedTextField(amount, { if (it.all(Char::isDigit)) amount = it }, label = { Text("Üretilecek tweet sayısı") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                Button(enabled = enabled && job?.active != true && (amount.toIntOrNull() ?: 0) in 1..1000,
+                Button(enabled = enabled && !chat.reviewingConcept && job?.active != true && (amount.toIntOrNull() ?: 0) in 1..1000,
                     onClick = {
-                        TweetTextPool.setConcept(context, id, concept)
-                        result = runCatching { pilot.generateTweets(concept, amount.toInt()); "" }.getOrElse { it.localizedMessage.orEmpty() }
-                    }) { Text("Konsepti belirle ve havuza ekle") }
-                val inferred = job?.takeIf { it.owner == account.username }?.concept?.takeIf { it.isNotBlank() }
-                    ?: TweetTextPool.autoConcept(context, id)
+                        result = runCatching { pilot.generateTweets("", amount.toInt()); "" }.getOrElse { it.localizedMessage.orEmpty() }
+                    }) { Text("Tweet üret ve havuza ekle") }
+                val inferred = remember(id, conceptRevision) { TweetTextPool.activeConcept(context, id) }
                 if (inferred.isNotBlank()) {
                     val profile = TweetTextPool.publication(context, account)
                     Text("Pilot · ${profile.language} · $inferred")

@@ -48,7 +48,7 @@ class PilotAccountPool27_91Test {
                 }, onConcept = { TweetTextPool.setAutoConcept(app, owner.id, it) },
                 produce = { brief, wanted, batch, _ ->
                     requests++
-                    assertTrue(brief.contains("$topic yayınları"))
+                    assertTrue(brief.contains("$topic tercihi"))
                     listOf("$topic eski kayıt", "x".repeat(281)) + List(wanted + 1) { "$topic parti $batch metin ${it / 2}" }
                 }, save = { id, lines ->
                     assertEquals(owner.id, id)
@@ -59,7 +59,7 @@ class PilotAccountPool27_91Test {
             val lines = TweetTextPool.lines(app, owner.id)
             assertEquals(54, lines.distinct().size)
             assertTrue(lines.all { it.startsWith(topic) })
-            assertEquals("$topic yayınları", TweetTextPool.autoConcept(app, owner.id))
+            assertEquals("$topic tercihi", TweetTextPool.autoConcept(app, owner.id))
         }
         assertEquals(others, TweetTextPool.lines(app, "else"))
         assertEquals(listOf("ortak metin"), ContentPoolStore.lines(app, pool))
