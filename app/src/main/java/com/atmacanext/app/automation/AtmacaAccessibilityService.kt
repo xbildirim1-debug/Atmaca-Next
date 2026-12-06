@@ -250,6 +250,41 @@ open class AtmacaAccessibilityService : AccessibilityService() {
     fun launchXFollowing(handle:String):Boolean=launchXUrl(handle,"following") { "https://x.com/$it/following" }
     fun launchXFollowers(handle:String):Boolean=launchXUrl(handle,"followers") { "https://x.com/$it/followers" }
 
+    internal fun performPostSearch(node: AccessibilityNodeInfo, action: LinkedPostSearch.Action, query: String): Boolean {
+        if (!node.refresh() || node.packageName?.toString() != X_PACKAGE || !node.isVisibleToUser || !node.isEnabled)
+            return false
+        return when (action) {
+            LinkedPostSearch.Action.WRITE -> {
+                if (!node.isEditable || node.isPassword) return false
+                if (!node.isFocused) node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query)
+                })
+            }
+            LinkedPostSearch.Action.SUBMIT -> {
+                if (!node.isEditable || node.isPassword || node.text?.toString()?.trim() != query) return false
+                if (!node.isFocused) node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                val viaNode = Build.VERSION.SDK_INT >= 30 &&
+                    node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                viaNode || Build.VERSION.SDK_INT >= 33 && submitFocusedPostQuery(node, query)
+            }
+            else -> GestureClick.clickNodeOnly(this, node)
+        }
+    }
+
+    @androidx.annotation.RequiresApi(33)
+    private fun submitFocusedPostQuery(node: AccessibilityNodeInfo, query: String): Boolean {
+        val ime = inputMethod ?: return false
+        val editor = ime.currentInputEditorInfo ?: return false
+        if (!ime.currentInputStarted || editor.packageName != X_PACKAGE ||
+            (editor.imeOptions and android.view.inputmethod.EditorInfo.IME_MASK_ACTION) != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)
+            return false
+        if (!node.refresh() || !node.isFocused || node.text?.toString()?.trim() != query) return false
+        val connection = ime.currentInputConnection ?: return false
+        connection.performEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)
+        return true
+    }
+
     internal fun launchLinkedPost(link: PostLink, route: PostLink.Route): Boolean {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link.uri(route))).apply {
             setPackage(X_PACKAGE)

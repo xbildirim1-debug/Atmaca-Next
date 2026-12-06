@@ -1,3 +1,17 @@
+Atmaca Next 27.84 · 6 Aralık 2026
+
+13.33 cihaz günlüğünde hesap doğrulandı, HTTPS ve yerel bağlantı istekleri iletildi. İlk deneme X ana akışında durakladı. İkinci denemenin kaydı MIUI ana ekranı ve Atmaca görüldüğünde bitiyor. Gönderilen videoda “Sana özel” akışındaki video ve alıntı kartı görünüyor. Bu kayıtta hedef gönderinin açıldığına dair kanıt yok.
+
+Doğrulanmış hesap ana akıştayken bağlantı görevi X’in arama sekmesine dokunur. Aramayı gönderilen bağlantının numarasına sınırlar. Sonuç kartını açtıktan sonra gönderi ayrıntısındaki kalıcı bağlantıyı veya ana gönderinin paylaşım önizlemesindeki numarayı kontrol eder. Uzun videoda ana işlem satırına kadar aşağı kaydırabilir. Hedef numara doğrulandıktan sonra seçilen göreve devam eder. Arama sonuç vermediğinde bağlantıyı doğrudan X’e ileten yedek yol sınırlı olarak denenir. Son uygulamalar ekranını çağırmaz. LINK_LOOKUP arama adımını ve isteğin kabul durumunu, LINK_SCROLL kaydırma yönünü kaydeder.
+
+Değişiklikler LinkedPostSearch, LinkedPostEngagement, LinkedFeedCard, AutomationRuntime ve AtmacaAccessibilityService dosyalarında. Android 13 testleri ana akışta kalan videoyu, aramayı, eski sorgunun ekranda kalmasını, kaydırmayı, yanlış hedefi ve MIUI geçişini kapsıyor. Toplam 1071 test geçti. Yeni sınıfta 11 test var. Lint 0 hata ve 68 uyarı bildirdi. İki eski v5 veri şeması geçiş testini geçti. Fiziksel telefon bağlı değildi. Canlı X arama sonuçları ve cihazdaki gerçek kaydırma doğrulanmadı.
+
+Uygulama kaynak commit’i 4472fffd378ffcc8bf6d403a1fe7171db2e55a71. Çalışma dalı fix/27.84-x-gonderi-arama. Ana dala aktarım kaydı https://github.com/xbildirim1-debug/Atmaca-Next/pull/27
+Kurulum dosyası com.atmacanext.v258, sürüm 27.84 (232). Android 13 için APK imzası, APK içeriği, manifest ve 16 KiB hizalama doğrulandı. 27.83 ile aynı yayın sertifikası kullanıldı. İmzalı APK ve kaynak kodu, test raporları ve notları içeren ZIP sohbetten indirilebilir. GitHub Releases yayını bekliyor.
+
+APK SHA-256 b23e9feef9247b1ece3fbe4db6ad42eeb5e81bbdcbbe47d5e19e74dd08d99057
+Yayın sertifikası SHA-256 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765
+
 Atmaca Next 27.83 · 6 Aralık 2026
 
 12.17 cihaz kaydında HTTPS ve yerel bağlantı ayrı ayrı son uygulamalar üzerinden Atmaca'yı açtı. 12.17.52'de X gönderi ayrıntısına geçti. Hedef doğrulanmadan 12.18.31'de görev durakladı. Kayıtta kaydırma isteği yok. Cihazın o andaki erişilebilirlik düğümleri kaydedilmedi.

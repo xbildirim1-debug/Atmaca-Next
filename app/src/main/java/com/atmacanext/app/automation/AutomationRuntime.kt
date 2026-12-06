@@ -594,12 +594,16 @@ object AutomationController {
             val now = System.currentTimeMillis()
             val chooser = flow.inspectingPreview && root != null && service.isPostChooser(root)
             val next = if (chooser) flow.systemPreview(AccessibilityTree.snapshots(root), now)
-                else flow.outsideBeforeArrival(now, surface)
+                else flow.outsideBeforeArrival(now, surface, packageName == service.packageName)
             when (val step = next) {
                 LinkedPostEngagement.Step.CloseMenu -> {
                     if (!chooser || !service.closePostChooser(root!!.windowId))
                         return pause("Doğrulanan paylaşım önizlemesi kapatılamadı")
                     OperationLog.i("LINK_CARD", "Android paylaşım önizlemesinde hedef numara doğrulandı")
+                }
+                LinkedPostEngagement.Step.RestoreX -> {
+                    if (!service.launchX()) return pause("Gönderi aranırken X yeniden öne alınamadı.")
+                    OperationLog.i("LINK_LOOKUP", "Atmaca önde kaldı; doğrulanmış görev için X bir kez yeniden açıldı")
                 }
                 is LinkedPostEngagement.Step.Stop -> return pause(step.reason)
                 else -> Unit
@@ -1275,11 +1279,21 @@ object AutomationController {
                 flow.activityResult(step.route, service.launchLinkedPost(flow.link, step.route), System.currentTimeMillis())
                 400L
             }
+            is LinkedPostEngagement.Step.Search -> {
+                val node = live.getOrNull(step.index) ?: return pause("X arama öğesi okunamadı.")
+                val query = flow.searchQuery ?: return pause("Gönderi araması bulunamadı.")
+                val accepted = service.performPostSearch(node, step.action, query)
+                flow.searchActionResult(step.action, accepted, now)
+                OperationLog.i("LINK_LOOKUP", "Gönderi=${flow.link.id} adım=${step.action.label} kabul=$accepted")
+                _state.value = _state.value.copy(status = RuntimeStatus.NAVIGATING, message = "X içinde gönderi aranıyor · ${step.action.label}")
+                400L
+            }
+            LinkedPostEngagement.Step.RestoreX -> return pause("X arama ekranı doğrulanamadı.")
             is LinkedPostEngagement.Step.OpenCard -> {
                 val node = live.getOrNull(step.index)
                 if (node == null || !GestureClick.gestureTapText(service, node))
                     return pause("Akıştaki aday gönderinin metni açılamadı.")
-                OperationLog.i("LINK_CARD", "Akıştaki metne dokunuldu; gönderi ${flow.link.id} doğrulanıyor")
+                OperationLog.i("LINK_CARD", "Aday kart açılıyor; gönderi ${flow.link.id} doğrulanıyor")
                 550L
             }
             is LinkedPostEngagement.Step.InspectShare, is LinkedPostEngagement.Step.MoreShare -> {

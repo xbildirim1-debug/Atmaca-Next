@@ -50,13 +50,26 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
         private fun matchesAuthor(row: FeedRowEvidence.Row, author: String) =
             if (row.authorTruncated) row.author.length >= 4 && author.startsWith(row.author) else row.author == author
 
-        fun find(nodes: List<NodeSnapshot>, link: PostLink): LinkedFeedCard? {
+        // A media-only search result can expose a timestamp link instead of a caption.
+        private fun timestampIndex(nodes: List<NodeSnapshot>, row: FeedRowEvidence.Row): Int? {
+            val header = nodes[row.headerIndex].bounds
+            return nodes.indices.firstOrNull { j ->
+                val n = nodes[j]
+                n.visible && n.enabled && !n.editable && n.bounds.left >= header.left &&
+                    n.bounds.top < header.bottom && n.bounds.bottom > header.top &&
+                    n.viewId?.substringAfterLast('/') in setOf("tweet_timestamp", "tweet_time", "post_timestamp") &&
+                    labels(n).any { XTweetInspector.parseAgeMinutes(it.trim()) != null }
+            }
+        }
+
+        fun find(nodes: List<NodeSnapshot>, link: PostLink, exactSearch: Boolean = false): LinkedFeedCard? {
             val rows = FeedRowEvidence.rows(nodes, includePinned = true, useIdentityCache = false)
             val matchingHeaders = rows.count { row ->
                 link.author == null || matchesAuthor(row, link.author)
             }
             val candidates = rows.mapIndexedNotNull { i, row ->
-                val body = row.bodyIndex ?: return@mapIndexedNotNull null
+                val body = row.bodyIndex ?: (if (exactSearch) timestampIndex(nodes, row) else null)
+                    ?: return@mapIndexedNotNull null
                 val top = nodes[row.headerIndex].bounds.top
                 val end = rows.getOrNull(i + 1)?.let { nodes[it.headerIndex].bounds.top } ?: Int.MAX_VALUE
                 val links = nodes.filter { it.visible && it.bounds.top >= top && it.bounds.bottom <= end &&
@@ -64,14 +77,14 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
                 if (links.any { it.id != link.id }) return@mapIndexedNotNull null
                 val target = link.author
                 if (target != null && !matchesAuthor(row, target)) return@mapIndexedNotNull null
-                if (links.isEmpty() && matchingHeaders != 1) return@mapIndexedNotNull null
+                if (!exactSearch && links.isEmpty() && matchingHeaders != 1) return@mapIndexedNotNull null
                 val n = nodes[body]
                 val prefix = normalized(n.text ?: n.contentDescription.orEmpty())
                     .substringBefore("daha fazlasını göster").substringBefore("show more").trimEnd(' ', '.', '…').take(60)
                 if (prefix.isBlank() || !n.enabled) return@mapIndexedNotNull null
                 LinkedFeedCard(body, prefix, links.firstOrNull(), row.author, row.authorTruncated)
             }
-            return candidates.filter { it.permalink?.id == link.id }.singleOrNull() ?: candidates.singleOrNull()
+            return candidates.filter { it.permalink?.id == link.id }.singleOrNull() ?: if (exactSearch) candidates.firstOrNull() else candidates.singleOrNull()
         }
     }
 }
