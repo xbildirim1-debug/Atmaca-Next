@@ -1,3 +1,21 @@
+Atmaca Next 27.93 · 6 Aralık 2026
+
+Pilot ve hesap ayarlarında seçili hesabın “Hesap konsepti” ekranını aç. Metni yazıp “Konsepti kaydet” düğmesine dokunduğunda tercih hemen kaydedilir. “Gemini ile yeniden değerlendir” seçeneği, cihazdaki son hesap taramasından okunan biyografi ve hesaba ait gönderilerle ayrı bir değerlendirme başlatır. Başarılı yanıt seçili hesap için geçerli olur. Model aynı sonuca ulaştığında Pilot bunu belirtir. Bu iki işlem havuza kayıt eklemez. Mevcut havuzdan bağımsız olarak yalnız yeni üretimler seçilen konsepte göre hazırlanır. Üretim için Pilot’ta “Havuza tweet hazırla” seçilir. Sohbetten örnek kullanım “@NotifNews1 için konsepti bilim tarihi olarak değiştir” veya “Konsepti tekrar değerlendir”.
+
+Başlangıç ana dalı 62ddc23f71e385bd023b19423bd83c5a37490667. 27.92 tam paketindeki kaynak dosyaları bu dal ile bayt bayt eşleştirildi. Paketteki ve bağımsız önceki APK aynı SHA-256 özetine sahipti. 27.92’de ayar elle yazılan konsepti saklıyor, yayın sırasında aiConcept önce okunuyordu. Model yanıtı da kullanıcının seçtiği konunun önüne geçebiliyordu. Ayarlar ekranı eski üretimin konseptini gösterebiliyordu. Ayrı değerlendirme komutu bulunmuyordu.
+
+TweetTextPool ve PublicationProfile elle seçilen konsepti öncelikli okur. AccountTweetWriter geçerli hesap profili varsa onu kullanır. Açık yeniden değerlendirme eski konsepti, kişiliği, havuz taslaklarını ve havuzla eşleşen profil örneklerini model girdisinden çıkarır. Geçerli Gemini yanıtı alınırsa konu, dil ve tür birlikte kaydedilir. Bozuk, başarısız veya daha yeni bir değişiklikle çakışan yanıt mevcut seçimi ezemez. PilotChatCoordinator ve PilotConceptRequest hesap kapsamını, havuz üretimiyle eşzamanlı istekleri ve sohbet komutlarını yönetir. PilotScreen ile AccountPublishingSettings aynı düzenleme ekranını kullanır. Haber hesaplarındaki tarihsel yayın biçimi ve NotifNews1'in İngilizce yayın kuralı devam eder.
+
+PilotConcept27_93Test altı senaryoda elle düzenlemeyi, üretim girdisini, temiz değerlendirme girdisini, aynı sonucun tekrar gelmesini, hesap ayrımını ve hata/çakışma yollarını kapsar. PilotAccountPool27_91Test içindeki eski model önceliği beklentisi güncellendi. Otomatik testlerde Gemini yanıtları kontrol altında verildi. Toplam 1149 test geçti. Android lint 0 hata ve 76 uyarı bildirdi. İki eski veritabanı düzeni için geçiş kontrolü geçti. Fiziksel telefonda canlı Gemini anahtarı ile çalıştırılmadı.
+
+Paket com.atmacanext.v258, sürüm kodu 241. 27.92 ile aynı yayın anahtarı kullanıldı. Android 13 imzası ve APK hizalaması doğrulandı.
+APK kaynak commit'i d5c488576fa39d6ad4a8cc62913f20eac18fee64
+Çalışma dalı fix/27.93-pilot-konsept
+Ana dal aktarım kaydı https://github.com/xbildirim1-debug/Atmaca-Next/pull/36
+APK SHA-256 a5c5baa070628efa1e05b3e434546ab26e263aa18ce1ec69e44a0f593e068b4a
+Yayın sertifikası SHA-256 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765
+APK ve tam paket sohbetten teslim edilir. GitHub Releases varlıkları için yetkili yükleme oturumu bulunmadı.
+
 Atmaca Next 27.92 · 6 Aralık 2026
 
 Kullanıcı haber hesaplarının yayın dilinde tarihe yön veren büyük olayları anlatmasını istedi. NotifNews1 ekranında Türkçe bir gündem tanıtımı, Haber17483 ekranında tarih ve kaynak belirtilmeden verilmiş bir faiz oranı vardı. Ekran görüntüleri bu metinlerin hangi işlemle üretildiğini tek başına göstermiyor. 27.91’de AccountTweetWriter, konsept belirlendikten sonra üretime hesabın varsayılan tr dilini veriyordu. Havuzdan paylaşım her metni yayın için uygun sayıyordu. 27.91 tam paketindeki APK ve 561 kaynak dosyası başlangıç sürümüyle karşılaştırıldı. Başlangıç ana dalı fe19c6938d0ef443f7c4358542649eea44a0078c.
