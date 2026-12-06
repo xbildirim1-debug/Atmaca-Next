@@ -91,7 +91,8 @@ class LinkedFeedCard27_81Test {
 
     @Test fun feedProofNeverAuthorizesAnotherBodyOrAnExplicitlyWrongDetail() {
         assertEquals(Step.OpenCard(2), frame(feed(permalink = target.url), XScreen.HOME, 4200))
-        assertEquals(Step.Wait, frame(detail.dropLast(1) + n("Başka metin", 230), XScreen.TWEET_DETAIL, 4800))
+        assertEquals(Step.Scroll, frame(detail.dropLast(1) + n("Başka metin", 230), XScreen.TWEET_DETAIL, 4800))
+        assertFalse(flow.reachedPost)
         assertTrue(frame(detail + n("https://x.com/ornekyazar/status/123", 215, id = "post_detail_permalink"), XScreen.TWEET_DETAIL, 5200) is Step.Stop)
     }
 
