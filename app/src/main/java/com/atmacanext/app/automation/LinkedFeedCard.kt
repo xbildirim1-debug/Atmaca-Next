@@ -14,11 +14,14 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
             labels(n).any { normalized(it).startsWith(prefix) } }
     }
 
-    /** A collapsed app bar can leave the card author as a single timed feed row.
-     * Bind it to the clicked body above the primary footer and first reply section. */
+    /** Match the clicked author above the first caption or media, before replies.
+     * The exact post number is checked separately before the first interaction. */
     fun primaryHeader(nodes: List<NodeSnapshot>): CommentDetailEvidence.Header? {
-        val bodyTop = nodes.asSequence().filter { n -> n.visible && !n.editable &&
-            labels(n).any { normalized(it).startsWith(prefix) } }.minOfOrNull { it.bounds.top } ?: return null
+        val bodyTop = nodes.asSequence().filter { n ->
+            n.visible && !n.editable && n.bounds.bottom > n.bounds.top &&
+                (labels(n).any { normalized(it).startsWith(prefix) } ||
+                    n.viewId?.substringAfterLast('/') in primaryContentIds)
+        }.minOfOrNull { it.bounds.top } ?: return null
         if (nodes.any { n -> n.visible && n.bounds.top < bodyTop && (LinkedPostViewport.footer(n) ||
                 labels(n).any { XUiVocabulary.normalize(it).substringBefore(',') in replyLabels }) }) return null
         val handles = nodes.indices.filter { i ->
@@ -37,7 +40,9 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
     }
 
     companion object {
-        private val replyLabels = setOf("alakalı", "en alakalı", "most relevant", "replies", "yanıtlar")
+        private val primaryContentIds = setOf("tweet_text", "tweet_video", "video_player", "tweet_photo", "tweet_image")
+        private val replyLabels = setOf("alakalı", "en alakalı", "most relevant", "replies", "yanıtlar",
+            "relevant", "latest", "en yeni", "alıntıları görüntüle", "view quotes")
         private val cardPermalinks = setOf("tweet_permalink", "post_permalink", "status_permalink", "tweet_detail_permalink", "post_detail_permalink")
         fun labels(n: NodeSnapshot) = listOfNotNull(n.text, n.contentDescription)
         private fun normalized(text: String) = text.trim().replace(Regex("\\s+"), " ").lowercase()

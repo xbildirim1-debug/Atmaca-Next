@@ -18,7 +18,7 @@ class LinkedPostNavigation27_83Test {
     private val link = PostLink(null, "2129317303661539668")
     private val flow = fromHomeAfterLaunch(link)
     private fun n(text: String, y: Int, x: Int = 12, id: String? = null) = NodeSnapshot(
-        text, null, id, "Button", true, true, Rect(x, y, x + 90, y + 32))
+        text, null, id, if (id == "tweet_text") "TextView" else "Button", true, true, Rect(x, y, x + 90, y + 32))
     private val feed = listOf(n("Haber @ornekyazar · 2 sa", 120), n("Bugünkü video haberi", 175, id = "tweet_text"))
     private val videoOnly = listOf(n("Video", 185, id = "video_player"), n("Yanıtını gönder", 755))
     private val lower = listOf(n("12:17 · 06 Ara 26", 500), n("Beğen", 550), n("Kaydet", 550, 180), n("Paylaş", 550, 320))
@@ -73,6 +73,18 @@ class LinkedPostNavigation27_83Test {
         assertEquals(Step.InspectShare(3), read(lower + videoOnly.last(), 2300))
         assertEquals(Step.CloseMenu, flow.systemPreview(listOf(n(link.url, 160, id = "content_preview_text")), 2800))
         assertEquals(Step.Tap(2, "Takip et"), read(feed + n("Takip et", 120, 330) + videoOnly, 3400))
+    }
+
+    @Test fun detectorAndFlowScrollOnTheFirstFrameWithAMergedTimedAuthorAndSplitCaption() {
+        assertEquals(Step.OpenCard(1), read(feed, 1000, XScreen.HOME))
+        val first = listOf(n("Haber @ornekyazar · 2 sa", 120), n("Abone ol", 120, 350),
+            n("Farklı bölünmüş altyazı", 170, id = "tweet_text")) + videoOnly
+        val detail = ScreenDetector.detect(first)
+        assertEquals(XScreen.TWEET_DETAIL, detail)
+        assertEquals(Step.Scroll, read(first, 1700, detail))
+        assertEquals(Step.InspectShare(3), read(lower + videoOnly.last(), 2300))
+        assertEquals(Step.CloseMenu, flow.systemPreview(listOf(n(link.url, 160, id = "content_preview_text")), 2800))
+        assertEquals(Step.Tap(2, "Kaydet"), read(lower + videoOnly.last(), 3400))
     }
 
     @Test fun stalledSwipeSwitchesLaneAndNeverScrollsInAnotherWindowOrOnTheTimeline() {
