@@ -64,14 +64,15 @@ fun PilotScreen(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize()) {
         AccountChoice(accounts) { account ->
             val pilot = AppServices.pilotFor(androidx.compose.ui.platform.LocalContext.current, account.id)
-            PilotAccountPane(pilot, account.id, accounts, Modifier.fillMaxSize())
+            PilotAccountPane(pilot, account, accounts, Modifier.fillMaxSize())
         }
     }
 }
 
 @Composable
-private fun PilotAccountPane(pilot: com.atmacanext.app.ai.PilotChatCoordinator, selectedId: String, accounts: List<Account>, modifier: Modifier) {
+private fun PilotAccountPane(pilot: com.atmacanext.app.ai.PilotChatCoordinator, account: Account, accounts: List<Account>, modifier: Modifier) {
     val context = LocalContext.current
+    val selectedId = account.id
     val revision by ContentPoolStore.revision.collectAsStateWithLifecycle()
     val poolCount = remember(selectedId, revision) { TweetTextPool.count(context, selectedId) }
     val runtime by AutomationController.state.collectAsStateWithLifecycle()
@@ -87,7 +88,8 @@ private fun PilotAccountPane(pilot: com.atmacanext.app.ai.PilotChatCoordinator, 
         var openPools by rememberSaveable { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Pilot", fontWeight = FontWeight.Bold, fontSize = 22.sp)
-            TextButton(onClick = { openPools = true }, enabled = chat.generation?.active != true) { Text("Havuza tweet hazırla") }
+            AccountConceptButton(account, pilot)
+            TextButton(onClick = { openPools = true }, enabled = !chat.reviewingConcept && chat.generation?.active != true) { Text("Havuza tweet hazırla") }
         }
         if (openPools) PilotPoolDialog(accounts, selectedId, { openPools = false }) { ids, count ->
             pilot.generateTweets("", count, ids)
@@ -155,7 +157,7 @@ private fun PilotPoolDialog(accounts: List<Account>, selectedId: String, close: 
     val count = amount.toIntOrNull()
     AlertDialog(onDismissRequest = close, title = { Text("Havuza tweet hazırla") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("Gemini her hesabın dilini ve konseptini belirler. Haber hesaplarının havuzuna önemli tarihsel olayları anlatan tweetler hazırlanır.")
+            Text("Her hesabın kayıtlı konsepti kullanılır. İlk üretimde Gemini eksik yayın bilgilerini belirler. Haber hesaplarının havuzuna önemli tarihsel olayları anlatan tweetler hazırlanır.")
             OutlinedTextField(amount, { if (it.all(Char::isDigit)) amount = it },
                 label = { Text("Hesap başına tweet (1–1000)") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))

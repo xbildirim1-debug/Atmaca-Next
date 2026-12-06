@@ -7,6 +7,7 @@ import com.atmacanext.app.automation.AutomationController
 import com.atmacanext.app.core.AppServices
 import com.atmacanext.app.data.settings.ContentPoolStore
 import com.atmacanext.app.data.settings.TweetTextPool
+import com.atmacanext.app.domain.model.Account
 import com.atmacanext.app.domain.model.QueueStatus
 import com.atmacanext.app.domain.model.TaskType
 import kotlinx.coroutines.*
@@ -21,7 +22,8 @@ data class PilotGeneration(val concept: String, val requested: Int, val saved: I
                            val owner: String = "", val ownerSaved: Int = 0, val perAccount: Int = requested)
 data class PilotChatState(val lines: List<PilotChatLine>, val chatting: Boolean = false,
     val generation: PilotGeneration? = null, val poolCount: Int = 0, val replyCount: Int = 0,
-    val pendingImage: PilotImage? = null, val imageLoading: Boolean = false)
+    val pendingImage: PilotImage? = null, val imageLoading: Boolean = false,
+    val reviewingConcept: Boolean = false, val conceptMessage: String = "")
 
 /** Executes typed native actions and reports receipts; chat alone cannot claim a mutation. */
 class PilotChatCoordinator(context: Context, private val accountId: String) {
@@ -101,6 +103,28 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
         say(true, text.ifBlank { "Bu resmi incele." }, attachment?.path)
         val token = ++conversationVersion
         conversationJob?.cancel()
+        if (attachment == null) PilotConceptRequest.parse(text)?.let { request ->
+            pendingGeneration = null
+            _state.update { it.copy(chatting = false) }
+            scope.launch {
+                try {
+                    val accounts = AppServices.repository.snapshotAccountDomains()
+                    val account = requireNotNull(accounts.firstOrNull {
+                        if (request.handle == null) it.id == accountId else it.username.removePrefix("@").equals(request.handle, true)
+                    }) { "Belirtilen hesap kayıtlı değil." }
+                    val target = AppServices.pilotFor(app, account.id)
+                    if (request.reassess) {
+                        val result = target.reviewConcept(account)
+                        if (target !== this@PilotChatCoordinator) say(false, result)
+                    } else if (request.topic != null) {
+                        val result = target.saveConcept(account, request.topic)
+                        if (target !== this@PilotChatCoordinator) say(false, result)
+                    } else say(false, "Yeni konuyu yaz: “${account.username} için konsepti uzay tarihi olarak değiştir”.")
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { say(false, error.localizedMessage.orEmpty()) }
+            }
+            return
+        }
         val followup = if (attachment == null && !AccountTweetWriter.specifiesDestinations(text)) PilotGenerationFollowup.resolve(text, generationContext(), pendingGeneration)
             else PilotGenerationFollowup.Decision.None
         pendingGeneration = null
@@ -279,6 +303,55 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
                 withTimeoutOrNull(1_500L) { AppServices.orchestrator.state.first { it.sessionId != q.sessionId } }
                 "${chosen.size} kayıtlı görev için başlatma isteği verildi. Sıra: ${chosen.map { it.type.title }.distinct().joinToString(" → ")}. Kuyruk: ${AppServices.orchestrator.state.value.status}."
             }
+        }
+    }
+
+    private fun conceptReceipt(message: String): String {
+        _state.update { it.copy(conceptMessage = message) }
+        say(false, message)
+        return message
+    }
+
+    private fun rememberConceptForFollowup(concept: String) {
+        pendingGeneration = null
+        memory.edit().putString("followup_pool", ContentPool.TWEET.name)
+            .putString("generation_concept_TWEET", concept).apply()
+    }
+
+    internal fun saveConcept(account: Account, value: String): String {
+        require(accountId == account.id)
+        check(accountId !in busyPools) { "Bu hesap için işlem sürüyor. Tamamlandığında konsepti değiştirebilirsin." }
+        TweetTextPool.setConcept(app, accountId, value)
+        val saved = TweetTextPool.concept(app, accountId)
+        rememberConceptForFollowup(saved)
+        return conceptReceipt("${account.username} · Konsept kaydedildi: $saved")
+    }
+
+    internal fun reassessConcept(account: Account) {
+        scope.launch { reviewConcept(account) }
+    }
+
+    private suspend fun reviewConcept(account: Account): String {
+        require(accountId == account.id)
+        if (!AppServices.contentService.hasApiKey()) return conceptReceipt("Yeniden değerlendirme için Ayarlar bölümünde Gemini API anahtarını kaydet.")
+        if (!busyPools.add(accountId)) return conceptReceipt("Bu hesap için işlem sürüyor. Tamamlandığında yeniden değerlendirebilirsin.")
+        _state.update { it.copy(reviewingConcept = true, conceptMessage = "Gemini hesabı yeniden değerlendiriyor…") }
+        try {
+            val before = TweetTextPool.activeConcept(app, accountId)
+            val model = AppServices.settings.settings.first().geminiModel
+            val profile = TweetTextPool.reassess(app, account) { prompt ->
+                withGeminiRetry { AppServices.contentService.inferAccountConcept(prompt, model) }
+            }
+            rememberConceptForFollowup(profile.concept)
+            val result = if (profile.concept == before) "Gemini yeniden değerlendirdi ve aynı konsepti seçti"
+                else "Gemini yeni konsepti kaydetti"
+            return conceptReceipt("${account.username} · $result: ${profile.concept}")
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) {
+            return conceptReceipt("${account.username} · Konsept güncellenemedi. ${error.localizedMessage.orEmpty().take(300)}")
+        } finally {
+            busyPools.remove(accountId)
+            _state.update { it.copy(reviewingConcept = false) }
         }
     }
 

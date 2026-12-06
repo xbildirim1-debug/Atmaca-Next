@@ -59,7 +59,7 @@ internal data class PublicationProfile(val concept: String, val language: String
             val edition = languageCode(obj.optString("dil"))
             val news = obj.opt("haber") as? Boolean
             require(edition != null && news != null) { "Gemini hesap için geçerli yayın dili ve hesap türü döndürmedi." }
-            return resolve(context.account, context.explicitLanguage, edition, news, concept, context.independentPosts)
+            return resolve(context.account, context.explicitLanguage, edition, news, context.manualConcept.ifBlank { concept }, context.independentPosts)
         }
     }
 }

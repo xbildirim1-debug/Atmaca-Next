@@ -6,13 +6,29 @@ import com.atmacanext.app.ai.ContentPool
 import com.atmacanext.app.ai.AccountTweetContext
 import com.atmacanext.app.automation.PilotProfileContent
 import com.atmacanext.app.domain.model.Account
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 
 object TweetTextPool {
     private val pool = ContentPool.TWEET
     private fun settings(context: Context, id: String) = context.getSharedPreferences("tweet_concept_$id", Context.MODE_PRIVATE)
     fun concept(context: Context, id: String): String = settings(context, id).getString("concept", "").orEmpty()
-    fun setConcept(context: Context, id: String, value: String) = settings(context, id).edit().putString("concept", value.trim().take(1500)).apply()
+    private val changes = MutableStateFlow(0L)
+    val revision = changes.asStateFlow()
+
+    fun activeConcept(context: Context, id: String) = concept(context, id).ifBlank { autoConcept(context, id) }
+
+    @Synchronized fun setConcept(context: Context, id: String, value: String) {
+        val text = value.trim()
+        require(text.length in 1..1500) { "Konsept 1–1500 karakter olmalı." }
+        val prefs = settings(context, id)
+        prefs.edit().putString("concept", text).remove("classifiedManual").remove("news")
+            .putLong("conceptVersion", prefs.getLong("conceptVersion", 0) + 1).apply()
+        changes.value++
+    }
     fun autoConcept(context: Context, id: String): String = settings(context, id).getString("aiConcept", "").orEmpty()
     fun setAutoConcept(context: Context, id: String, value: String) = settings(context, id).edit().putString("aiConcept", value).apply()
 
@@ -20,13 +36,34 @@ object TweetTextPool {
     fun setLanguageOverride(context: Context, id: String, value: String) =
         settings(context, id).edit().putString("explicitLanguage", PublicationProfile.languageCode(value)).apply()
 
-    internal fun rememberPublication(context: Context, id: String, profile: PublicationProfile) {
-        settings(context, id).edit().putString("aiConcept", profile.concept).putString("edition", profile.language)
-            .putBoolean("news", profile.news).apply()
+    @Synchronized internal fun rememberPublication(context: Context, id: String, profile: PublicationProfile) {
+        val manual = concept(context, id)
+        val edit = settings(context, id).edit().putString("edition", profile.language).putBoolean("news", profile.news)
+        if (manual.isBlank()) edit.putString("aiConcept", profile.concept)
+        else edit.putString("classifiedManual", manual)
+        edit.apply()
+        changes.value++
     }
+
+    internal suspend fun reassess(context: Context, account: Account, infer: suspend (String) -> String): PublicationProfile {
+        val prefs = settings(context, account.id)
+        val version = prefs.getLong("conceptVersion", 0)
+        val evidence = generationContext(context, account).forReassessment()
+        val profile = PublicationProfile.fromResponse(infer(evidence.prompt()), evidence)
+        currentCoroutineContext().ensureActive()
+        synchronized(this) {
+            check(prefs.getLong("conceptVersion", 0) == version) { "Bu sırada hesap konsepti değişti. Son tercihin korundu." }
+            prefs.edit().remove("concept").remove("classifiedManual").putString("aiConcept", profile.concept)
+                .putString("edition", profile.language).putBoolean("news", profile.news)
+                .putLong("conceptVersion", version + 1).apply()
+            changes.value++
+        }
+        return profile
+    }
+
     internal fun publication(context: Context, account: Account): PublicationProfile {
         val prefs = settings(context, account.id)
-        val concept = autoConcept(context, account.id).ifBlank { concept(context, account.id).ifBlank { account.displayName } }
+        val concept = activeConcept(context, account.id).ifBlank { account.displayName }
         val previousNews = if (prefs.contains("news")) prefs.getBoolean("news", false)
             else true.takeIf { Regex("""(?i)\b(?:haber sayfası|haber hesabı|haberleri|news coverage|news outlet)\b""").containsMatchIn(concept) }
         return PublicationProfile.resolve(account, languageOverride(context, account.id), prefs.getString("edition", null), previousNews, concept)
@@ -54,9 +91,13 @@ object TweetTextPool {
     internal fun generationContext(context: Context, account: Account): AccountTweetContext {
         val prefs = settings(context, account.id)
         val stored = JSONArray(prefs.getString("profilePosts", "[]"))
+        val manual = concept(context, account.id)
+        val hasProfile = prefs.contains("edition") && prefs.contains("news") &&
+            if (manual.isEmpty()) autoConcept(context, account.id).isNotBlank() else prefs.getString("classifiedManual", null) == manual
         return AccountTweetContext(account, prefs.getString("profileBio", "").orEmpty(),
             List(stored.length()) { stored.getString(it) }, lines(context, account.id),
-            concept(context, account.id), autoConcept(context, account.id), languageOverride(context, account.id))
+            manual, autoConcept(context, account.id), languageOverride(context, account.id),
+            if (hasProfile) publication(context, account) else null)
     }
     fun lines(context: Context, id: String) = ContentPoolStore.lines(context, pool, id)
     fun count(context: Context, id: String) = ContentPoolStore.count(context, pool, id)
