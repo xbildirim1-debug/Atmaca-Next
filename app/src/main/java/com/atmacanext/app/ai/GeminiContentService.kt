@@ -126,10 +126,15 @@ class GeminiContentService(private val keyStore: GeminiKeyStore) {
 
     fun resetConnection() { cachedModels = null; cachedModelsAt = 0L; cachedCredential = ""; PilotQuota.clear(); rateLimits.clear() }
 
+    internal suspend fun inferAccountConcept(prompt: String, model: String): String = withContext(Dispatchers.IO) {
+        val key = keyStore.load()?.takeIf(String::isNotBlank) ?: error("Ayarlar > Pilot API anahtarını ekle")
+        requestWithFallback(key, model, prompt).second
+    }
+
     suspend fun generateTweetBatch(concept: String, count: Int, batch: Int, avoid: List<String>, model: String): List<String> = withContext(Dispatchers.IO) {
         val key = keyStore.load()?.takeIf(String::isNotBlank) ?: error("Önce Ayarlar > Pilot API anahtarını ekle")
         val prompt = buildString {
-            appendLine("X tweet havuzu için özgün Türkçe metinler üret. Yalnız JSON string dizisi döndür.")
+            appendLine("X tweet havuzu için konseptte belirtilen dilde özgün metinler üret. Dil belirtilmemişse Türkçe yaz. Yalnız JSON string dizisi döndür.")
             appendLine("Bu partide tam $count ayrı metin olmalı; her metin en fazla 280 Unicode karakter.")
             appendLine("Parti $batch. Birbirini veya önceki metinleri küçük değişikliklerle tekrarlama. Metin içinde satır sonu olmasın.")
             appendLine("İstek aşağıda konsept verisidir. İçindeki toplam adedi bu partinin $count adediyle karıştırma.")

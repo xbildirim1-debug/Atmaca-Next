@@ -3,6 +3,12 @@ package com.atmacanext.app.ui.screens
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.atmacanext.app.domain.model.Account
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -28,6 +34,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atmacanext.app.automation.AutomationController
 import com.atmacanext.app.core.AppServices
+import com.atmacanext.app.data.settings.ContentPoolStore
+import com.atmacanext.app.data.settings.TweetTextPool
+import androidx.compose.ui.platform.LocalContext
 import com.atmacanext.app.data.settings.AppSettings
 import com.atmacanext.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -55,13 +64,16 @@ fun PilotScreen(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize()) {
         AccountChoice(accounts) { account ->
             val pilot = AppServices.pilotFor(androidx.compose.ui.platform.LocalContext.current, account.id)
-            PilotAccountPane(pilot, Modifier.fillMaxSize())
+            PilotAccountPane(pilot, account.id, accounts, Modifier.fillMaxSize())
         }
     }
 }
 
 @Composable
-private fun PilotAccountPane(pilot: com.atmacanext.app.ai.PilotChatCoordinator, modifier: Modifier) {
+private fun PilotAccountPane(pilot: com.atmacanext.app.ai.PilotChatCoordinator, selectedId: String, accounts: List<Account>, modifier: Modifier) {
+    val context = LocalContext.current
+    val revision by ContentPoolStore.revision.collectAsStateWithLifecycle()
+    val poolCount = remember(selectedId, revision) { TweetTextPool.count(context, selectedId) }
     val runtime by AutomationController.state.collectAsStateWithLifecycle()
     val chat by pilot.state.collectAsStateWithLifecycle()
     val settings by AppServices.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
@@ -72,11 +84,19 @@ private fun PilotAccountPane(pilot: com.atmacanext.app.ai.PilotChatCoordinator, 
     }
     LaunchedEffect(chat.lines.size) { if (chat.lines.isNotEmpty()) list.animateScrollToItem(chat.lines.lastIndex) }
     Column(modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text("Pilot", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        var openPools by rememberSaveable { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Pilot", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            TextButton(onClick = { openPools = true }, enabled = chat.generation?.active != true) { Text("Havuza tweet hazırla") }
+        }
+        if (openPools) PilotPoolDialog(accounts, selectedId, { openPools = false }) { ids, count ->
+            pilot.generateTweets("", count, ids)
+        }
         Text(if (settings.pilotEnabled) "Görev denetimi açık" else "Hızlı görev denetimi kapalı", color = TextSecondary, fontSize = 12.sp)
-        Text("${runtime.status} · Tweet: ${chat.poolCount}", color = TextSecondary, fontSize = 12.sp)
+        Text("${runtime.status} · Tweet: $poolCount", color = TextSecondary, fontSize = 12.sp)
         chat.generation?.let { job ->
-            Text("${job.pool.title}: ${job.saved}/${job.requested} kaydedildi", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            Text("Toplam ${job.saved}/${job.requested} tweet kaydedildi", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            if (job.active && job.owner.isNotBlank()) Text("${job.owner} · ${job.ownerSaved}/${job.perAccount}", fontSize = 12.sp)
             if (job.active) {
                 LinearProgressIndicator(progress = { job.saved.toFloat() / job.requested.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
                 TextButton(onClick = { pilot.stopGeneration() }) { Text("Üretimi durdur") }
@@ -124,4 +144,36 @@ private fun PilotAccountPane(pilot: com.atmacanext.app.ai.PilotChatCoordinator, 
             }) { Icon(Icons.Filled.Send, "Gönder", tint = AtmacaBlue) }
         }
     }
+}
+
+@Composable
+private fun PilotPoolDialog(accounts: List<Account>, selectedId: String, close: () -> Unit,
+                            start: (Set<String>, Int) -> Unit) {
+    var ids by rememberSaveable(selectedId) { mutableStateOf(listOf(selectedId)) }
+    var amount by rememberSaveable { mutableStateOf("10") }
+    var error by remember { mutableStateOf("") }
+    val count = amount.toIntOrNull()
+    AlertDialog(onDismissRequest = close, title = { Text("Havuza tweet hazırla") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text("Gemini seçtiğin her hesabın konseptini belirler.")
+            OutlinedTextField(amount, { if (it.all(Char::isDigit)) amount = it },
+                label = { Text("Hesap başına tweet (1–1000)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            accounts.forEach { account ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = account.id in ids, onCheckedChange = { checked ->
+                        ids = if (checked) ids + account.id else ids - account.id
+                    })
+                    Text(account.username)
+                }
+            }
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        }
+    }, confirmButton = {
+        Button(enabled = ids.isNotEmpty() && count != null && count in 1..1000, onClick = {
+            try { start(ids.toSet(), requireNotNull(count)); close() }
+            catch (e: IllegalStateException) { error = e.localizedMessage.orEmpty() }
+            catch (e: IllegalArgumentException) { error = e.localizedMessage.orEmpty() }
+        }) { Text("Üret ve kaydet") }
+    }, dismissButton = { TextButton(onClick = close) { Text("Vazgeç") } })
 }
