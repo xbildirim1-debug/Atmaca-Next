@@ -1010,15 +1010,18 @@ object AutomationController {
             return
         }
 
-        if (screen in setOf(XScreen.HOME, XScreen.ACCOUNT_DRAWER, XScreen.ACCOUNT_SWITCHER)) {
+        if (screen in setOf(XScreen.HOME, XScreen.EXPLORE, XScreen.ACCOUNT_DRAWER, XScreen.ACCOUNT_SWITCHER)) {
             accountReturnStartedAt = 0L
             accountReturnLastBackAt = 0L
             accountReturnAttempts = 0
         }
 
         when (screen) {
-            XScreen.HOME -> {
-                if (!performStep(service, root, screen, "open_drawer", target) { XUiActions.clickDrawer(service, root) }) {
+            XScreen.HOME, XScreen.EXPLORE -> {
+                if (!performStep(service, root, screen, "open_drawer", target) {
+                        if (screen == XScreen.EXPLORE) XNavigator.clickExploreAccountMenu(service, root)
+                        else XUiActions.clickDrawer(service, root)
+                    }) {
                     retryOrRecover(service, "X hesap çekmecesi açılamadı")
                 } else waitForAccountNavigation(service, now, XScreen.ACCOUNT_DRAWER)
             }
@@ -1147,6 +1150,11 @@ object AutomationController {
                 accountReturnStartedAt = 0L
                 accountReturnLastBackAt = 0L
                 accountReturnAttempts = 0
+                if (type == TaskType.LINK_ENGAGEMENT && screen == XScreen.UNKNOWN) {
+                    val visible = AccessibilityTree.snapshots(root).filter { it.visible }
+                    val search = visible.any { LinkedPostSearch.searchId(it) || LinkedPostSearch.searchLabel(it) }
+                    OperationLog.w("ACCOUNT_RETURN", "Ekran tanınamadı: geri=$hasBack arama=$search görünür=${visible.size}; hesap doğrulaması kurtarılıyor")
+                }
                 recoverAccount(service, "Önceki görev ekranından hesap menüsüne dönüş doğrulanamadı")
             }
         }
