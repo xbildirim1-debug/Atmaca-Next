@@ -4,7 +4,13 @@ Atmaca Next 27.83 · 6 Aralık 2026
 
 Bağlantı görevi her iki yolu doğrudan X paketine gönderir. Gönderi ayrıntısı açılınca yazar veya kart metni eksik olsa bile ana gönderinin paylaşım satırına kadar kısa kaydırma yapılabilir. İlk hareket ekranı yerinden oynatmazsa dokunma yeri değişir. Karttan açılan gönderinin numarası doğrulanmadan etkileşim başlamaz. Yorumlar, başka pencere, ana akış ve yanlış paylaşım numarası için kontroller vardır. LINK_SCROLL, hareketin yönünü ve X pencere numarasını kaydeder.
 
-Sürüm kodu 231. Çalışma dalı fix/27.83-x-gonderi-kaydirma. Değişiklikler MainActivity, erişilebilirlik hizmeti, AutomationRuntime, LinkedPostEngagement, LinkedFeedCard, LinkedPostViewport, ListGesture ve ilgili testlerdedir. Eski Atmaca pencere aracısı kaldırıldı. Android 13 denemeleri ve paket doğrulaması hazırlık aşamasında. Gerçek telefonda canlı X testi bekliyor.
+Sürüm kodu 231. Çalışma dalı fix/27.83-x-gonderi-kaydirma. Değişiklikler MainActivity, erişilebilirlik hizmeti, AutomationRuntime, LinkedPostEngagement, LinkedFeedCard, LinkedPostViewport, ListGesture ve ilgili testlerdedir. Eski Atmaca pencere aracısı kaldırıldı. Dokuz yeni Android 13 testi dahil toplam 1060 test geçti. Lint 0 hata ve 68 uyarı bildirdi. Eski iki v5 veritabanı şemasında geçiş kontrolü başarılı. Fiziksel Android telefon, MIUI ve canlı X ile beş hesaplı çalışma doğrulanmadı.
+
+Uygulama kaynak commit'i f1019c66911fcfd502809b3dd53db9078625be37. PR 26, https://github.com/xbildirim1-debug/Atmaca-Next/pull/26 . İmzalanan dosya bu kaynakla oluşturulan küçültülmüş release APK'dır. İmza öncesi ve sonrası APK içerikleri karşılaştırıldı. Paket com.atmacanext.v258, sürüm 27.83 (231). Android 13 imza doğrulaması, v2/v3 imzası, 16 KiB hizalama ve 27.82 sertifikasıyla eşleşme kontrol edildi. 27.82 üzerine yerinde güncelleme için aynı paket ve imza kullanılır.
+
+APK SHA-256 c3597ff351a0decff710c67485c496835fabb43c52f1436345c8f81b5d2055b5
+Yayın sertifikası SHA-256 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765
+Yerel teslimdeki APK ile GitHub Actions test APK'sı farklı imzalar taşır. Kurulum için yayın imzalı APK'yı kullanın. APK, tam kaynak ve test raporları sohbet teslimi için hazırlandı. GitHub Releases varlıkları ayrıca yayımlanır.
 
 # Atmaca Next 27.82 · 6 Aralık 2026
 
