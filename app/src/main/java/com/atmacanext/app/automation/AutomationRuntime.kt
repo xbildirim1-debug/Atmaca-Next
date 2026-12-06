@@ -1,6 +1,11 @@
 package com.atmacanext.app.automation
 
 import android.view.accessibility.AccessibilityNodeInfo
+import com.atmacanext.app.ai.EditorialText
+import com.atmacanext.app.ai.PublicationProfile
+import com.atmacanext.app.data.settings.ContentPoolStore
+import com.atmacanext.app.data.settings.TweetTextPool
+import com.atmacanext.app.domain.model.Account
 import com.atmacanext.app.domain.model.ScheduledTask
 import com.atmacanext.app.domain.model.TaskType
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -335,6 +340,7 @@ object AutomationController {
     private var poolCursor = 0
     private var tweetLines: List<String> = emptyList()
     private var tweetCursor = 0
+    private var publicationProfile: PublicationProfile? = null
     private var discoverySearchStep = 0
     private var discoverySearchSubmitted = false
     private var discoveryResultAttempts = 0
@@ -417,6 +423,7 @@ object AutomationController {
         contents: List<String> = listOfNotNull(task.contentText),
         initialUnfollowReverts: Int = 0,
         delegateCycleWait: Boolean = false,
+        publicationAccount: Account? = null,
     ): Boolean {
         val current = _state.value
         if (current.taskId != null && current.status !in terminalStatuses()) return false
@@ -441,6 +448,11 @@ object AutomationController {
         val session = UUID.randomUUID().toString()
         activeSessionToken = session
         activeTask = task
+        publicationProfile = if (task.type == TaskType.TEXT_TWEET && task.contentText.isNullOrBlank()) {
+            publicationAccount?.takeIf { it.id == task.accountId }?.let { account ->
+                serviceRef?.get()?.let { TweetTextPool.publication(it, account) }
+            }
+        } else null
         preparedContents = contents.filter(String::isNotBlank).ifEmpty { listOfNotNull(task.contentText) }
         poolLines = if (task.type == TaskType.COMMENT_QUOTE_TARGETS) {
             serviceRef?.get()?.let { com.atmacanext.app.data.settings.ReplyTextPool.lines(it) }.orEmpty()
@@ -1242,6 +1254,7 @@ object AutomationController {
             }
             TaskType.ACCOUNT_ENGAGEMENT -> openPeerProfile(service)
             TaskType.TEXT_TWEET -> {
+                if (!preparePoolTweet(service)) return
                 // Çekmece kapanınca alttaki ana sayfa duruyor. Home intent burada
                 // X'i baştan açıp ilk saniyede sağa sola sıçratıyordu.
                 moveStage(XFlowStage.OPEN_COMPOSER, "Ana sayfadaki + ile gönderi açılıyor")
@@ -3248,7 +3261,9 @@ object AutomationController {
         if (current.taskType == TaskType.TEXT_TWEET) {
             if (tweetLines.isNotEmpty()) {
                 val used = ReplyTextPoolPolicy.slot(tweetCursor, tweetLines.size) + 1
-                tweetCursor = com.atmacanext.app.data.settings.TweetTextPool.advance(service, requireNotNull(activeTask).accountId)
+                val id = requireNotNull(activeTask).accountId
+                TweetTextPool.noteForm(service, id, EditorialText.question(currentCycleContent()))
+                tweetCursor = TweetTextPool.advance(service, id, afterIndex = tweetCursor)
                 if (tweetCursor >= tweetLines.size) {
                     tweetLines = com.atmacanext.app.data.settings.TweetTextPool.lines(service, requireNotNull(activeTask).accountId)
                 }
@@ -3257,6 +3272,7 @@ object AutomationController {
             com.atmacanext.app.data.settings.AccountPulse.noteTweet(service, current.username)
             if (cycleTargetReached(next)) finishCycleOrTask(service, "Döngüde ${current.perCycleLimit} doğrulanmış işlem tamamlandı")
             else {
+                if (!preparePoolTweet(service)) return
                 val content = currentCycleContent()
                 moveStage(XFlowStage.OPEN_COMPOSER, "Sıradaki tweet hazırlanıyor")
                 if (!service.launchXComposer(content, null)) fail("Sıradaki tweet açılamadı")
@@ -4177,6 +4193,21 @@ object AutomationController {
 
     private fun cycleTargetReached(progress: Int = _state.value.verifiedCount): Boolean =
         progress - cycleStartProgress >= _state.value.perCycleLimit || progress >= _state.value.limit
+
+    private fun preparePoolTweet(service: AtmacaAccessibilityService): Boolean {
+        val profile = publicationProfile ?: return true
+        val id = requireNotNull(activeTask).accountId
+        tweetLines = TweetTextPool.lines(service, id)
+        val credits = if (profile.news) ContentPoolStore.historyCredits(service, id, tweetLines) else emptyMap()
+        val index = profile.nextIndex(tweetLines, TweetTextPool.cursor(service, id), credits, TweetTextPool.sentQuestions(service, id))
+        if (index == null) {
+            val needed = if (profile.news) "kaynaklı tarihsel tweet" else "yayın diline uygun bildirme cümlesi"
+            pause("Havuzda $needed bulunamadı. Pilot’tan bu hesap için yeni tweet hazırla.")
+            return false
+        }
+        tweetCursor = index
+        return true
+    }
 
     private fun currentCycleContent(): String {
         if (_state.value.taskType == TaskType.TEXT_TWEET && tweetLines.isNotEmpty()) {

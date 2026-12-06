@@ -23,7 +23,7 @@ class PilotAccountPool27_91Test {
     private val app get() = RuntimeEnvironment.getApplication()
     private val pool = ContentPool.TWEET
     private fun account(id: String) = Account(id, "@$id", id, "", "", "", 0, AccountAccent.BLUE)
-    private fun theme(name: String) = JSONObject().put("konsept", name).toString()
+    private fun theme(name: String) = JSONObject().put("konsept", name).put("dil", "tr").put("haber", false).toString()
 
     @Test fun eachSelectedAccountGetsExactNewCountWithOnlyItsOwnEvidence() = runBlocking {
         val topics = mapOf(account("kahve") to "çekirdek", account("kayak") to "pist")

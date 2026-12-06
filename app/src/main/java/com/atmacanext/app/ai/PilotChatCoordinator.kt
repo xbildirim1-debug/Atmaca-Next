@@ -240,7 +240,10 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
             }
             PilotTool.POOLS -> { refreshCounts(); "Tweet havuzunda ${_state.value.poolCount} kayıt var." }
             PilotTool.SHOW_POOL -> withContext(Dispatchers.IO) {
-                PilotProgramPolicy.show(ContentPool.TWEET, ContentPoolStore.lines(app, ContentPool.TWEET, accountId), action.count ?: 5)
+                val all = ContentPoolStore.lines(app, ContentPool.TWEET, accountId)
+                val sources = ContentPoolStore.historyCredits(app, accountId, all.takeLast((action.count ?: 5).coerceIn(1, 20)))
+                val preview = all.map { line -> sources[line]?.let { "$line\nKaynak · ${it.link}" } ?: line }
+                PilotProgramPolicy.show(ContentPool.TWEET, preview, action.count ?: 5)
             }
             PilotTool.TASKS -> AppServices.repository.tasks.first().let { tasks ->
                 if (tasks.isEmpty()) "Kayıtlı program görevi yok. Görevler bölümünden görev ekleyebilirsin."
@@ -315,29 +318,44 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
                 val accounts = AppServices.repository.snapshotAccountDomains().filter { it.id in ids }
                 require(accounts.size == ids.size) { "Seçilen hesaplardan biri artık kayıtlı değil." }
                 val model = AppServices.settings.settings.first().geminiModel
-                say(false, "${accounts.size} hesap için hesap başına $count tweet hazırlanıyor.")
+                say(false, "${accounts.size} hesap için hesap başına $count havuz kaydı hazırlanıyor.")
                 for (account in accounts) {
                     ensureActive()
                     owner = account.username
                     val context = withContext(Dispatchers.IO) { TweetTextPool.generationContext(app, account) }
                     _state.update { s -> s.copy(generation = s.generation?.copy(owner = owner, ownerSaved = 0, concept = "")) }
+                    var edition: PublicationProfile? = null
+                    val usedPages = ContentPoolStore.historyCredits(app, account.id, context.pool).values.map { it.pageId }.toMutableSet()
+                    var credits = emptyMap<String, HistoryCredit>()
                     val result = AccountTweetWriter.generate(context, count, action.concept,
                         infer = { prompt -> withGeminiRetry { AppServices.contentService.inferAccountConcept(prompt, model) } },
+                        onProfile = { profile ->
+                            edition = profile
+                            TweetTextPool.rememberPublication(app, account.id, profile)
+                            val format = if (profile.news) "tarihe yön veren olaylar" else "tweet"
+                            say(false, "$owner · Yayın dili ${profile.language} · $format")
+                        },
                         onConcept = { concept ->
-                            TweetTextPool.setAutoConcept(app, account.id, concept)
                             _state.update { s -> s.copy(generation = s.generation?.copy(concept = concept)) }
                             val label = if (context.hasContent) "Yayın konsepti" else "Önerilen yayın konsepti"
                             say(false, "$owner · $label\n$concept")
                         },
                         produce = { brief, wanted, batch, avoid ->
-                            withGeminiRetry { AppServices.contentService.generateTweetBatch(brief, wanted, batch, avoid, model) }
+                            val profile = requireNotNull(edition)
+                            if (profile.news) {
+                                val drafts = HistoricalTweets.batch(profile, action.concept, wanted, batch, usedPages, avoid,
+                                    ask = { prompt -> withGeminiRetry { AppServices.contentService.historicalResponse(prompt, model) } })
+                                credits = drafts.associate { it.text to it.credit }
+                                drafts.map { it.text }
+                            } else withGeminiRetry { AppServices.contentService.generateTweetBatch(brief, wanted, batch, avoid, model) }
                         },
                         save = { id, values ->
                             currentCoroutineContext().ensureActive()
                             // Once committed, count this batch even when Stop is pressed during the disk write.
                             withContext(NonCancellable) {
-                                val added = withContext(Dispatchers.IO) { ContentPoolStore.append(app, pool, values, id) }
+                                val added = withContext(Dispatchers.IO) { ContentPoolStore.appendCredited(app, pool, values, id, credits) }
                                 if (added.isNotEmpty()) {
+                                    added.mapNotNull { credits[it]?.pageId }.let(usedPages::addAll)
                                     saved += added.size
                                     val concept = _state.value.generation?.concept.orEmpty()
                                     app.getSharedPreferences("pilot_agent_$id", Context.MODE_PRIVATE).edit()
@@ -351,18 +369,19 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
                                 added
                             }
                         }, progress = { _, _ -> })
-                    say(false, "$owner · ${result.saved}/$count yeni tweet hesabın havuzuna kaydedildi.")
+                    val unit = if (edition?.news == true) "tarihsel tweet" else "yeni tweet"
+                    say(false, "$owner · ${result.saved}/$count $unit hesabın havuzuna kaydedildi.")
                 }
                 lastApiFailure = null
                 if (accountId in ids) memory.edit().putString("last_receipt", "GENERATE: ${pool.title}, $count tweet").apply()
-                say(false, "Gemini üretimi tamamlandı. $saved/$total tweet kaydedildi.")
+                say(false, "Gemini üretimi tamamlandı. $saved/$total kayıt havuza eklendi.")
                 runCatching { AppServices.repository.log("INFO", "PILOT_ACTION", null, null, "Havuz üretimi tamamlandı", "hesap=${ids.size}; kaydedilen=$saved") }
             } catch (cancelled: CancellationException) {
-                say(false, "Üretim durduruldu. $saved/$total tweet kaydedildi.")
+                say(false, "Üretim durduruldu. $saved/$total kayıt havuza eklendi.")
                 throw cancelled
             } catch (error: Exception) {
                 if (error is GeminiApiException && error.statusCode == 429) lastApiFailure = error.message
-                say(false, "Üretim tamamlanamadı. $owner · ${error.message.orEmpty().take(360)} Toplam $saved/$total tweet kaydedildi.")
+                say(false, "Üretim tamamlanamadı. $owner · ${error.message.orEmpty().take(360)} Toplam $saved/$total kayıt havuza eklendi.")
             } finally {
                 busyPools.removeAll(ids)
                 _state.update { it.copy(generation = it.generation?.copy(active = false)) }

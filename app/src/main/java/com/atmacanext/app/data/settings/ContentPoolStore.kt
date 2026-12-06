@@ -1,6 +1,7 @@
 package com.atmacanext.app.data.settings
 
 import android.content.Context
+import com.atmacanext.app.ai.HistoryCredit
 import com.atmacanext.app.ai.ContentPool
 import com.atmacanext.app.ai.PilotPoolPolicy
 import com.atmacanext.app.ai.TweetPoolPolicy
@@ -54,16 +55,32 @@ object ContentPoolStore {
         changes.value += 1
         return values.size
     }
-    @Synchronized fun append(context: Context, pool: ContentPool, values: List<String>, accountId: String? = null): List<String> {
+    internal fun historyCredits(context: Context, id: String, lines: List<String>): Map<String, HistoryCredit> {
+        val data = prefs(context, id)
+        return buildMap {
+            for (line in lines) {
+                val raw = data.getString("history:$line", null) ?: continue
+                val page = raw.substringAfter(':').toIntOrNull() ?: continue
+                put(line, HistoryCredit(raw.substringBefore(':'), page))
+            }
+        }
+    }
+    @Synchronized fun append(context: Context, pool: ContentPool, values: List<String>, accountId: String? = null): List<String> =
+        appendCredited(context, pool, values, accountId, emptyMap())
+
+    @Synchronized internal fun appendCredited(context: Context, pool: ContentPool, values: List<String>, accountId: String?,
+                                               credits: Map<String, HistoryCredit>): List<String> {
         val p = prefs(context, accountId); val merged = TweetPoolPolicy.merge(lines(context, pool, accountId), values)
         if (merged.added.isEmpty()) return emptyList()
-        check(p.edit().putString("${pool.name}.lines", merged.lines.joinToString("\n")).putInt("${pool.name}.count", merged.lines.size)
+        val edit = p.edit()
+        for (line in merged.added) credits[line]?.let { edit.putString("history:$line", "${it.language}:${it.pageId}") }
+        check(edit.putString("${pool.name}.lines", merged.lines.joinToString("\n")).putInt("${pool.name}.count", merged.lines.size)
             .remove("undo").putLong("revision", p.getLong("revision", 0) + 1).commit()) { "Metinler kaydedilemedi" }
         changes.value += 1
         return merged.added
     }
-    @Synchronized fun advance(context: Context, pool: ContentPool, accountId: String? = null): Int {
-        val size = if (accountId == null) lines(context, pool).size else count(context, pool, accountId); val next = ReplyTextPoolPolicy.slot(cursor(context, pool, accountId) + 1, size)
+    @Synchronized fun advance(context: Context, pool: ContentPool, accountId: String? = null, afterIndex: Int? = null): Int {
+        val size = if (accountId == null) lines(context, pool).size else count(context, pool, accountId); val next = ReplyTextPoolPolicy.slot((afterIndex ?: cursor(context, pool, accountId)) + 1, size)
         val p = prefs(context, accountId)
         if (accountId != null) {
             check(positions(context, accountId).edit().putLong("$pool.epoch", p.getLong("$pool.epoch", 0))
