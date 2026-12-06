@@ -1,3 +1,21 @@
+Atmaca Next 27.85 · 6 Aralık 2026
+
+16.05 cihaz günlüğünde hedef gönderi açıldı ve aşağı kaydırma tamamlandı. Kaydın devamında ana gönderinin paylaşım düğmesi okunamadığı için görev durakladı. Videoda zaman ve görüntüleme metninin altında yanıt, yeniden gönder, beğeni, kaydet ve paylaş ikonları görünüyor. Telefonun o andaki erişilebilirlik ağacı kayıtta yok.
+
+Bağlantı görevi X’in düğme etiketlerini, tıklama açıklamalarını ve seçili durumlarını okur. Android 11 ve üzerinde ana gönderinin süre, yorum ayırıcıları veya medya sınırlarıyla belirlenen bölümündeki beş ikonun görüntüsü de okunabilir. Tıklama yeri o an görülen ikonun merkezidir. Pencere veya satır konumu değişince eski görüntü geçersizleşir. Kısmen örtülü, eksik veya sırası farklı ikonlar görsel tıklama üretmez. Satır görünüyorsa işlem yerinde yapılır. Uzun içerik görünür işlem alanına kadar kaydırılabilir.
+
+ID ile sınırlandırılmış X aramasındaki tek sonuç, ayrıntıdaki yazar/metin ve numarayla tutarlı tarih/dakika ile karşılaştırılır. Bu eşleşme kurulamadığında ana gönderinin kalıcı bağlantısı veya paylaşım önizlemesinde ID doğrulaması kullanılır. Açıkça farklı bir bağlantı bulunursa etkileşim başlamaz. İşlem sırası kaydetme, beğeni ve yeniden göndermedir. Seçili duruma geçen işlem tekrar tıklanmaz. Yeniden gönderme menüsünde “Yeniden gönder” seçilir ve sonuç satırdan doğrulanır.
+
+Değişen akış LinkedPostEngagement, LinkedPostViewport, LinkedFeedCard, TweetEngagementEvidence, NodeSnapshot, AutomationRuntime ve AtmacaAccessibilityService içindedir. LinkedToolbarIcons ve LinkedToolbarCapture görsel okumayı ve güncelliğini yönetir. Test için videodan yalnızca ikon satırı kırpıldı. Derlenen simge okuyucu, kaydın 24,9 ile 30,0 saniyeleri arasındaki altı ayrı karede beş simgeyi de tanıdı. Bu kontrol ekrandaki dokunmaların cihazda gerçekleştiğini göstermez. Regresyonlar farklı çözünürlükleri, açık/koyu renkleri, dolu ve seçili ikonları, kaydırmadan işlem yapmayı, yorum sınırını ve yanlış paylaşılan bağlantıyı kapsar.
+
+Uygulamanın kaynak commit’i 72199bc7e3690c19363e5cbe1440fcec21914a4f. Dal fix/27.85-gonderi-ikonlari. Ana dala aktarım kaydı https://github.com/xbildirim1-debug/Atmaca-Next/pull/28
+1081 test geçti. Bunların 10 tanesi bu sürümün yeni testleridir. Lint 0 hata ve 68 uyarı bildirdi. Her iki eski v5 şeması için geçiş testi başarılı. Fiziksel telefon bağlı değildi. Yeni sürümün canlı X üzerinde dokunma sonuçları doğrulanmadı.
+
+Kurulum dosyası com.atmacanext.v258, sürüm 27.85 (233). Android 13 için imza, v2 ve v3 imza şemaları, sıkıştırılmış dosyaların bütünlüğü, manifest ve 16 KiB hizalama doğrulandı. APK 27.84 ile aynı yayın sertifikasını taşıyor. APK ve kaynak kodunu, test raporlarını ve bu notları içeren tam paket sohbetten indirilebilir. GitHub Releases yüklemesi bekliyor.
+
+APK SHA-256 577ccdff876838fadc3488a173f4ea517d3929ffabe80397e3dd7ccfb3c94718
+Yayın sertifikası SHA-256 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765
+
 Atmaca Next 27.84 · 6 Aralık 2026
 
 13.33 cihaz günlüğünde hesap doğrulandı, HTTPS ve yerel bağlantı istekleri iletildi. İlk deneme X ana akışında durakladı. İkinci denemenin kaydı MIUI ana ekranı ve Atmaca görüldüğünde bitiyor. Gönderilen videoda “Sana özel” akışındaki video ve alıntı kartı görünüyor. Bu kayıtta hedef gönderinin açıldığına dair kanıt yok.

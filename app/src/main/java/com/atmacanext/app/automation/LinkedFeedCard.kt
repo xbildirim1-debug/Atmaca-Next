@@ -1,8 +1,8 @@
 package com.atmacanext.app.automation
 
-/** Feed text is used for opening and continuity. Only a post permalink proves the post number. */
+/** Bind an opened detail to the author and caption of the result X displayed. */
 internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val permalink: PostLink?,
-                                  private val feedAuthor: String, private val truncated: Boolean) {
+                                  private val feedAuthor: String, private val truncated: Boolean, val soleSearchResult: Boolean = false) {
     fun matchesOpenedAuthor(handle: String) = if (truncated) handle.startsWith(feedAuthor) else handle == feedAuthor
 
     fun bodyVisible(nodes: List<NodeSnapshot>, header: CommentDetailEvidence.Header): Boolean {
@@ -82,7 +82,8 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
                 val prefix = normalized(n.text ?: n.contentDescription.orEmpty())
                     .substringBefore("daha fazlasını göster").substringBefore("show more").trimEnd(' ', '.', '…').take(60)
                 if (prefix.isBlank() || !n.enabled) return@mapIndexedNotNull null
-                LinkedFeedCard(body, prefix, links.firstOrNull(), row.author, row.authorTruncated)
+                LinkedFeedCard(body, prefix, links.firstOrNull(), row.author, row.authorTruncated,
+                    soleSearchResult = exactSearch && rows.size == 1 && !row.authorTruncated && row.bodyIndex != null && prefix.length >= 16)
             }
             return candidates.filter { it.permalink?.id == link.id }.singleOrNull() ?: if (exactSearch) candidates.firstOrNull() else candidates.singleOrNull()
         }

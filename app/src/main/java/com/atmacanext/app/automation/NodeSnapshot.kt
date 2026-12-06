@@ -16,9 +16,11 @@ data class NodeSnapshot(
     val checked: Boolean = false,
     val editable: Boolean = false,
     val visible: Boolean = true,
+    val clickLabel: String? = null,
+    val stateLabel: String? = null,
 )
 
-fun AccessibilityNodeInfo.toSnapshot(): NodeSnapshot {
+fun AccessibilityNodeInfo.toSnapshot(readActionLabels: Boolean = false): NodeSnapshot {
     val rect = Rect()
     getBoundsInScreen(rect)
     return NodeSnapshot(
@@ -34,5 +36,7 @@ fun AccessibilityNodeInfo.toSnapshot(): NodeSnapshot {
         checked = isChecked,
         editable = isEditable,
         visible = isVisibleToUser,
+        clickLabel = if (readActionLabels && isClickable) actionList.firstOrNull { it.id == AccessibilityNodeInfo.ACTION_CLICK }?.label?.toString() else null,
+        stateLabel = if (readActionLabels && android.os.Build.VERSION.SDK_INT >= 30) stateDescription?.toString() else null,
     )
 }
