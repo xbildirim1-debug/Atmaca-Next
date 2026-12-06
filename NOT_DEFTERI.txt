@@ -1,3 +1,23 @@
+Atmaca Next 27.91 · 6 Aralık 2026
+
+Başlangıç sürümü, kullanıcının telefonda başarılı bulduğu 27.90. Ana dalın başlangıç commit'i 0b8bd644aa6347d117c0df6f7e503d0436754e6f.
+
+Pilot ekranındaki “Havuza tweet hazırla” ile bir veya daha çok kayıtlı hesap seçilir ve hesap başına 1–1000 yeni tweet istenir. Örneğin iki hesaba 10'ar tweet için hedef 20 yeni kayıttır. Sohbette “Her hesaba 10’ar tweet hazırla” bütün kayıtlı hesapları, “@hesap için 10 tweet hazırla” ilgili hesabı hedefler. “Havuzuma 10 tweet ekle” seçili hesap için çalışır. Hesap ayarlarında da isteğe bağlı bir konsept tercihi kaydedilebilir.
+
+AccountSyncController, doğrulanan kendi profilinde PilotProfileContent ile okunabilen biyografiyi ve yalnız hesap yazarının görünen gönderi metinlerini alır. TweetTextPool bu bilgileri ve belirlenen konsepti hesap kimliğine göre saklar. GeminiContentService, cihazda kayıtlı anahtar ve modelle konsepti ve taslakları üretir. AccountTweetWriter, hesap için en fazla 8 profil gönderisi ve son 12 havuz örneğiyle birlikte profil bilgisini, kayıtlı tercihleri, dili ve üslubu kullanır. İçerik örneği veya tercih bulunmadığında Pilot seçtiği fikri öneri olarak gösterir. Eski kurulumlarda profil örnekleri bir sonraki normal hesap taramasında edinilebilir.
+
+PilotChatCoordinator her seçili hesabı kendi kimliğiyle işler ve gerçek eklenen adedi gösterir. Üretim mevcut kayıtların sonuna eklenir. Tekrarlar ve uzun metinler elenir, eksik adetler yeni partilerle tamamlanır. Kesinti ve kota hatasında tamamlanan kayıtlar ve hesaplara ait sayaçlar korunur. PilotScreen, AccountPublishingSettings ve PilotIntentPolicy ekran ve sohbet girişlerini bu hesap seçimine bağlar. Uygulamada tweet yayımlamak ayrı bir görevdir.
+
+Android 13 birim testindeki iki farklı konseptli hesaba, tekrar ve uzun metin içeren örnek API yanıtlarından hesap başına 53 yeni tweet kaydedildi. Testler boş profili, eksik konsept yanıtını, seçim ve adet ayrımını, iptali, kota sonrasında saklanan ilk 50 kaydı ve profilde başka bir yazarın metninin elenmesini kapsıyor. PilotAccountPool27_91Test içinde 8 test, tüm projede 1135 test geçti. Lint 0 hata ve 71 uyarı bildirdi. Her iki eski v5 şema geçişi de doğrulandı. Fiziksel telefonda kişisel Gemini anahtarıyla üretim bu ortamda denenmedi.
+
+Paket com.atmacanext.v258, sürüm kodu 239. APK önceki 27.90 ile aynı yayın sertifikasıyla imzalandı. Android 13 imzası ve ZIP hizalaması denetlendi.
+APK kaynak commit'i 36591023de95ea6fe4d1afd652ce0a18bd460179
+Çalışma dalı feat/27.91-pilot-hesap-havuzu
+Ana dala aktarım kaydı https://github.com/xbildirim1-debug/Atmaca-Next/pull/34
+APK SHA-256 f5276302e261015e2d54f4fade259016969922a110f650115d0258f3827dd70f
+Yayın sertifikası SHA-256 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765
+APK ve kaynakları içeren tam paket sohbetten teslim edilir. GitHub Releases'e dosya yükleme oturumu bulunmuyor.
+
 Atmaca Next 27.90 · 6 Aralık 2026
 
 19.28 denemesinde hedef gönderi bulundu. Kaydet 19:28:58.236'da, Beğen 19:28:59.895'te kabul edildi. Videoda kalp pembe oldu. 19:29:00.738'den itibaren LIKE sonucunu bekleyen görev 0 ikon okudu. 19:29:07.887'de durakladı. Bu oturumda çift oka dokunma veya yeniden gönderme menüsünü açma kaydı yok. Kullanıcının ayrı ekran görüntüsü alttaki iki seçeneğin adını ve sırasını gösteriyor.
