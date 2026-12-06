@@ -8,8 +8,8 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
 
     enum class Caption { UNREADABLE, MATCH, DIFFERENT }
 
-    fun caption(nodes: List<NodeSnapshot>, header: CommentDetailEvidence.Header): Caption {
-        val top = nodes[header.index].bounds.top
+    fun caption(nodes: List<NodeSnapshot>, header: CommentDetailEvidence.Header?): Caption {
+        val top = header?.let { nodes[it.index].bounds.top } ?: 0
         if (timestampOnly) return Caption.UNREADABLE
         val end = minOf(LinkedPostViewport.composerTop(nodes), LinkedPostViewport.splitReplyTop(nodes, header, Int.MAX_VALUE),
             nodes.filter { n -> LinkedPostViewport.inContent(n, Int.MAX_VALUE) && n.bounds.top > top && (LinkedPostViewport.footer(n) ||
@@ -55,7 +55,7 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
             val n = nodes[i]
             LinkedPostViewport.inContent(n, bodyTop) && n.bounds.bottom <= bodyTop &&
                 labels(n).any { '@' in it && TweetContentEvidence.header(it) == null &&
-                    CommentDetailEvidence.headerHandle(it)?.let(::matchesOpenedAuthor) == true }
+                    CommentDetailEvidence.headerHandle(it) != null }
         }
         val index = handles.minByOrNull { nodes[it].bounds.height() }
         if (index != null && handles.all { i ->
@@ -63,7 +63,7 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
             val b = nodes[i].bounds
             b.top < a.bottom && a.top < b.bottom
         }) {
-            val handle = labels(nodes[index]).filter { '@' in it }.mapNotNull(CommentDetailEvidence::headerHandle).first(::matchesOpenedAuthor)
+            val handle = labels(nodes[index]).filter { '@' in it }.mapNotNull(CommentDetailEvidence::headerHandle).first()
             return CommentDetailEvidence.Header(handle, index)
         }
         val row = FeedRowEvidence.rows(nodes, includePinned = true, useIdentityCache = false)

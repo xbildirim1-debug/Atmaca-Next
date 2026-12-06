@@ -505,6 +505,17 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         return android.graphics.Bitmap.createBitmap(source, left, top, width, height)
     }
 
+    internal fun tapPostControl(root: AccessibilityNodeInfo?, node: AccessibilityNodeInfo?, observed: NodeSnapshot): Boolean {
+        if (!observed.visible || !observed.enabled || TweetEngagementEvidence.shareControl(observed)) return false
+        if (observed.viewId == LinkedToolbarIcons.ROW_ID) {
+            val current = rootInActiveWindow ?: return false
+            if (root == null || current.windowId != root.windowId || current.packageName?.toString() != X_PACKAGE) return false
+            val box = observed.bounds
+            return !box.isEmpty && GestureClick.gestureTapAt(this, box.exactCenterX(), box.exactCenterY())
+        }
+        return node != null && node.isVisibleToUser && node.isEnabled && GestureClick.clickNodeOnly(this, node)
+    }
+
     /** Toolbar rectangles already use display coordinates, including the system bars. */
     @androidx.annotation.RequiresApi(30)
     internal fun capturePostToolbar(area: android.graphics.Rect, onDone: (List<NodeSnapshot>) -> Unit) {
@@ -521,7 +532,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
                         try {
                             if (!android.graphics.Rect(0, 0, full.width, full.height).contains(area)) return@runCatching emptyList()
                             val crop = android.graphics.Bitmap.createBitmap(full, area.left, area.top, area.width(), area.height())
-                            try { LinkedToolbarIcons.read(crop, area) } finally { if (crop !== full) crop.recycle() }
+                            try { LinkedToolbarIcons.read(crop, area, allowActionTrio = true) } finally { if (crop !== full) crop.recycle() }
                         } finally { full.recycle() }
                     }
                     finish(result.getOrDefault(emptyList()))
