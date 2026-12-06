@@ -6,21 +6,29 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
                                   val timestampOnly: Boolean = false) {
     fun matchesOpenedAuthor(handle: String) = if (truncated) handle.startsWith(feedAuthor) else handle == feedAuthor
 
-    fun bodyVisible(nodes: List<NodeSnapshot>, header: CommentDetailEvidence.Header): Boolean {
+    enum class Caption { UNREADABLE, MATCH, DIFFERENT }
+
+    fun caption(nodes: List<NodeSnapshot>, header: CommentDetailEvidence.Header): Caption {
         val top = nodes[header.index].bounds.top
-        if (timestampOnly) return false
+        if (timestampOnly) return Caption.UNREADABLE
         val end = minOf(LinkedPostViewport.composerTop(nodes), LinkedPostViewport.splitReplyTop(nodes, header, Int.MAX_VALUE),
-            nodes.filter { n -> n.visible && n.bounds.top > top && (LinkedPostViewport.footer(n) ||
+            nodes.filter { n -> LinkedPostViewport.inContent(n, Int.MAX_VALUE) && n.bounds.top > top && (LinkedPostViewport.footer(n) ||
                 labels(n).any { TweetContentEvidence.header(it) != null || XUiVocabulary.normalize(it) in replyLabels } ||
                 n.viewId?.substringAfterLast('/') in setOf("quoted_tweet", "quoted_status", "quote_tweet")) }
                 .minOfOrNull { it.bounds.top } ?: Int.MAX_VALUE)
-        val lines = nodes.filter { it.visible && !it.editable && it.bounds.top >= top && it.bounds.bottom <= end }
+        val lines = nodes.filter { LinkedPostViewport.inContent(it, end) && it.bounds.top >= top && it.bounds.bottom <= end }
             .sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
-        if (lines.any { n -> labels(n).any { captionStarts(it) } }) return true
+        if (lines.any { n -> labels(n).any(::captionStarts) }) return Caption.MATCH
         val parts = lines.filter { n -> n.viewId?.substringAfterLast('/') == "tweet_text" ||
             n.className?.endsWith("TextView") == true }.mapNotNull { n -> (n.text ?: n.contentDescription)?.let(::normalized) }
             .filter(String::isNotBlank).distinct()
-        return parts.indices.any { captionStarts(parts.drop(it).joinToString(" ")) }
+        if (parts.indices.any { captionStarts(parts.drop(it).joinToString(" ")) }) return Caption.MATCH
+        val tagged = lines.filter { it.viewId?.substringAfterLast('/') == "tweet_text" }
+            .mapNotNull { it.text?.let(::normalized) }.filter(String::isNotBlank)
+        // Only an independently readable primary text can contradict the clicked card.
+        val distinctText = tagged.any { it.length >= 16 && it.split(' ').size >= 3 } &&
+            tagged.none { prefix.contains(it) || it.contains(prefix) }
+        return if (distinctText) Caption.DIFFERENT else Caption.UNREADABLE
     }
 
     private fun captionStarts(text: String): Boolean {
@@ -38,18 +46,24 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
                     val text = normalized(raw)
                     captionStarts(raw) || firstWords.length >= 8 && (text == firstWords || text.startsWith("$firstWords "))
                 } ||
-                    n.viewId?.substringAfterLast('/') in primaryContentIds)
-        }.minOfOrNull { it.bounds.top } ?: return null
-        if (nodes.any { n -> n.visible && n.bounds.top < bodyTop && (LinkedPostViewport.footer(n) ||
+                    n.viewId?.substringAfterLast('/') in primaryContentIds || LinkedPostViewport.videoSurface(n))
+        }.minOfOrNull { it.bounds.top } ?: LinkedPostViewport.marker(nodes, LinkedPostViewport.composerTop(nodes),
+            allowViewsOnly = false)?.bounds?.top ?: return null
+        if (nodes.any { n -> LinkedPostViewport.inContent(n, bodyTop) && (LinkedPostViewport.footer(n) ||
                 labels(n).any { XUiVocabulary.normalize(it).substringBefore(',') in replyLabels }) }) return null
         val handles = nodes.indices.filter { i ->
             val n = nodes[i]
-            n.visible && !n.editable && n.bounds.bottom <= bodyTop &&
-                labels(n).any { it.trim().startsWith("@") && AccountSwitcherInspector.dedicatedHandle(it)?.let(::matchesOpenedAuthor) == true }
+            LinkedPostViewport.inContent(n, bodyTop) && n.bounds.bottom <= bodyTop &&
+                labels(n).any { '@' in it && TweetContentEvidence.header(it) == null &&
+                    CommentDetailEvidence.headerHandle(it)?.let(::matchesOpenedAuthor) == true }
         }
-        if (handles.size == 1) {
-            val index = handles.single()
-            val handle = labels(nodes[index]).mapNotNull(AccountSwitcherInspector::dedicatedHandle).first(::matchesOpenedAuthor)
+        val index = handles.minByOrNull { nodes[it].bounds.height() }
+        if (index != null && handles.all { i ->
+            val a = nodes[index].bounds
+            val b = nodes[i].bounds
+            b.top < a.bottom && a.top < b.bottom
+        }) {
+            val handle = labels(nodes[index]).filter { '@' in it }.mapNotNull(CommentDetailEvidence::headerHandle).first(::matchesOpenedAuthor)
             return CommentDetailEvidence.Header(handle, index)
         }
         val row = FeedRowEvidence.rows(nodes, includePinned = true, useIdentityCache = false)

@@ -32,9 +32,13 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     private var feedCard: LinkedFeedCard? = null
     private var candidateWindow: Int? = null
     private var candidateAuthor: String? = null
-    private var searchCaptionMatched = false
+    private var caption = LinkedFeedCard.Caption.UNREADABLE
     private var cardConfirmed = false
     private var firstDetailAt = 0L
+    private var blockedIdentitySince: Long? = null
+    private var decision: String? = null
+    private var loggedDecision: String? = null
+    fun nextDecisionLog(): String? = decision?.takeIf { it != loggedDecision }?.also { loggedDecision = it }
     private var headerNeedsNoFollow = false
     private var dragSince: Long? = null
     fun dragStarted(now: Long) { dragSince = now }
@@ -127,7 +131,9 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         return lookup.read(nodes, XScreen.HOME, now)
     }
 
-    fun read(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?, now: Long): Step {
+    fun read(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?, now: Long,
+             visualPending: Boolean = false): Step {
+        decision = null
         outsideHostSince = null
         timeout(now, screen.name)?.let {
             if (search != null && feedCard == null && requestedRoute == null && windowId != null &&
@@ -254,7 +260,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         val needsProof = searchTried || card != null || candidateWindow != null || header == null || link.author == null && explicitLinks.isEmpty()
         if (!reachedPost && needsProof) {
             if (card == null && candidateWindow == null && now - dispatchedAt < 600L) return Step.Wait
-            inspectDetail(card, nodes, header, windowId, explicitLinks.isNotEmpty(), now)?.let { return it }
+            inspectDetail(card, nodes, header, windowId, explicitLinks.isNotEmpty(), now, visualPending)?.let { return it }
         }
         if (headerChecked && header != null && header.handle != author) return Step.Wait
         if (alreadyReposted) return Step.Done
@@ -287,7 +293,9 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         val row = mainRow(nodes, boundary, header != null)
         val control = row?.control(sequence[position])
         if (control == null) {
-            if (pending) return Step.Wait
+            decision = "işlem=${sequence[position]} pencere=$windowId satır=${row != null} " +
+                "yorumSınırı=${boundary.takeIf { it != Int.MAX_VALUE }} görselBekleniyor=$visualPending sonuçBekleniyor=$pending"
+            if (pending || visualPending) return Step.Wait
             if (position > 0 || boundary != Int.MAX_VALUE || row?.fullyVisibleToolbar == true) return Step.Wait
             val fingerprint = LinkedPostViewport.position(nodes)
             unchanged = if (lastViewport == fingerprint) unchanged + 1 else 0
@@ -314,7 +322,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     }
 
     private fun inspectDetail(card: LinkedFeedCard?, nodes: List<NodeSnapshot>, header: CommentDetailEvidence.Header?,
-                            windowId: Int, explicit: Boolean, now: Long): Step? {
+                            windowId: Int, explicit: Boolean, now: Long, visualPending: Boolean): Step? {
         if (candidateWindow != null && candidateWindow != windowId)
             return Step.Stop("Gönderi doğrulanırken X penceresi değişti.")
         if (header != null && (link.author != null && header.handle != link.author ||
@@ -325,21 +333,32 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             firstDetailAt = now
             deadline = now + SEARCH_TIMEOUT
         }
-        if (candidateAuthor == null && header != null) {
+        if (header != null) {
             candidateAuthor = header.handle
             headerNeedsNoFollow = CommentDetailEvidence.actionIndex(nodes, header, VerifiedFollowPolicy.plainFollowLabels) == null &&
                 CommentDetailEvidence.actionIndex(nodes, header, subscriptionLabels + XUiVocabulary.followingActions + XUiVocabulary.requestedActions) != null
         }
         val boundary = replyBoundary(nodes, header)
         if (!cardConfirmed) {
-            if (card != null && header != null && card.bodyVisible(nodes, header)) searchCaptionMatched = true
-            val scoped = search != null && card?.soleSearchResult == true && candidateAuthor != null
+            if (card != null && header != null) {
+                val visible = card.caption(nodes, header)
+                if (visible != LinkedFeedCard.Caption.UNREADABLE) caption = visible
+            }
+            val searchCaptionMatched = caption == LinkedFeedCard.Caption.MATCH
+            val fromSearch = search != null && card != null && candidateAuthor != null
+            val single = fromSearch && card?.soleSearchResult == true
+            val named = fromSearch && link.author != null && link.author == candidateAuthor
             val minute = LinkedPostViewport.postMinuteMatch(nodes, minOf(boundary, LinkedPostViewport.composerTop(nodes)), link.id)
-            if (scoped && !explicit && minute == false)
+            // A one-ID, author-scoped query and the Snowflake's local date/minute
+            // independently bind a clipped or fragmentary caption to the primary detail.
+            val byMinute = minute == true && caption != LinkedFeedCard.Caption.DIFFERENT && (named && (single || searchCaptionMatched) ||
+                single && (card?.timestampOnly == true || searchCaptionMatched))
+            val byCaption = single && searchCaptionMatched && (card?.prefix?.length ?: 0) >= 16
+            decision = "kimlik pencere=$windowId tekSonuç=$single hedefYazar=$named yazarOkundu=${candidateAuthor != null} " +
+                "metin=$caption dakika=$minute bağlantı=$explicit yorumSınırı=${boundary.takeIf { it != Int.MAX_VALUE }}"
+            if (fromSearch && !explicit && minute == false)
                 return Step.Stop("Ana gönderinin tarih ve saati hedef gönderiyle eşleşmedi.")
-            cardConfirmed = explicit || card?.permalink?.id == link.id && searchCaptionMatched ||
-                scoped && card != null && (searchCaptionMatched && (card.prefix.length >= 16 || minute == true) ||
-                    card.timestampOnly && minute == true)
+            cardConfirmed = explicit || card?.permalink?.id == link.id && searchCaptionMatched || byMinute || byCaption
         }
         if (cardConfirmed) {
             if (headerNeedsNoFollow && candidateAuthor != null) {
@@ -350,9 +369,13 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             if (header != null || headerChecked) return null
         } else {
             val blocked = boundary != Int.MAX_VALUE || mainRow(nodes, boundary, header != null)?.fullyVisibleToolbar == true
-            if (blocked) return if (now - firstDetailAt < 2300L) Step.Wait
-                else Step.Stop("Ana gönderinin kimliği X ekranında doğrulanamadı. Gönderi ${link.id}.")
-            if (search != null && now - firstDetailAt < 650L) return Step.Wait
+            if (blocked) {
+                val since = blockedIdentitySince ?: now.also { blockedIdentitySince = it }
+                return if (now - since < 2300L) Step.Wait
+                    else Step.Stop("Ana gönderinin kimliği X ekranında doğrulanamadı. Gönderi ${link.id}.")
+            }
+            blockedIdentitySince = null
+            if (visualPending || search != null && now - firstDetailAt < 650L) return Step.Wait
         }
         val frame = LinkedPostViewport.position(nodes)
         identicalProbes = if (frame == lastProbeFrame) identicalProbes + 1 else 0
@@ -391,10 +414,13 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
                 return android.graphics.Rect(viewport.left, maxOf(viewport.top, section - viewport.width() / 5), viewport.right, section)
             // On a short detail the composer can immediately follow the toolbar. Look only
             // below this author's wide media, above the composer and before any reply.
-            if (header == null || boundary != Int.MAX_VALUE || end != composer) return null
-            val mediaBottom = nodes.filter { n -> n.visible && n.bounds.top >= nodes[header.index].bounds.bottom &&
+            if (header == null && !headerChecked || boundary != Int.MAX_VALUE || end != composer) return null
+            val afterHeader = header?.let { nodes[it.index].bounds.bottom } ?: viewport.top
+            val mediaBottom = nodes.filter { n -> n.visible && n.bounds.bottom > afterHeader &&
+                (header == null || n.bounds.top >= afterHeader) &&
                 n.bounds.width() >= viewport.width() * .65 && n.bounds.height() > viewport.width() / 4 &&
-                n.viewId?.substringAfterLast('/') in setOf("tweet_video", "video_player", "tweet_photo", "tweet_image") }
+                (n.viewId?.substringAfterLast('/') in setOf("tweet_video", "video_player", "tweet_photo", "tweet_image") ||
+                    LinkedPostViewport.videoSurface(n)) }
                 .maxOfOrNull { it.bounds.bottom } ?: return null
             if (end - mediaBottom !in viewport.width() / 24..viewport.width() / 3) return null
             return android.graphics.Rect(viewport.left, mediaBottom, viewport.right, end)
@@ -410,7 +436,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         val marker = LinkedPostViewport.marker(nodes, minOf(boundary, composerTop), allowViewsOnly = hasHeader)
         if (marker == null) {
             val section = LinkedPostViewport.sortAndQuotesTop(nodes)
-            if (section != null && section != boundary || section == null && (!hasHeader || boundary != Int.MAX_VALUE)) return null
+            if (section != null && section != boundary || section == null && (!hasHeader && !headerChecked || boundary != Int.MAX_VALUE)) return null
             val end = minOf(section ?: composerTop, composerTop)
             val visual = nodes.indices.filter { nodes[it].viewId == LinkedToolbarIcons.ROW_ID && nodes[it].bounds.bottom <= end }
             return if (visual.size == 5) MainRow(nodes, visual, false) else null
@@ -428,13 +454,13 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     private fun replyBoundary(nodes: List<NodeSnapshot>, header: CommentDetailEvidence.Header?): Int {
         val composer = LinkedPostViewport.composerTop(nodes)
         val screenWidth = nodes.asSequence().filter { it.visible }.maxOfOrNull { it.bounds.right } ?: 0
-        val separator = nodes.asSequence().filter { it.visible && it.bounds.top < composer &&
+        val separator = nodes.asSequence().filter { LinkedPostViewport.inContent(it, composer) &&
             it.bounds.bottom - it.bounds.top in 1..maxOf(96, screenWidth / 3) &&
             labels(it).any { label -> XUiVocabulary.normalize(label).substringBefore(',').trim() in replySections } }
             .minOfOrNull { it.bounds.top } ?: Int.MAX_VALUE
         // The timestamp in reply headers precedes each reply's own toolbar.
         val firstReply = nodes.asSequence().filter { n ->
-            n.visible && !n.editable && n.bounds.top < composer && labels(n).any { text ->
+            LinkedPostViewport.inContent(n, composer) && labels(n).any { text ->
                 val candidate = TweetContentEvidence.header(text)
                 candidate != null && !(candidate.handle == (author ?: candidateAuthor) && header != null &&
                     n.bounds.top <= nodes[header.index].bounds.bottom)

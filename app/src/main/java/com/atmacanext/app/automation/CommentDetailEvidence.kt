@@ -153,7 +153,7 @@ internal object CommentDetailEvidence {
         return null
     }
 
-    private fun headerHandle(raw: String): String? {
+    fun headerHandle(raw: String): String? {
         val text = raw.trim().replace(Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]"), "")
         AccountSwitcherInspector.dedicatedHandle(text)?.let { return it }
         val badge = "(?:doğrulandı|doğrulanmış(?:\\s+hesap)?|verified(?:\\s+account)?)"
