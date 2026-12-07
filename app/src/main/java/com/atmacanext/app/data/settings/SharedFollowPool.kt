@@ -8,12 +8,14 @@ internal data class FollowCandidate(
     val handle: String,
     val reviewedBy: Set<String> = emptySet(),
     val returnsTo: Set<String> = emptySet(),
+    val followsAccounts: Set<String> = emptySet(),
 )
 
 internal data class FollowPoolImport(val added: Int, val duplicates: Int, val invalid: Int)
 
 internal object SharedFollowPool {
-    private const val HEADER = "username,reviewed_by,reported_follow_back"
+    private const val LEGACY_HEADER = "username,reviewed_by,reported_follow_back"
+    private const val HEADER = "$LEGACY_HEADER,new_follower_of"
     private val handlePattern = Regex("[a-z0-9_]{1,15}")
 
     fun handle(raw: String): String? =
@@ -30,7 +32,8 @@ internal object SharedFollowPool {
             val name = handle(cells.first()) ?: return@forEach
             val previous = rows[name] ?: FollowCandidate(name)
             rows[name] = previous.copy(reviewedBy = previous.reviewedBy + accountSet(cells.getOrElse(1) { "" }),
-                returnsTo = previous.returnsTo + accountSet(cells.getOrElse(2) { "" }))
+                returnsTo = previous.returnsTo + accountSet(cells.getOrElse(2) { "" }),
+                followsAccounts = previous.followsAccounts + accountSet(cells.getOrElse(3) { "" }))
         }
         return rows.values.toList()
     }
@@ -49,7 +52,7 @@ internal object SharedFollowPool {
                 if (line.isBlank()) return@forEach
                 if (firstRow) {
                     firstRow = false
-                    nativeCsv = line.equals(HEADER, true)
+                    nativeCsv = line.equals(HEADER, true) || line.equals(LEGACY_HEADER, true)
                     if (nativeCsv || line.equals("username", true) || line.equals("kullanıcı adı", true)) return@forEach
                 }
                 val cells = line.split(',', limit = 4)
@@ -64,6 +67,7 @@ internal object SharedFollowPool {
                 rows[name] = if (nativeCsv) current.copy(
                     reviewedBy = current.reviewedBy + accountSet(cells.getOrElse(1) { "" }),
                     returnsTo = current.returnsTo + accountSet(cells.getOrElse(2) { "" }),
+                    followsAccounts = current.followsAccounts + accountSet(cells.getOrElse(3) { "" }),
                 ) else current
             }
         }
@@ -81,10 +85,31 @@ internal object SharedFollowPool {
         })
     }
 
+    @Synchronized
+    fun checkpoint(context: Context, account: String): List<String> =
+        prefs(context).getString("checkpoint:$account", "").orEmpty().split(';').mapNotNull(::handle).distinct()
+
+    @Synchronized
+    fun recordScan(context: Context, account: String, checkpoint: List<String>, newFollowers: List<String>): Int {
+        val rows = read(context).associateByTo(linkedMapOf()) { it.handle }
+        var added = 0
+        for (name in newFollowers) {
+            val previous = rows[name]
+            if (previous == null) added++
+            val value = previous ?: FollowCandidate(name)
+            rows[name] = value.copy(followsAccounts = value.followsAccounts + account)
+        }
+        check(prefs(context).edit().putString("rows", encode(rows.values))
+            .putString("checkpoint:$account", checkpoint.joinToString(";")).commit()) {
+            "Takipçi taraması kaydedilemedi."
+        }
+        return added
+    }
+
     fun csv(rows: List<FollowCandidate>): String = HEADER + "\n" + encode(rows)
 
     private fun encode(rows: Collection<FollowCandidate>): String = rows.joinToString("\n") {
-        "${it.handle},${it.reviewedBy.sorted().joinToString(";")},${it.returnsTo.sorted().joinToString(";")}"
+        "${it.handle},${it.reviewedBy.sorted().joinToString(";")},${it.returnsTo.sorted().joinToString(";")},${it.followsAccounts.sorted().joinToString(";")}"
     }
 
     private fun save(context: Context, rows: Collection<FollowCandidate>) {
