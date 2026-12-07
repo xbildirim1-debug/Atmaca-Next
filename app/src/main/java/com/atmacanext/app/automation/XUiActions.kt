@@ -438,6 +438,20 @@ object XUiActions {
         return clicked
     }
 
+    fun scanMessagesVisible(root: AccessibilityNodeInfo?): Boolean {
+        if (root == null) return false
+        val window = android.graphics.Rect().also(root::getBoundsInScreen)
+        if (window.height() <= 0) return false
+        return AccessibilityTree.nodes(root, maxNodes = 150).any { node ->
+            if (!node.isVisibleToUser) return@any false
+            val bounds = android.graphics.Rect().also(node::getBoundsInScreen)
+            val selected = node.isSelected || node.isChecked
+            val title = !node.isEditable && bounds.height() > 0 &&
+                bounds.centerY() in window.top..(window.top + window.height() / 5)
+            labels(node).any { AccountScanPolicy.messagesLabel(it, selected, title) }
+        }
+    }
+
     fun clickBottomHome(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?): Boolean {
         val home = findBottomHome(service, root) ?: return false
         val bounds = android.graphics.Rect().also(home::getBoundsInScreen)

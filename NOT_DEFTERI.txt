@@ -1,3 +1,7 @@
+Atmaca Next 27.95 · Hesap taramasında Mesajlar ekranından dönüş
+
+7 Aralık 2026 logunda onaylı takip 35/35 tamamlandı. Sonraki bağımsız tarama VERIFIED_FOLLOWERS_LIST ekranından başladı. Kullanıcı X Mesajlar ekranında takıldığını bildirdi; logun devamı kesik. Tarama için Mesajlar ve Sohbetler başlığı veya seçili sekme saptanır. X alt menüsündeki Ana Sayfa etiketi doğrulanır, hesap menüsüne ilerlemeden önce ekran değişimi beklenir. Takip listelerinde sistem geri hareketi korunur. Yerel SQLite geçiş denetimi geçti. CI ve fiziksel cihaz testi bekliyor. Dal: fix/27.95-scan-home.
+
 7 Aralık 2026 · CI düzeltmesi. İlk 27.94 çalıştırmasında 1.153 testin biri, test içi SharedPreferences taklidinde getAll() eksik olduğu için başarısız oldu. Hesaba ait tarihsel kayıtların temizliği gerçek Android API’sini kullanır. Taklit getAll() sonucunu destekleyecek şekilde güncellendi. Yeni CI sonucu ve cihaz doğrulaması bekleniyor.
 
 Atmaca Next 27.94 · Tablet ve hesap yönetimi · 7 Aralık 2026
