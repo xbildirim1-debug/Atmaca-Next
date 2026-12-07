@@ -42,28 +42,33 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier,
         } finally { busy = false }
     }
 
-    val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
+    val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
             busy = true
             try {
                 val (result, updated) = withContext(Dispatchers.IO) {
-                    val bytes = requireNotNull(context.contentResolver.openInputStream(uri)).use { stream ->
-                        val maximum = 2_000_000
-                        val output = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        while (true) {
-                            val count = stream.read(buffer)
-                            if (count < 0) break
-                            require(output.size() + count <= maximum) { "Dosya 2 MB sınırını aşıyor." }
-                            output.write(buffer, 0, count)
+                    val files = uris.distinct()
+                    var totalBytes = 0
+                    val inputs = files.map { uri ->
+                        val bytes = requireNotNull(context.contentResolver.openInputStream(uri)).use { stream ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val count = stream.read(buffer)
+                                if (count < 0) break
+                                totalBytes += count
+                                require(totalBytes <= 12_000_000) { "Seçilen dosyaların toplamı 12 MB sınırını aşıyor." }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
                         }
-                        output.toByteArray()
+                        bytes.decodeToString(throwOnInvalidSequence = true).reader()
                     }
-                    val receipt = bytes.decodeToString().reader().use { SharedFollowPool.merge(context, it) }
+                    val receipt = SharedFollowPool.merge(context, inputs)
                     receipt to SharedFollowPool.read(context)
                 }
                 rows = updated
-                message = "${result.added} eklendi · ${result.duplicates} tekrar birleştirildi · ${result.invalid} geçersiz"
+                message = "${uris.distinct().size} dosya birleşti · ${result.added} eklendi · ${result.duplicates} tekrar birleştirildi · ${result.invalid} geçersiz"
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (error: Exception) { message = error.localizedMessage ?: "Dosya okunamadı." }
             finally { busy = false }
@@ -114,8 +119,9 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier,
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = !busy, onClick = { importFile.launch(arrayOf("text/*", "application/csv", "application/octet-stream")) }) { Text("Dosya ekle") }
-                    OutlinedButton(enabled = !busy && rows.isNotEmpty(), onClick = { exportFile.launch("Atmaca-Takip-Havuzu.csv") }) { Text("CSV indir") }
+                    OutlinedButton(enabled = !busy && rows.isNotEmpty(), onClick = { exportFile.launch("Atmaca-Takip-Havuzu.csv") }) { Text("Birleşik CSV indir") }
                 }
+                Text("Bir veya daha fazla TXT ya da CSV seçebilirsin.", style = MaterialTheme.typography.bodySmall)
                 if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
                 Box {
                     OutlinedButton(enabled = accounts.isNotEmpty(), onClick = { menu = true }) { Text(account?.username ?: "Hesap seç") }

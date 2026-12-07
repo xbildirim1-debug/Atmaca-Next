@@ -1,6 +1,6 @@
 Atmaca Next 27.97 · Ortak Takip Havuzu
 
-Hesaplar altında ortak aday listesi kullanılır. TXT veya CSV içe alınır, normalleştirilmiş kullanıcı adları birleştirilir ve Atmaca CSV yedeğinde hesaba ait işleme ve bildirilen geri takip kayıtları korunur. Havuzdan Takip Et, profili açar ve hesap bazlı manuel inceleme işaretlerini saklar. X’te takip işlemi kullanıcının tekil kararıyla yapılır. Geri takip bilgisi manuel bildirimdir. Yerel SQLite geçiş denetimi geçti; Android CI, Android fiziksel cihaz testi ve imza henüz doğrulanmadı. Dal feat/shared-follow-pool.
+Hesaplar altında ortak aday listesi kullanılır. Birden fazla TXT veya CSV aynı seçimden tek işlemle içe alınır, normalleştirilmiş kullanıcı adları birleştirilir ve Atmaca CSV yedeğinde hesaba ait işleme ve bildirilen geri takip kayıtları korunur. Havuzdan Takip Et, profili açar ve hesap bazlı manuel inceleme işaretlerini saklar. X’te takip işlemi kullanıcının tekil kararıyla yapılır. Geri takip bilgisi manuel bildirimdir. Yerel SQLite geçiş denetimi geçti; Android CI, Android fiziksel cihaz testi ve imza henüz doğrulanmadı. Dal feat/shared-follow-pool.
 
 Atmaca Next 27.96 · Doğrulanan teslim
 

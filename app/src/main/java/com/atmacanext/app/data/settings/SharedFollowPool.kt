@@ -36,34 +36,36 @@ internal object SharedFollowPool {
     }
 
     @Synchronized
-    fun merge(context: Context, input: Reader): FollowPoolImport {
+    fun merge(context: Context, inputs: Iterable<Reader>): FollowPoolImport {
         val rows = read(context).associateByTo(linkedMapOf()) { it.handle }
         var added = 0
         var duplicates = 0
         var invalid = 0
-        var nativeCsv = false
-        var firstRow = true
-        input.buffered().lineSequence().forEach { raw ->
-            val line = raw.trim().removePrefix("\uFEFF")
-            if (line.isBlank()) return@forEach
-            if (firstRow) {
-                firstRow = false
-                nativeCsv = line.equals(HEADER, true)
-                if (nativeCsv || line.equals("username", true) || line.equals("kullanıcı adı", true)) return@forEach
+        for (input in inputs) {
+            var nativeCsv = false
+            var firstRow = true
+            input.buffered().lineSequence().forEach { raw ->
+                val line = raw.trim().removePrefix("\uFEFF")
+                if (line.isBlank()) return@forEach
+                if (firstRow) {
+                    firstRow = false
+                    nativeCsv = line.equals(HEADER, true)
+                    if (nativeCsv || line.equals("username", true) || line.equals("kullanıcı adı", true)) return@forEach
+                }
+                val cells = line.split(',', limit = 4)
+                val name = handle(cells.first().trim().removeSurrounding("\""))
+                if (name == null) {
+                    invalid++
+                    return@forEach
+                }
+                val previous = rows[name]
+                if (previous == null) added++ else duplicates++
+                val current = previous ?: FollowCandidate(name)
+                rows[name] = if (nativeCsv) current.copy(
+                    reviewedBy = current.reviewedBy + accountSet(cells.getOrElse(1) { "" }),
+                    returnsTo = current.returnsTo + accountSet(cells.getOrElse(2) { "" }),
+                ) else current
             }
-            val cells = line.split(',', limit = 4)
-            val name = handle(cells.first().trim().removeSurrounding("\""))
-            if (name == null) {
-                invalid++
-                return@forEach
-            }
-            val previous = rows[name]
-            if (previous == null) added++ else duplicates++
-            val current = previous ?: FollowCandidate(name)
-            rows[name] = if (nativeCsv) current.copy(
-                reviewedBy = current.reviewedBy + accountSet(cells.getOrElse(1) { "" }),
-                returnsTo = current.returnsTo + accountSet(cells.getOrElse(2) { "" }),
-            ) else current
         }
         save(context, rows.values)
         return FollowPoolImport(added, duplicates, invalid)
