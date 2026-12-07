@@ -37,6 +37,7 @@ class AccountFeatures27_72Test {
                     }
                 }
                 method.name == "contains" -> args[0] in data
+                method.name == "getAll" -> data.toMap()
                 method.name.startsWith("get") -> data[args[0]] ?: args[1]
                 else -> error(method.name)
             }

@@ -1,3 +1,5 @@
+7 Aralık 2026 · CI düzeltmesi. İlk 27.94 çalıştırmasında 1.153 testin biri, test içi SharedPreferences taklidinde getAll() eksik olduğu için başarısız oldu. Hesaba ait tarihsel kayıtların temizliği gerçek Android API’sini kullanır. Taklit getAll() sonucunu destekleyecek şekilde güncellendi. Yeni CI sonucu ve cihaz doğrulaması bekleniyor.
+
 Atmaca Next 27.94 · Tablet ve hesap yönetimi · 7 Aralık 2026
 
 27.93 ana dalı e6a07bfd2c17212d11f12556f9ef10009d4475b3 temel alındı. Paket com.atmacanext.v258, sürüm kodu 242. Hesap > Ayarlar üzerinden hesap havuzu veya hesap karakteri ayrı onayla temizlenir. Hesaplar ekranındaki eski hedef düzenleyicisi kaldırıldı. Ayarlar dört sekmeye ayrıldı. Tarama takip listesinde sistem geri hareketinden sonra ekranı tekrar okur. Tarama ve kuyruk 10 hesap sınırını kullanır. Tanıtım ve geçici hata ekranında X görevi yeniden açılır, doğrulanmış görev sayısı korunur. Sonucu belirsiz dokunuş tekrar gönderilmez. İzin açıkken bağlantı beklenir. Ön plan bildirim servisi boşta ekranı açık tutmaz.
