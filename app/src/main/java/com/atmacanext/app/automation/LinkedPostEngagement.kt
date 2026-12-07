@@ -57,6 +57,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     private var headerChecked = false
     private var absentSince: Long? = null
     private var pending = false
+    val awaitingActionResult: Boolean get() = pending
     private var confirmedMenu = false
     private var alreadyReposted = false
     val reachedPost: Boolean get() = author != null

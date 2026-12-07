@@ -61,6 +61,8 @@ class AtmacaRepository(private val db: AtmacaDatabase) {
         db.automationLogDao().insert(AutomationLogEntity(now, "INFO", "ACCOUNT_SYNC", null, merged.username, "X hesabı senkronize edildi", "followers=${merged.followers}; following=${merged.following}; current=$markCurrent"))
     }
 
+    suspend fun clearPersona(id: String) = db.accountDao().clearPersona(id)
+
     suspend fun markCurrentAccount(accountId: String) = db.withTransaction { db.accountDao().clearCurrent(); db.accountDao().markCurrent(accountId, System.currentTimeMillis()) }
 
     suspend fun deleteAccount(id: String) = db.withTransaction {

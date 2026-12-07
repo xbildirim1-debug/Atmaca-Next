@@ -1,6 +1,9 @@
 package com.atmacanext.app.automation
 
 object AccountScanPolicy {
+    fun relationshipList(screen: XScreen) = screen in setOf(XScreen.FOLLOWING_LIST, XScreen.FOLLOWERS_LIST,
+        XScreen.VERIFIED_FOLLOWERS_LIST, XScreen.ENGAGEMENT_LIST)
+
     fun next(handles: Collection<String>, saved: Set<String>, skipped: Set<String>): String? =
         handles.distinct().take(10).firstOrNull { it !in saved && it !in skipped }
 

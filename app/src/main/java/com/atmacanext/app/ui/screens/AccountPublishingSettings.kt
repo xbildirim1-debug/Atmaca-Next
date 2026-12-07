@@ -123,6 +123,35 @@ internal fun AccountPublishingSettings(enabled: Boolean) {
                 val job = chat.generation
                 Text("Tweet havuzu · $count kayıt", style = MaterialTheme.typography.titleMedium)
                 AccountConceptButton(account, pilot, enabled)
+                var deletion by rememberSaveable(id) { mutableStateOf<String?>(null) }
+                val editable = enabled && !chat.reviewingConcept && job?.active != true
+                TextButton(enabled = editable && count > 0, onClick = { deletion = "pool" }) {
+                    Text("Tweet havuzunu sil")
+                }
+                val hasCharacter = remember(id, conceptRevision, account.aiPersona, account.aiTone) {
+                    TweetTextPool.activeConcept(context, id).isNotBlank() || account.aiPersona.isNotBlank() ||
+                        account.aiTone !in setOf("", "doğal")
+                }
+                TextButton(enabled = editable && hasCharacter, onClick = { deletion = "character" }) {
+                    Text("Karakteri ve konsepti sil")
+                }
+                deletion?.let { selection ->
+                    val pool = selection == "pool"
+                    AlertDialog(onDismissRequest = { deletion = null },
+                        title = { Text(if (pool) "Tweet havuzu silinsin mi?" else "Hesabın karakteri silinsin mi?") },
+                        text = { Text(if (pool) "${account.username} havuzundaki $count tweet silinecek."
+                            else "${account.username} için belirlenen karakter, ton ve konsept silinecek.") },
+                        confirmButton = { TextButton(enabled = editable, onClick = {
+                            deletion = null
+                            scope.launch {
+                                result = runCatching {
+                                    pilot.clearAccountContent(account, pool)
+                                    if (pool) "Tweet havuzu temizlendi." else "Karakter ve konsept silindi."
+                                }.getOrElse { it.localizedMessage ?: "Silme tamamlanamadı." }
+                            }
+                        }) { Text("Sil") } },
+                        dismissButton = { TextButton(onClick = { deletion = null }) { Text("Vazgeç") } })
+                }
                 OutlinedTextField(amount, { if (it.all(Char::isDigit)) amount = it }, label = { Text("Üretilecek tweet sayısı") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 Button(enabled = enabled && !chat.reviewingConcept && job?.active != true && (amount.toIntOrNull() ?: 0) in 1..1000,

@@ -64,6 +64,7 @@ import com.atmacanext.app.ui.theme.Teal
 import com.atmacanext.app.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun AccountSettingsScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
     val health by AccessibilityServiceState.health.collectAsStateWithLifecycle()
@@ -72,11 +73,14 @@ fun AccountSettingsScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0)
     val settings by AppServices.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val sections = listOf("Hesap", "Görev", "Pilot", "Sistem")
+    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var logs by remember { mutableStateOf(false) }
     var showWorkSettings by remember { mutableStateOf(false) }
     var confirmStatsReset by remember { mutableStateOf(false) }
     LaunchedEffect(tabReset) {
         if (tabReset > 0) {
+            section = 0
             logs = false
             showWorkSettings = false
         }
@@ -127,113 +131,123 @@ fun AccountSettingsScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0)
         )
     }
 
-    Column(
-        modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Text("Ayarlar", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Hazır yorumlar, toplu tweetler, otomasyon ve sistem bağlantısı", color = TextSecondary)
+    Column(modifier) {
+        Text("Ayarlar", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        androidx.compose.material3.PrimaryTabRow(selectedTabIndex = section) {
+            sections.forEachIndexed { index, title ->
+                androidx.compose.material3.Tab(selected = section == index, onClick = { section = index },
+                    text = { Text(title, maxLines = 1) })
+            }
+        }
+        androidx.compose.runtime.key(section) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (section) {
+                    0 -> AccountPublishingSettings(enabled = !queue.isActive && !sync.active)
+                    1 -> {
+                        Card {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.SettingsSuggest, null, tint = AtmacaBlue)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Çalışma ayarları", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                        Text("Hız, hesap geçişi, görev aralığı ve hata davranışı", color = TextSecondary, fontSize = 11.sp)
+                                    }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    SettingsMiniMetric26_42("İşlem", "${settings.betweenActionsMs} ms", Modifier.weight(1f))
+                                    SettingsMiniMetric26_42("Hesap", "${settings.accountSwitchSettleMs} ms", Modifier.weight(1f))
+                                    SettingsMiniMetric26_42("Görev", "${settings.betweenTasksMs} ms", Modifier.weight(1f))
+                                }
+                                Text("20 sn ilerleme/kuyruk geçişi kurtarması etkin", color = TextSecondary, fontSize = 10.sp)
+                                Button(
+                                    onClick = { showWorkSettings = true },
+                                    enabled = !sync.active && !queue.isActive,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Çalışma Ayarlarını Düzenle") }
+                                if (queue.isActive) Text("Düzenlemek için çalışan görevi durdur.", color = TextSecondary, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                    2 -> GeminiKeyCard26_42(enabled = !sync.active && !queue.isActive)
+                    else -> {
+                        Card {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Default.AccessibilityNew, null, tint = AtmacaBlue)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Ekran okuma", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    ConnectionStatusLabel26_42(
+                                        when {
+                                            health.connected -> "Bağlı ve hazır"
+                                            health.revoked -> "Android ayarlarında kapalı"
+                                            health.enabled -> "İzin açık · bağlantı bekleniyor"
+                                            !health.checked -> "Kontrol ediliyor"
+                                            else -> "İzin kapalı"
+                                        },
+                                        health.connected,
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                                    enabled = !sync.active,
+                                ) { Text("Ayar") }
+                            }
+                        }
 
-        Card {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Görünüm", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("Açık, koyu veya gri. Kartlar, ayarlar ve açılan pencereler birlikte değişir.", color = TextSecondary, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppThemeMode.entries.forEach { item ->
-                        FilterChip(
-                            selected = AtmacaThemeState.mode == item,
-                            onClick = { AppThemeStore.select(context, item) },
-                            label = { Text(item.title) },
-                        )
+                        Card {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Görünüm", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                Text("Açık, koyu veya gri. Kartlar, ayarlar ve açılan pencereler birlikte değişir.", color = TextSecondary, fontSize = 12.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AppThemeMode.entries.forEach { item ->
+                                        FilterChip(
+                                            selected = AtmacaThemeState.mode == item,
+                                            onClick = { AppThemeStore.select(context, item) },
+                                            label = { Text(item.title) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Card {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("İstatistik", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Ana sayfadaki büyüme grafiği, toplam artış, yorum ve tweet sayaçları. Sıfırlayınca grafik bugünden yeniden başlar.",
+                                    color = TextSecondary,
+                                    fontSize = 12.sp,
+                                )
+                                OutlinedButton(onClick = { confirmStatsReset = true }, enabled = !sync.active && !queue.isActive) {
+                                    Text("İstatistikleri sıfırla")
+                                }
+                            }
+                        }
+
+
+                        Card {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Kayıt ve tanılama", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                Text("İşlem kayıtları ${settings.keepLogDays} gün saklanıyor.", color = TextSecondary, fontSize = 11.sp)
+                                OutlinedButton(onClick = { logs = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Default.History, null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("İşlem Kayıtlarını Aç")
+                                }
+                            }
+                        }
+
+
+                        Text("Atmaca Next · " + com.atmacanext.app.BuildConfig.VERSION_NAME, color = TextSecondary, fontSize = 12.sp)
                     }
                 }
             }
         }
-
-        Card {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("İstatistik", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "Ana sayfadaki büyüme grafiği, toplam artış, yorum ve tweet sayaçları. Sıfırlayınca grafik bugünden yeniden başlar.",
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                )
-                OutlinedButton(onClick = { confirmStatsReset = true }, enabled = !sync.active && !queue.isActive) {
-                    Text("İstatistikleri sıfırla")
-                }
-            }
-        }
-
-        GeminiKeyCard26_42(enabled = !sync.active && !queue.isActive)
-
-        AccountPublishingSettings(enabled = !queue.isActive && !sync.active)
-
-        Card {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.SettingsSuggest, null, tint = AtmacaBlue)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Çalışma ayarları", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Text("Hız, hesap geçişi, görev aralığı ve hata davranışı", color = TextSecondary, fontSize = 11.sp)
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SettingsMiniMetric26_42("İşlem", "${settings.betweenActionsMs} ms", Modifier.weight(1f))
-                    SettingsMiniMetric26_42("Hesap", "${settings.accountSwitchSettleMs} ms", Modifier.weight(1f))
-                    SettingsMiniMetric26_42("Görev", "${settings.betweenTasksMs} ms", Modifier.weight(1f))
-                }
-                Text("20 sn ilerleme/kuyruk geçişi kurtarması etkin", color = TextSecondary, fontSize = 10.sp)
-                Button(
-                    onClick = { showWorkSettings = true },
-                    enabled = !sync.active && !queue.isActive,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Çalışma Ayarlarını Düzenle") }
-                if (queue.isActive) Text("Düzenlemek için çalışan görevi durdur.", color = TextSecondary, fontSize = 10.sp)
-            }
-        }
-
-        Card {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Kayıt ve tanılama", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("İşlem kayıtları ${settings.keepLogDays} gün saklanıyor.", color = TextSecondary, fontSize = 11.sp)
-                OutlinedButton(onClick = { logs = true }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.History, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("İşlem Kayıtlarını Aç")
-                }
-            }
-        }
-
-        Text("Atmaca Next · " + com.atmacanext.app.BuildConfig.VERSION_NAME, color = TextSecondary, fontSize = 12.sp)
-
-        Card {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Default.AccessibilityNew, null, tint = AtmacaBlue)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Ekran okuma", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    ConnectionStatusLabel26_42(
-                        when {
-                            health.connected -> "Bağlı ve hazır"
-                            health.revoked -> "Android ayarlarında kapalı"
-                            health.enabled -> "İzin açık · bağlantı bekleniyor"
-                            !health.checked -> "Kontrol ediliyor"
-                            else -> "İzin kapalı"
-                        },
-                        health.connected,
-                    )
-                }
-                TextButton(
-                    onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                    enabled = !sync.active,
-                ) { Text("Ayar") }
-            }
-        }
-
     }
 }
 
@@ -395,13 +409,7 @@ private fun WorkSettingsDialog26_42(
                         Switch(checked = continueOnError, onCheckedChange = { continueOnError = it }, enabled = enabled)
                     }
                 }
-                item {
-                    Text(
-                        "Görev hedefleri burada tutulmaz; hedef hesapları Hesaplar bölümündeki ‘Hedef hesabı düzenle’ alanından yönet.",
-                        color = TextSecondary,
-                        fontSize = 10.sp,
-                    )
-                }
+
             }
         },
         confirmButton = {

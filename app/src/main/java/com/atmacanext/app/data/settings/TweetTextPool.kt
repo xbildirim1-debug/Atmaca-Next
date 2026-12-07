@@ -29,6 +29,16 @@ object TweetTextPool {
             .putLong("conceptVersion", prefs.getLong("conceptVersion", 0) + 1).apply()
         changes.value++
     }
+    @Synchronized fun clearConcept(context: Context, id: String) {
+        val prefs = settings(context, id)
+        check(prefs.edit().remove("concept").remove("aiConcept").remove("classifiedManual")
+            .remove("edition").remove("news")
+            .putLong("conceptVersion", prefs.getLong("conceptVersion", 0L) + 1).commit()) {
+            "Hesap konsepti silinemedi."
+        }
+        changes.value++
+    }
+
     fun autoConcept(context: Context, id: String): String = settings(context, id).getString("aiConcept", "").orEmpty()
     fun setAutoConcept(context: Context, id: String, value: String) = settings(context, id).edit().putString("aiConcept", value).apply()
 

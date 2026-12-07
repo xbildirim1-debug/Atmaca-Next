@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -125,6 +126,9 @@ class AutomationForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null) {
+            accessibilityHeld = com.atmacanext.app.scheduling.DeviceReadinessChecker.read(this).accessibilityEnabled
+        }
         when (intent?.action ?: ACTION_START) {
             ACTION_HOLD -> {
                 accessibilityHeld = true
@@ -171,6 +175,7 @@ class AutomationForegroundService : Service() {
         stallJob?.cancel()
         stallJob = scope.launch {
             while (true) {
+                awaitWork()
                 delay(com.atmacanext.app.ai.FastPilotPolicy.PULSE_MS)
                 if (!userPaused && !pausedForInternet && AppServices.ready) {
                     val q = AppServices.orchestrator.state.value
@@ -261,6 +266,7 @@ class AutomationForegroundService : Service() {
     }
 
     private fun pauseForDevice(reason: String) {
+        if (!isTaskRunning() && !AppServices.orchestrator.state.value.isActive) return
         userPaused = true
         releaseScreen()
         val queue = AppServices.orchestrator.state.value
@@ -304,11 +310,19 @@ class AutomationForegroundService : Service() {
         stopSelf()
     }
 
+    private suspend fun awaitWork() {
+        combine(AppServices.orchestrator.state, AutomationController.state) { queue, runtime ->
+            queue.isActive || queue.status == QueueStatus.PAUSED ||
+                runtime.taskId != null && runtime.status !in terminalRuntimeStatuses()
+        }.first { it }
+    }
+
     private fun startInternetWatch() {
         wasOnline = NetworkStatus.online(this)
         internetJob?.cancel()
         internetJob = scope.launch {
             while (true) {
+                awaitWork()
                 delay(InternetWatchPolicy.CHECK_MS)
                 val online = NetworkStatus.online(this@AutomationForegroundService)
                 when (InternetWatchPolicy.decide(wasOnline, online, isTaskRunning(), pausedForInternet)) {
@@ -410,7 +424,8 @@ class AutomationForegroundService : Service() {
         val manager = getSystemService(android.app.NotificationManager::class.java) ?: return
         val running = isTaskRunning()
         val text = overrideText ?: if (!running && accessibilityHeld) {
-            "Erişilebilirlik açık. Uygulamayı son uygulamalardan kaydırma."
+            if (com.atmacanext.app.automation.AtmacaAccessibilityService.peek() != null) "Ekran okuma hazır."
+            else "Ekran okuma izni açık, Android bağlantısı bekleniyor."
         } else AutomationNotification.liveText()
         val title = if (!running && accessibilityHeld) "Atmaca Next açık" else "Atmaca Next otomasyon"
         manager.notify(
@@ -434,6 +449,7 @@ class AutomationForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        accessibilityHeld = false
         observerJob?.cancel()
         stallJob?.cancel()
         internetJob?.cancel()

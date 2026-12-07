@@ -14,6 +14,8 @@ interface AccountDao {
     @Query("SELECT COUNT(*) FROM accounts") suspend fun count(): Int
     @Upsert suspend fun upsertAll(items: List<AccountEntity>)
     @Upsert suspend fun upsert(item: AccountEntity)
+    @Query("UPDATE accounts SET aiPersona = '', aiTone = 'doğal' WHERE id = :id")
+    suspend fun clearPersona(id: String)
     @Query("DELETE FROM accounts WHERE id = :id") suspend fun deleteById(id: String)
     @Query("UPDATE accounts SET isCurrent = 0") suspend fun clearCurrent()
     @Query("UPDATE accounts SET isCurrent = 1, updatedAt = :updatedAt WHERE id = :id") suspend fun markCurrent(id: String, updatedAt: Long)
