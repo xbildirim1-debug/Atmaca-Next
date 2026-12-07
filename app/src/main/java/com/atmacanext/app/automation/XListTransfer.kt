@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Explicitly requested list membership changes. Follow controls are outside this flow. */
 internal object XListTransfer {
-    data class State(val active: Boolean = false, val message: String = "", val completed: Set<String> = emptySet())
+    data class State(val active: Boolean = false, val message: String = "",
+                     val completed: Set<String> = emptySet(), val unreachable: Set<String> = emptySet())
     private enum class Step { VERIFY_OWNER, PROFILE, MENU, PICKER, CONFIRM, BACK }
     private val mutable = MutableStateFlow(State())
     val state = mutable.asStateFlow()
@@ -21,6 +22,8 @@ internal object XListTransfer {
     private var title = ""
     private var listId = ""
     private var pending = ArrayDeque<String>()
+    private var profileAttempt = 0
+    private var routeRetryAt = 0L
 
     @Synchronized
     fun start(manager: String, listTitle: String, id: String, candidates: List<String>): Boolean {
@@ -70,13 +73,22 @@ internal object XListTransfer {
                 if (screen == XScreen.PROFILE && identity.isOwnProfile && identity.expectedAccountVisible) next(service)
             }
             Step.PROFILE -> {
-                if (screen == XScreen.PROFILE &&
-                    ProfileSurfaceEvidence.read(nodes.map { it.toSnapshot() })?.handle == candidate) {
+                val currentProfile = if (screen == XScreen.PROFILE)
+                    ProfileSurfaceEvidence.read(nodes.map { it.toSnapshot() })?.handle else null
+                if (candidate != null && currentProfile == candidate) {
                     val overflow = nodes.filter { node ->
                         labels(node).any { it in setOf("daha fazla seçenek", "more options", "diğer seçenekler", "more") } ||
                             node.viewIdResourceName?.substringAfterLast('/') in setOf("overflow", "profile_overflow")
                     }.singleOrNull()
                     if (overflow != null && GestureClick.clickNodeOnly(service, overflow)) move(service, Step.MENU, 350L)
+                } else if (candidate != null && now >= routeRetryAt) {
+                    if (profileAttempt < 3) openCandidate(service, candidate)
+                    else {
+                        OperationLog.w("LIST_TRANSFER", "@$candidate profili doğrulanamadı; ekleme yapılmadı, aday havuzda.")
+                        mutable.value = mutable.value.copy(unreachable = mutable.value.unreachable + candidate)
+                        pending.removeFirstOrNull()
+                        next(service)
+                    }
                 }
             }
             Step.MENU -> {
@@ -126,12 +138,24 @@ internal object XListTransfer {
     private fun next(service: AtmacaAccessibilityService) {
         val candidate = pending.firstOrNull()
         if (candidate == null) {
-            finish(service, "${mutable.value.completed.size} adayın liste üyeliği onaylandı.")
+            val result = mutable.value
+            val missed = result.unreachable.takeIf { it.isNotEmpty() }?.joinToString { "@$it" }
+            finish(service, "${result.completed.size} adayın liste üyeliği onaylandı." +
+                if (missed == null) "" else " Profili açılamayan ${result.unreachable.size} aday havuzda kaldı: $missed")
             return
         }
         mutable.value = mutable.value.copy(message = "@$candidate profili açılıyor.")
+        profileAttempt = 0
         move(service, Step.PROFILE, 400L)
-        if (!service.launchXProfile(candidate)) finish(service, "@$candidate profili açılamadı.")
+        openCandidate(service, candidate)
+    }
+
+    private fun openCandidate(service: AtmacaAccessibilityService, candidate: String) {
+        val attempt = ++profileAttempt
+        val accepted = service.launchDiscoveryProfile(candidate, attempt)
+        routeRetryAt = SystemClock.elapsedRealtime() + if (accepted) 3_200L else 350L
+        OperationLog.i("LIST_TRANSFER", "@$candidate profil açma yolu=$attempt kabul=$accepted")
+        service.requestAutomationTickExact(400L)
     }
 
     private fun move(service: AtmacaAccessibilityService, to: Step, delay: Long) {
