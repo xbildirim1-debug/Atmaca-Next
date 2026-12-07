@@ -192,7 +192,7 @@ class TaskOrchestrator(
     }
 
     private suspend fun startSelectionInternal(accounts: List<Account>, tasks: List<ScheduledTask>, source: String): Boolean = startMutex.withLock {
-        if (PoolProfileFollow.isActive) return@withLock false
+        if (XListTransfer.isActive) return@withLock false
         if (_state.value.isActive || AccountSyncController.isActive) {
             repository.log("WARN", "QUEUE_LOCK", null, null, "Yeni görev başlatılmadı; başka hesap/görev işlemi aktif")
             return@withLock false
@@ -233,6 +233,8 @@ class TaskOrchestrator(
         val item = queue.currentItem ?: return finishQueue("Seçili görevlerin tamamı işlendi")
         if (item.status !in RUNNABLE_ITEM_STATUSES) return advanceNow()
         val original = repository.getTaskById(item.taskId) ?: return skipAndAdvance("Görev veritabanında bulunamadı")
+        if (original.type == TaskType.FOLLOW && original.contentPrompt?.startsWith("atmaca-pool-follow:") == true)
+            return skipAndAdvance("Ortak Havuz adayları artık liste sahibi hesabın X listesine aktarılır.")
         val task = if (original.type == TaskType.COMMENT_QUOTE_TARGETS && original.quoteTargets.isNullOrBlank()) {
             val handles = repository.getActiveQuoteTargets(original.accountId).map { it.handle }
             if (handles.isEmpty()) return skipAndAdvance("Bu hesap için aktif Alıntı Hedefleri yok")

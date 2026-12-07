@@ -13,6 +13,8 @@ internal data class FollowCandidate(
 
 internal data class FollowPoolImport(val added: Int, val duplicates: Int, val invalid: Int)
 
+internal data class PoolFollowStats(val followed: Int, val returned: Int)
+
 internal object SharedFollowPool {
     private const val LEGACY_HEADER = "username,reviewed_by,reported_follow_back"
     private const val HEADER = "$LEGACY_HEADER,new_follower_of"
@@ -86,6 +88,33 @@ internal object SharedFollowPool {
     }
 
     @Synchronized
+    fun recordVerifiedFollow(context: Context, account: String, candidate: String, alreadyFollower: Boolean) {
+        val owner = handle(account) ?: return
+        val name = handle(candidate) ?: return
+        val prefs = prefs(context)
+        val followed = prefs.getStringSet("followed:$owner", emptySet()).orEmpty()
+        if (name in followed) return
+        val knownFollower = alreadyFollower || name in checkpoint(context, owner) ||
+            read(context).any { it.handle == name && owner in it.followsAccounts }
+        val edit = prefs.edit().putStringSet("followed:$owner", followed + name)
+        if (!knownFollower) {
+            val eligible = prefs.getStringSet("eligible:$owner", emptySet()).orEmpty()
+            edit.putStringSet("eligible:$owner", eligible + name)
+        }
+        check(edit.commit()) { "Listeden takip istatistiği kaydedilemedi." }
+    }
+
+    @Synchronized
+    fun followStats(context: Context, account: String): PoolFollowStats {
+        val owner = handle(account) ?: return PoolFollowStats(0, 0)
+        val prefs = prefs(context)
+        return PoolFollowStats(
+            prefs.getStringSet("followed:$owner", emptySet()).orEmpty().size,
+            prefs.getStringSet("returned:$owner", emptySet()).orEmpty().size,
+        )
+    }
+
+    @Synchronized
     fun checkpoint(context: Context, account: String): List<String> =
         prefs(context).getString("checkpoint:$account", "").orEmpty().split(';').mapNotNull(::handle).distinct()
 
@@ -99,7 +128,11 @@ internal object SharedFollowPool {
             val value = previous ?: FollowCandidate(name)
             rows[name] = value.copy(followsAccounts = value.followsAccounts + account)
         }
-        check(prefs(context).edit().putString("rows", encode(rows.values))
+        val prefs = prefs(context)
+        val eligible = prefs.getStringSet("eligible:$account", emptySet()).orEmpty()
+        val returned = prefs.getStringSet("returned:$account", emptySet()).orEmpty()
+        check(prefs.edit().putString("rows", encode(rows.values))
+            .putStringSet("returned:$account", returned + newFollowers.filter { it in eligible })
             .putString("checkpoint:$account", checkpoint.joinToString(";")).commit()) {
             "Takipçi taraması kaydedilemedi."
         }

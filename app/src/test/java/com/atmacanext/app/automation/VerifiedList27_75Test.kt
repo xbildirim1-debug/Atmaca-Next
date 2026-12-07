@@ -59,6 +59,20 @@ class VerifiedList27_75Test {
         assertEquals(FollowButton.REQUESTED, page.rows.single { it.handle == "three" }.state)
         assertEquals(FollowButton.AVAILABLE, page.rows.single { it.handle == "four" }.state)
     }
+    @Test fun verifiedListCanFollowBackButRequiresAnEnabledButtonAndUniqueOwner() {
+        for (label in listOf("Geri Takip Et", "Follow back")) {
+            val page = frame(handle("already", 290), pill("Takip ediliyor", 290),
+                handle("yana", 550), pill(label, 550))
+            assertEquals("yana", target(page)?.handle)
+            assertNull(page.target("own", setOf("yana"), emptySet()))
+        }
+        val ambiguous = frame(handle("one", 350), handle("two", 360), pill("Geri Takip Et", 350))
+        assertTrue(ambiguous.unresolved)
+        assertNull(target(ambiguous))
+        val disabled = frame(handle("one", 350), node("Geri Takip Et", 780, 350, 1030, 400, enabled = false))
+        assertTrue(disabled.unresolved)
+        assertNull(target(disabled))
+    }
     @Test fun ambiguousAndConflictingOwnersCannotBeClicked() {
         val ambiguous = frame(handle("one", 350), handle("two", 360), pill("Takip et", 350))
         val conflict = frame(handle("one", 350), pill("Follow @two", 350))

@@ -1,5 +1,6 @@
 package com.atmacanext.app.automation
 
+import com.atmacanext.app.data.settings.SharedFollowPool
 import android.view.accessibility.AccessibilityNodeInfo
 import com.atmacanext.app.ai.EditorialText
 import com.atmacanext.app.ai.PublicationProfile
@@ -145,6 +146,7 @@ object AutomationController {
         val sentNoticeWasVisible: Boolean = false,
         val formClearedAt: Long? = null,
         val unchangedFollowSince: Long? = null,
+        val poolAlreadyFollower: Boolean = false,
     )
 
     private val _state = MutableStateFlow(AutomationRuntimeState())
@@ -1063,7 +1065,7 @@ object AutomationController {
                 } else waitForAccountNavigation(service, now, XScreen.ACCOUNT_DRAWER)
             }
             XScreen.ACCOUNT_DRAWER -> {
-                val linkedActor = if (current.taskType == TaskType.LINK_ENGAGEMENT)
+                val linkedActor = if (current.taskType == TaskType.LINK_ENGAGEMENT || poolFollowTarget() != null)
                     AccountSwitcherInspector.visibleDrawerHandle(AccessibilityTree.snapshots(root)) else null
                 val activeDrawerAccount = linkedActor ?: AccountSwitcherInspector.readActiveDrawerAccount(root).username
                 val targetConfirmed = activeDrawerAccount == target
@@ -1291,7 +1293,9 @@ object AutomationController {
             }
             TaskType.FOLLOW, TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK, TaskType.COMMENT, TaskType.QUOTE -> {
                 moveStage(XFlowStage.OPEN_TARGET_LINK, "Görev bağlantısı X içinde açılıyor")
-                if (!service.launchXWebUrl(activeTask?.targetUrl.orEmpty(), "task")) fail("Görev bağlantısı geçersiz veya X içinde açılamadı")
+                if (poolFollowTarget() == null && !service.launchXWebUrl(activeTask?.targetUrl.orEmpty(), "task")) {
+                    fail("Görev bağlantısı geçersiz veya X içinde açılamadı")
+                }
             }
             else -> fail("Desteklenmeyen eski görev türü")
         }
@@ -1994,7 +1998,7 @@ object AutomationController {
             }
             XFlowStage.OPEN_VERIFIED_TAB -> {
                 if (screen == XScreen.VERIFIED_FOLLOWERS_LIST) {
-                    moveStage(XFlowStage.PROCESS_VERIFIED_FOLLOW, "Onaylı Takipçiler doğrulandı; yalnız Takip Et düğmeleri işlenecek")
+                    moveStage(XFlowStage.PROCESS_VERIFIED_FOLLOW, "Onaylı Takipçiler doğrulandı; Takip Et ve Geri Takip Et düğmeleri işlenecek")
                     service.requestAutomationTick(150L)
                 } else if (now - stageStartedAt >= 10_000L) {
                     pause("Onaylı Takipçiler sekmesi doğrulanamadı. Kaynak ve ilerleme korundu.")
@@ -2261,11 +2265,30 @@ object AutomationController {
         }
     }
 
+    private fun poolFollowTarget(): String? = activeTask?.takeIf { it.type == TaskType.FOLLOW }
+        ?.contentPrompt?.takeIf { it.startsWith("atmaca-pool-follow:") }
+        ?.removePrefix("atmaca-pool-follow:")?.let(SharedFollowPool::handle)
+
     private fun handleLinkedAction(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, now: Long) {
         val current = _state.value
         val type = current.taskType ?: return
         when (current.flowStage) {
             XFlowStage.OPEN_TARGET_LINK -> {
+                val poolTarget = poolFollowTarget()
+                if (poolTarget != null) {
+                    val profile = if (screen == XScreen.PROFILE)
+                        ProfileSurfaceEvidence.read(AccessibilityTree.snapshots(root))?.handle else null
+                    if (profile == poolTarget) {
+                        moveStage(XFlowStage.PERFORM_LINK_ACTION, "@$poolTarget profili doğrulandı")
+                    } else if (now - stageStartedAt >= 12_000L) {
+                        fail("@$poolTarget hedef profili X’te doğrulanamadı")
+                        return
+                    } else if (stageAttempts < 3 && now - stageStartedAt >= stageAttempts * 3_300L) {
+                        service.launchDiscoveryProfile(poolTarget, ++stageAttempts)
+                    }
+                    service.requestAutomationTickExact(300L)
+                    return
+                }
                 val expected = when (type) {
                     TaskType.FOLLOW -> screen == XScreen.PROFILE
                     else -> screen == XScreen.TWEET_DETAIL || screen == XScreen.COMPOSER
@@ -2285,11 +2308,27 @@ object AutomationController {
                 }
                 when (type) {
                 TaskType.FOLLOW -> {
+                    val poolTarget = poolFollowTarget()
+                    val poolProfile = if (poolTarget != null) AccessibilityTree.snapshots(root) else emptyList()
+                    if (poolTarget != null && ProfileSurfaceEvidence.read(poolProfile)?.handle != poolTarget) {
+                        if (stageTimedOut(now)) pause("Havuzdaki hedef profil doğrulanamadı.")
+                        else service.requestAutomationTickExact(350L)
+                        return
+                    }
                     if (XUiActions.isDirectFollowing(root)) recordSuccess(service, XIdentityDetector.detectProfileHandle(root)?.let { "@$it" })
                     else if (performStep(service, root, screen, "direct_follow", activeTask?.targetUrl) { XUiActions.clickDirectFollow(service, root) }) {
-                        pendingAction = PendingAction(PendingKind.DIRECT_FOLLOW, XIdentityDetector.detectProfileHandle(root))
+                        pendingAction = PendingAction(
+                            PendingKind.DIRECT_FOLLOW, poolTarget ?: XIdentityDetector.detectProfileHandle(root),
+                            poolAlreadyFollower = poolProfile.any { node ->
+                                node.visible && listOfNotNull(node.text, node.contentDescription)
+                                    .any(NonFollowerPolicy::hasFollowsYouLabel)
+                            },
+                        )
                         _state.value = current.copy(status = RuntimeStatus.VERIFYING, lastActionAt = now, message = "Profil takip durumu doğrulanıyor")
                         service.requestAutomationTick(450L)
+                    } else if (poolTarget != null) {
+                        if (stageTimedOut(now)) fail("@$poolTarget profilinde Takip et düğmesi doğrulanamadı")
+                        else service.requestAutomationTickExact(350L)
                     }
                 }
                 TaskType.LIKE -> {
@@ -3116,9 +3155,22 @@ object AutomationController {
                 } else service.requestAutomationTick(350L)
             }
             PendingKind.DIRECT_FOLLOW -> {
-                if ((XUiActions.isDirectFollowing(root) || XUiActions.directRequested(root)) && !XUiActions.directFollowAvailable(root))
-                    recordSuccess(service, pending.target?.let { "@$it" })
-                else if (elapsed >= ACTION_TIMEOUT_MS) fail("Profil takip sonucu doğrulanamadı")
+                if (activeTask?.contentPrompt?.startsWith("atmaca-pool-follow:") == true &&
+                    (pending.target == null || ProfileSurfaceEvidence.read(AccessibilityTree.snapshots(root))?.handle != pending.target)) {
+                    if (elapsed >= ACTION_TIMEOUT_MS) fail("Havuz hedefinde takip sonucu doğrulanamadı")
+                    else service.requestAutomationTickExact(350L)
+                    return
+                }
+                val following = XUiActions.isDirectFollowing(root)
+                if ((following || XUiActions.directRequested(root)) && !XUiActions.directFollowAvailable(root)) {
+                    val owner = _state.value.username
+                    val candidate = pending.target
+                    if (following && owner != null && candidate != null && activeTask?.contentPrompt?.startsWith("atmaca-pool-follow:") == true) {
+                        runCatching { SharedFollowPool.recordVerifiedFollow(service, owner, candidate, pending.poolAlreadyFollower) }
+                            .onFailure { OperationLog.w("FOLLOWER_POOL", "Listeden takip istatistiği kaydedilemedi @$owner → @$candidate") }
+                    }
+                    recordSuccess(service, candidate?.let { "@$it" })
+                } else if (elapsed >= ACTION_TIMEOUT_MS) fail("Profil takip sonucu doğrulanamadı")
                 else service.requestAutomationTick(400L)
             }
             PendingKind.LIKE -> {

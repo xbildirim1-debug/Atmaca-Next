@@ -228,7 +228,7 @@ fun TasksScreen(modifier: Modifier = Modifier, initialGroup: String? = null) {
         return
     }
     val queueLocked = queue.isActive
-    val taskGroups = logicalTasks(tasks.filter { it.type in savedTaskTypes })
+    val taskGroups = logicalTasks(tasks.filter { it.type in savedTaskTypes && it.contentPrompt?.startsWith("atmaca-pool-follow:") != true })
     val completedCycles = taskGroups.sumOf { group -> group.tasks.minOfOrNull(::successfulCycleCount) ?: 0 }
     val visibleTasks = taskGroups.filter { activeFilter == null || taskGroup(it.representative.type) == activeFilter }
 
@@ -739,7 +739,7 @@ private fun TaskCard(
                             Text("ÇALIŞIYOR", color = Success, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text(task.type.title, fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 15.sp)
+                    Text(if (task.contentPrompt?.startsWith("atmaca-pool-follow:") == true) "Listeden takip et" else task.type.title, fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 15.sp)
                     Text(accountLabel, color = TextSecondary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Box {
@@ -748,7 +748,7 @@ private fun TaskCard(
                         DropdownMenuItem(
                             text = { Text("Düzenle") },
                             leadingIcon = { Icon(Icons.Filled.Edit, null) },
-                            enabled = !locked,
+                            enabled = !locked && task.contentPrompt?.startsWith("atmaca-pool-follow:") != true,
                             onClick = { menu = false; onEdit() },
                         )
                         DropdownMenuItem(
@@ -1049,7 +1049,9 @@ private fun TaskEditorDialog(
                                 Checkbox(
                                     checked = checked,
                                     onCheckedChange = {
-                                        if (original == null) selectedTypes = if (checked) selectedTypes - type else selectedTypes + type
+                                        if (original == null) {
+                                            selectedTypes = if (checked) selectedTypes - type else selectedTypes + type
+                                        }
                                     },
                                     enabled = original == null,
                                 )

@@ -91,7 +91,7 @@ object AccountSyncController {
     }
 
     private fun start(mode: Mode, username: String?, selected: List<String> = emptyList()): Boolean {
-        if (isActive || PoolProfileFollow.isActive || automationBusy()) return false
+        if (isActive || XListTransfer.isActive || automationBusy()) return false
         val service = serviceRef?.get()
         if (service == null || !AppServices.ready) {
             _state.value = State(mode = mode, failed = true, message = if (service == null)
@@ -129,7 +129,11 @@ object AccountSyncController {
             finish(false, "Ekran kapandı veya kilitlendi. Kilidi açtıktan sonra yeniden başlat.")
             return false
         }
-        val totalDeadline = if (_state.value.mode == Mode.IMPORT) 60_000L + 45_000L * AccountHarvestPolicy.MAX_ACCOUNTS else 300_000L
+        val totalDeadline = when (_state.value.mode) {
+            Mode.IMPORT -> 60_000L + 45_000L * AccountHarvestPolicy.MAX_ACCOUNTS
+            Mode.FOLLOWER_POOL -> 60_000L + 90_000L * discovered.size
+            else -> 300_000L
+        }
         if (SystemClock.elapsedRealtime() - startedAt > totalDeadline) {
             finish(false, "İşlem zaman aşımına uğradı. Kaydedilen hesaplar korundu.")
             return false
@@ -157,14 +161,21 @@ object AccountSyncController {
         val checkMessages = navigationStage && popup == PopupType.NONE && detected in setOf(XScreen.HOME, XScreen.UNKNOWN, XScreen.EXPLORE)
         val messages = checkMessages && XUiActions.scanMessagesVisible(root)
         val screen = if (messages) XScreen.UNKNOWN else detected
-        if (target != null && target == timedTarget && now - targetStartedAt > 45_000L && stage !in setOf(Stage.SAVING, Stage.RETURN_PROFILE)) {
-            skipTarget(service, "45 saniyede hesap doğrulanamadı")
+        val followerScan = _state.value.mode == Mode.FOLLOWER_POOL
+        val accountDeadline = if (followerScan) 90_000L else 45_000L
+        val stageDeadline = when {
+            stage == Stage.FOLLOWER_LIST -> 60_000L
+            followerScan -> 35_000L
+            else -> 20_000L
+        }
+        if (target != null && target == timedTarget && now - targetStartedAt > accountDeadline && stage !in setOf(Stage.SAVING, Stage.RETURN_PROFILE)) {
+            skipTarget(service, timeoutReason(accountDeadline))
             return
         }
-        if (now - stageAt > 20_000L) {
+        if (now - stageAt > stageDeadline) {
             OperationLog.w("ACCOUNT_SYNC", "Zaman aşımı stage=$stage target=$target screen=$screen")
             if (target != null && stage !in setOf(Stage.SAVING, Stage.RETURN_PROFILE)) {
-                skipTarget(service, "20 saniyede hesap doğrulanamadı")
+                skipTarget(service, timeoutReason(stageDeadline))
                 return
             }
             if (stage in setOf(Stage.SAVING, Stage.RETURN_PROFILE) || ++recoveries > 3) {
@@ -218,12 +229,12 @@ object AccountSyncController {
         when (stage) {
             Stage.HOME -> when (screen) {
                 XScreen.HOME -> move(Stage.DRAWER, "Hesap menüsü açılıyor")
-                XScreen.ACCOUNT_DRAWER -> move(Stage.SWITCHER, "Hesap seçici açılıyor")
+                XScreen.ACCOUNT_DRAWER -> onDrawerReady(root)
                 XScreen.ACCOUNT_SWITCHER -> enterSwitcher()
                 else -> { recoverNavigation(service, screen); return }
             }
             Stage.DRAWER -> when (screen) {
-                XScreen.ACCOUNT_DRAWER -> move(Stage.SWITCHER, "Hesap seçici açılıyor")
+                XScreen.ACCOUNT_DRAWER -> onDrawerReady(root)
                 XScreen.ACCOUNT_SWITCHER -> enterSwitcher()
                 XScreen.HOME -> { openDrawer(service, root); return }
                 else -> { recoverNavigation(service, screen); return }
@@ -411,6 +422,23 @@ object AccountSyncController {
         }
         if (isActive) tick(service, 300L)
     }
+
+    private fun onDrawerReady(root: AccessibilityNodeInfo?) {
+        if (_state.value.mode == Mode.FOLLOWER_POOL) {
+            val account = AccountSwitcherInspector.readActiveDrawerAccount(root)
+            if (AccountScanPolicy.canRecord(target, account.username, account.followers, account.following)) {
+                timedTarget = target
+                targetStartedAt = SystemClock.elapsedRealtime()
+                move(Stage.VERIFY_DRAWER, "@${target} açık oturumdan doğrulanıyor")
+                return
+            }
+        }
+        move(Stage.SWITCHER, "Hesap seçici açılıyor")
+    }
+
+    private fun timeoutReason(timeout: Long): String =
+        if (stage == Stage.FOLLOWER_LIST) "Takipçi listesi önceki tarama noktasına kadar okunamadı. Kayıtlı nokta korundu."
+        else "${timeout / 1_000} saniyede hesap doğrulanamadı ($stage)."
 
     private fun readFollowers(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen) {
         val handle = target ?: return
