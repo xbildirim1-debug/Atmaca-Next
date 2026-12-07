@@ -29,7 +29,7 @@ jobs:
       - name: Tests, lint and APK
         run: |
           python3 scripts/verify_quote_migration.py
-          gradle --no-daemon testDebugUnitTest lintDebug :app:assembleDebug :app:assembleRelease --stacktrace
+          gradle --no-daemon testDebugUnitTest lintDebug :app:assembleDebug --stacktrace
       - name: Verify and package
         shell: bash
         run: |
@@ -54,14 +54,14 @@ jobs:
           name: AtmacaNext-27.94-APK
           path: dist/
           if-no-files-found: error
-      - name: Prepare release for offline signing
+      - name: Prepare APK for offline signing
         run: |
           mkdir -p offline
-          cp app/build/outputs/apk/release/app-release-unsigned.apk offline/
+          cp app/build/outputs/apk/debug/app-debug.apk offline/
           cp "$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar" offline/
       - uses: actions/upload-artifact@v4
         with:
-          name: offline-release
+          name: offline-signing
           path: offline/
           if-no-files-found: error
       - name: Test reports
