@@ -1,3 +1,7 @@
+Atmaca Next 27.94 · Doğrulanan teslim
+
+APK kaynağı c31decb2e09c98cb45ee93b7427d4cce5b59586a. GitHub Actions https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47786236040 . 1.153 birim testi geçti. Lint 0 hata ve 78 uyarı bildirdi. İki eski SQLite düzenindeki geçiş kontrolü geçti. APK imzalama dışındaki girdiler CI ile eşleşti. APK SHA-256 0c1f932b6df936fd923d5495b4c2092ae32ecf8f721dd5991e4cdafe35c1ec28. Yayın sertifikası 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765, 27.93 ile aynı. APK ve tam paket sohbetten teslim edildi. GitHub Releases yüklemesi oturum gerektiriyor. Fiziksel tablet, canlı X ve gece boyunca MIUI bağlantı testi yapılmadı. Ana dal aktarımı PR #37 üzerinden izlenir.
+
 7 Aralık 2026 · CI düzeltmesi. İlk 27.94 çalıştırmasında 1.153 testin biri, test içi SharedPreferences taklidinde getAll() eksik olduğu için başarısız oldu. Hesaba ait tarihsel kayıtların temizliği gerçek Android API’sini kullanır. Taklit getAll() sonucunu destekleyecek şekilde güncellendi. Yeni CI sonucu ve cihaz doğrulaması bekleniyor.
 
 Atmaca Next 27.94 · Tablet ve hesap yönetimi · 7 Aralık 2026
