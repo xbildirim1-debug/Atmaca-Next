@@ -1,3 +1,7 @@
+Atmaca Next 28.01 · İmzalı teslim
+
+APK kaynağı 838829347ac71bfa7287a342bb6427ce56e73205. CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47886013639 . 1160 birim testi geçti, lint 0 hata ve 86 uyarı. APK SHA-256 7febec5c482d92b6bf1c82b8b6bc3199b27661d7f3a5e35af6e623e98278cb97. 28.00 ile aynı yayın sertifikası kullanıldı. İmzalama dışında APK girdileri CI ile eşleşir. Fiziksel cihazda liste aktarımı tekrar test edilmedi. Ana dal PR #45. APK ve ZIP sohbetten sunulur.
+
 Atmaca Next 28.01 · X listesi aday profil geçişi
 
 Cihaz videosunda @XHesaplar1 yönetici profili doğrulandıktan sonra ilk aday açılmıyor; yaklaşık 12 saniye sonra PROFILE aşaması sona eriyor. Mevcut native kullanıcı, twitter.com ve x.com profil yolları sırayla kullanılır. Profil kimliği doğrulanırsa liste menüsüne geçilir; aday erişilemezse havuzda bırakılır ve sıradaki açılır. Üyelik tiki sonrası Üyeler ekranına gidilmez. Fiziksel X doğrulaması bekleniyor. Dal fix/x-list-profile-route.
