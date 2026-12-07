@@ -58,7 +58,17 @@ object PopupClassifier {
             any("şimdi değil", "not now", "iptal", "cancel")) {
             return PopupType.PERMISSION_PROMPT
         }
-        if (promptSurface && any("premium'u dene", "try premium", "grok'u dene", "try grok", "yeni özelliği dene", "try the new")) {
+        val interstitial = surface in setOf(XScreen.DIALOG, XScreen.UNKNOWN) && nodes.any { node ->
+            node.visible && node.enabled && (node.clickable || node.className.orEmpty().contains("button", true)) &&
+                listOfNotNull(node.text, node.contentDescription).any { label ->
+                    XUiVocabulary.normalize(label) in setOf("close ad", "skip ad", "reklamı geç", "reklamı kapat",
+                        "subscribe to premium", "premium’a abone ol", "premium'a abone ol")
+                }
+        }
+        if (interstitial) return PopupType.PROMOTION
+        if (promptSurface && any("premium'u dene", "try premium", "grok'u dene", "try grok", "yeni özelliği dene", "try the new",
+                "upgrade to premium", "premium’a yükselt", "premium'a yükselt", "reklamı kapat", "close ad",
+                "reklamı geç", "skip ad")) {
             return PopupType.PROMOTION
         }
         return if (dialog) PopupType.UNKNOWN_DIALOG else PopupType.NONE

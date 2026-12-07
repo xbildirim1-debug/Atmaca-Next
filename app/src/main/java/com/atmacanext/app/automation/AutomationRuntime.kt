@@ -797,6 +797,29 @@ object AutomationController {
             return
         }
 
+        val overlay = popup != PopupType.NONE || screen == XScreen.DIALOG
+        if (overlay && popup != PopupType.ACTION_CONFIRMATION && (postSnapshot ?: AccessibilityTree.snapshots(root)).any { node ->
+            node.visible && listOfNotNull(node.text, node.contentDescription).any { label ->
+                XUiVocabulary.normalize(label) in setOf("verify your identity", "verify your account", "kimliğini doğrula",
+                    "hesabını doğrula", "authenticate your account", "enter your password", "şifreni gir")
+            }
+        }) {
+            pause("X kimlik doğrulaması istiyor; kullanıcı kontrolü gerekiyor")
+            return
+        }
+        if (popup in setOf(PopupType.PROMOTION, PopupType.NOTIFICATION_PROMPT, PopupType.CONTACT_SYNC,
+                PopupType.GENERIC_ERROR, PopupType.RETRYABLE_ERROR)) {
+            if (pendingAction != null || linkedPost?.awaitingActionResult == true || current.quotePendingKey != null || quoteSubmitIssued) {
+                val dismissed = if (popup in setOf(PopupType.PROMOTION, PopupType.NOTIFICATION_PROMPT, PopupType.CONTACT_SYNC))
+                    PopupHandler.handle(root, popup).type == PopupResolutionType.DISMISSED else false
+                if (dismissed) {
+                    nextActionNotBefore = now + 1000L
+                    service.requestAutomationTickExact(1000L)
+                } else pause("X penceresi işlem sonucunu örttü; belirsiz işlem yeniden gönderilmedi")
+            } else restartQueuedTaskInsideX(service, "X ekranı görevi kesti ($popup)", restartScreen = true)
+            return
+        }
+
         if (linkedPost != null && current.accountVerified &&
             current.flowStage in setOf(XFlowStage.OPEN_TARGET_LINK, XFlowStage.PERFORM_LINK_ACTION)) {
             handleLinkedPost(service, root, screen, popup, now, livePostNodes, postSnapshot)
@@ -905,7 +928,9 @@ object AutomationController {
                 _state.value = current.copy(popupRecoveries = popupRecoveries, status = RuntimeStatus.RECOVERING, message = resolution.message)
                 service.requestAutomationTick(700L)
             } else {
-                pause("X penceresinde güvenli otomatik karar verilemedi: ${resolution.message}")
+                if (popup == PopupType.UNKNOWN_DIALOG && current.accountVerified && current.quotePendingKey == null && !quoteSubmitIssued) {
+                    restartQueuedTaskInsideX(service, "Tanımlanamayan X penceresi", restartScreen = true)
+                } else pause("X penceresinde güvenli otomatik karar verilemedi: ${resolution.message}")
             }
             return
         }
@@ -3449,7 +3474,7 @@ object AutomationController {
     }
 
     /** Same progress, same account check, but the batch never leaves X for the app. */
-    private fun restartQueuedTaskInsideX(service: AtmacaAccessibilityService, reason: String) {
+    private fun restartQueuedTaskInsideX(service: AtmacaAccessibilityService, reason: String, restartScreen: Boolean = false) {
         val current = _state.value
         if (!isSessionActive(current) || current.status == RuntimeStatus.PAUSED || current.status in terminalStatuses()) return
         if (pendingAction != null || current.quotePendingKey != null) {
@@ -3458,7 +3483,7 @@ object AutomationController {
             return
         }
         if (++navigationRestartAttempts > NavigationRestartPolicy.MAX_ATTEMPTS) {
-            pause("$reason; ${NavigationRestartPolicy.MAX_ATTEMPTS} yeniden başlatmada sonuç alınamadı, ilerleme korundu")
+            pause("$reason; ${NavigationRestartPolicy.MAX_ATTEMPTS} yeniden başlatmada sonuç alınamadı, ilerlemeyi kontrol et")
             return
         }
         resetOperationNavigation()
@@ -3483,7 +3508,13 @@ object AutomationController {
             flowStage = XFlowStage.VERIFY_ACCOUNT,
             message = "$reason; hesap X içinde doğrulanacak, uygulamaya dönülmedi",
         )
-        if (!service.launchXHome()) fail("X yeniden açılamadı") else service.requestAutomationTick(TICK_MS)
+        val opened = if (restartScreen) service.restartXScreen() else service.launchXHome()
+        if (!opened) {
+            pause("X yeniden açılamadı; görev ilerlemesini kontrol et")
+            return
+        }
+        if (restartScreen) nextActionNotBefore = System.currentTimeMillis() + 1500L
+        service.requestAutomationTick(TICK_MS)
     }
 
     private fun restartUnconfirmedUnfollow(service: AtmacaAccessibilityService, handle: String) {

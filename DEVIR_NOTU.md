@@ -1,3 +1,9 @@
+Atmaca Next 27.94 · Tablet ve hesap yönetimi · 7 Aralık 2026
+
+27.93 ana dalı e6a07bfd2c17212d11f12556f9ef10009d4475b3 temel alındı. Paket com.atmacanext.v258, sürüm kodu 242. Hesap > Ayarlar üzerinden hesap havuzu veya hesap karakteri ayrı onayla temizlenir. Hesaplar ekranındaki eski hedef düzenleyicisi kaldırıldı. Ayarlar dört sekmeye ayrıldı. Tarama takip listesinde sistem geri hareketinden sonra ekranı tekrar okur. Tarama ve kuyruk 10 hesap sınırını kullanır. Tanıtım ve geçici hata ekranında X görevi yeniden açılır, doğrulanmış görev sayısı korunur. Sonucu belirsiz dokunuş tekrar gönderilmez. İzin açıkken bağlantı beklenir. Ön plan bildirim servisi boşta ekranı açık tutmaz.
+
+Çalışma dalı fix/27.94-tablet. Yerel SQLite geçiş kontrolü geçti. Birim testleri ve lint sonuçları teslim paketindeki BUILD_VERIFICATION.json ile raporlanır. Fiziksel tablet, gece boyunca MIUI ve canlı X testi yapılmadı.
+
 Atmaca Next 27.93 · 6 Aralık 2026
 
 Pilot ve hesap ayarlarında seçili hesabın “Hesap konsepti” ekranını aç. Metni yazıp “Konsepti kaydet” düğmesine dokunduğunda tercih hemen kaydedilir. “Gemini ile yeniden değerlendir” seçeneği, cihazdaki son hesap taramasından okunan biyografi ve hesaba ait gönderilerle ayrı bir değerlendirme başlatır. Başarılı yanıt seçili hesap için geçerli olur. Model aynı sonuca ulaştığında Pilot bunu belirtir. Bu iki işlem havuza kayıt eklemez. Mevcut havuzdan bağımsız olarak yalnız yeni üretimler seçilen konsepte göre hazırlanır. Üretim için Pilot’ta “Havuza tweet hazırla” seçilir. Sohbetten örnek kullanım “@NotifNews1 için konsepti bilim tarihi olarak değiştir” veya “Konsepti tekrar değerlendir”.

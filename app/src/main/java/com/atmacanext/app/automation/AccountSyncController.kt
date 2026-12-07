@@ -113,7 +113,8 @@ object AccountSyncController {
             finish(false, "Ekran kapandı veya kilitlendi. Kilidi açtıktan sonra yeniden başlat.")
             return false
         }
-        if (SystemClock.elapsedRealtime() - startedAt > 300_000L) {
+        val totalDeadline = if (_state.value.mode == Mode.IMPORT) 60_000L + 45_000L * AccountHarvestPolicy.MAX_ACCOUNTS else 300_000L
+        if (SystemClock.elapsedRealtime() - startedAt > totalDeadline) {
             finish(false, "İşlem zaman aşımına uğradı. Kaydedilen hesaplar korundu.")
             return false
         }
@@ -198,7 +199,7 @@ object AccountSyncController {
                 XScreen.HOME -> move(Stage.DRAWER, "Hesap menüsü açılıyor")
                 XScreen.ACCOUNT_DRAWER -> move(Stage.SWITCHER, "Hesap seçici açılıyor")
                 XScreen.ACCOUNT_SWITCHER -> enterSwitcher()
-                else -> service.launchXHome()
+                else -> { recoverNavigation(service, screen); return }
             }
             Stage.DRAWER -> when (screen) {
                 XScreen.ACCOUNT_DRAWER -> move(Stage.SWITCHER, "Hesap seçici açılıyor")
@@ -337,6 +338,12 @@ object AccountSyncController {
             Stage.SAVING -> Unit
             Stage.RETURN_PROFILE -> {
                 val nodes = AccessibilityTree.snapshots(root)
+                if (AccountScanPolicy.relationshipList(screen)) {
+                    service.leaveScanList(screen)
+                    navigationGate.issued(screen, now)
+                    tick(service, 650L)
+                    return
+                }
                 val action = AccountProfileReturnPolicy.decide(screen,
                     AccountProfileReturnPolicy.profilePresent(nodes), HomeTimelineEvidence.matches(nodes))
                 if (action == AccountProfileReturnPolicy.Action.READY) {
@@ -375,6 +382,13 @@ object AccountSyncController {
 
     private fun recoverNavigation(service: AtmacaAccessibilityService, screen: XScreen) {
         val now = SystemClock.elapsedRealtime()
+        if (AccountScanPolicy.relationshipList(screen)) {
+            val accepted = service.leaveScanList(screen)
+            navigationGate.issued(screen, now)
+            OperationLog.i("ACCOUNT_SYNC", "Liste ekranından çıkış ekran=$screen kabul=$accepted")
+            tick(service, 650L)
+            return
+        }
         // Leaving a profile flashes an empty window. That is not a dead end.
         if (screen == XScreen.UNKNOWN && now - stageAt < 700L) { tick(service, 250L); return }
         if (++recoveries > 8) {

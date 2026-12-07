@@ -67,7 +67,6 @@ import com.atmacanext.app.ui.theme.Success
 import com.atmacanext.app.ui.theme.TextSecondary
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun AccountsScreen(modifier: Modifier = Modifier) {
@@ -75,10 +74,8 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
     val sync by AccountSyncController.state.collectAsStateWithLifecycle()
     val health by AccessibilityServiceState.health.collectAsStateWithLifecycle()
     val queue by AppServices.orchestrator.state.collectAsStateWithLifecycle()
-    val allTargets by AppServices.repository.targetAccounts.collectAsStateWithLifecycle(initialValue = emptyList())
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var targetOwner by remember { mutableStateOf<Account?>(null) }
     var deleteCandidate by remember { mutableStateOf<Account?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var connecting by remember { mutableStateOf(false) }
@@ -91,6 +88,22 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    var waitJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun whenConnected(action: () -> Boolean) {
+        AccessibilityServiceState.refreshEnabled(context)
+        val access = AccessibilityServiceState.health.value
+        if (!access.enabled) {
+            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
+        waitJob = scope.launch {
+            connecting = true
+            try {
+                val ready = AccessibilityServiceState.health.first { it.connected || !it.enabled }
+                if (ready.connected) action() else error = "Android ekran okuma iznini kapattı."
+            } finally { connecting = false }
+        }
+    }
     LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -108,21 +121,17 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
                         Text(if (health.connected) "Her hesabın kendi resmi satırından alınır" else "Ekran okuma bağlantısını kontrol et", color = TextSecondary, fontSize = 10.sp)
                     }
                     Button(onClick = {
-                        AccessibilityServiceState.refreshEnabled(context)
-                        val access = AccessibilityServiceState.health.value
-                        if (access.needsInitialSetup) context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        else if (!access.enabled) error = "Android ekran okuma hizmetini kapatmış. Ayarlar’dan yeniden açabilirsin."
-                        else scope.launch {
-                            connecting = true
-                            try {
-                                val ready = withTimeoutOrNull(10_000L) { AccessibilityServiceState.health.first { it.connected } }
-                                if (ready != null) AccountSyncController.startImport() else error = "Ekran okuma hizmeti henüz bağlanmadı."
-                            } finally { connecting = false }
-                        }
+                        whenConnected { AccountSyncController.startImport() }
                     }, enabled = !busy, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
                         Icon(Icons.Default.Radar, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text(if (connecting) "Bekle…" else "Tara")
                     }
                 }
+            }
+        }
+        if (connecting) item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Android ekran okuma hizmetine bağlanıyor", Modifier.weight(1f))
+                TextButton(onClick = { waitJob?.cancel() }) { Text("Vazgeç") }
             }
         }
         if (sync.active || sync.completed || sync.failed) item {
@@ -136,12 +145,10 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
         }
         item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Hesapların", fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("${accounts.size} / 10", color = TextSecondary, fontSize = 12.sp) } }
         items(accounts, key = { it.id }) { account ->
-            val standardCount = allTargets.count { it.ownerAccountId == account.id && it.kind.name == "STANDARD" && it.active }
-            CompactAccountCard(account, busy, standardCount, photoStamp, { targetOwner = account }, { AccountSyncController.switchTo(account) }, { deleteCandidate = account })
+            CompactAccountCard(account, busy, photoStamp, { whenConnected { AccountSyncController.switchTo(account) } }, { deleteCandidate = account })
         }
         if (accounts.isEmpty()) item { Text("Henüz X hesabı eklenmedi. Yukarıdaki Tara düğmesini kullan.", color = TextSecondary, modifier = Modifier.padding(10.dp)) }
     }
-    targetOwner?.let { AccountTargetsDialog(it, busy) { targetOwner = null } }
     deleteCandidate?.let { account ->
         AlertDialog(onDismissRequest = { deleteCandidate = null }, title = { Text("Hesap kaydını kaldır?") }, text = { Text("${account.username} Atmaca listesinden ve bağlı görevlerden kaldırılır. X oturumu açık kalır.") },
             confirmButton = { TextButton(enabled = !busy, onClick = { scope.launch { runCatching { AppServices.repository.deleteAccount(account.id) }.onFailure { error = "Hesap kaldırılamadı." } }; deleteCandidate = null }) { Text("Kaldır", color = ErrorRed) } },
@@ -178,9 +185,7 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
 @Composable private fun CompactAccountCard(
     account: Account,
     locked: Boolean,
-    standardCount: Int,
     photoStamp: Int,
-    onTargets: () -> Unit,
     onSwitch: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -199,9 +204,6 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
             }
             Surface(Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(12.dp), color = AppBackground) {
                 Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StripAction("Hedef", standardCount.toString(), !locked, Modifier.weight(1f), onTargets)
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(Divider))
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(Divider))
                     StripAction("Geç", "", !locked, Modifier.weight(1f), onSwitch)
                 }
             }

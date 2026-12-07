@@ -18,9 +18,21 @@ import com.atmacanext.app.ui.theme.AtmacaNextTheme
 class MainActivity : ComponentActivity() {
     private val accessObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
-            AccessibilityServiceState.refreshEnabled(this@MainActivity)
+            refreshAccess()
         }
     }
+    private fun refreshAccess() {
+        AccessibilityServiceState.refreshEnabled(this)
+        val service = com.atmacanext.app.service.AutomationForegroundService
+        val health = AccessibilityServiceState.health.value
+        if (health.enabled && !service.accessibilityHeld) {
+            runCatching { service.hold(this) }.onFailure {
+                service.accessibilityHeld = false
+                android.util.Log.w("Atmaca", "Ekran okuma bekleme servisi başlatılamadı", it)
+            }
+        } else if (!health.enabled && service.accessibilityHeld) service.release(this)
+    }
+
     private var askedNotificationPermission = false
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,7 +60,7 @@ class MainActivity : ComponentActivity() {
         getSystemService(android.app.NotificationManager::class.java)?.cancel(1210)
         contentResolver.registerContentObserver(
             Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, accessObserver)
-        AccessibilityServiceState.refreshEnabled(this)
+        refreshAccess()
     }
 
     private fun requestNotificationPermission() {

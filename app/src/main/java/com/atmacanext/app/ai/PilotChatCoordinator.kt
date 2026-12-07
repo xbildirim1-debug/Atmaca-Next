@@ -318,6 +318,25 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
             .putString("generation_concept_TWEET", concept).apply()
     }
 
+    internal suspend fun clearAccountContent(account: Account, clearPool: Boolean) {
+        require(accountId == account.id)
+        check(busyPools.add(accountId)) { "Bu hesap için üretim veya değerlendirme sürüyor." }
+        try {
+            if (clearPool) {
+                withContext(Dispatchers.IO) { ContentPoolStore.replace(app, ContentPool.TWEET, "", accountId) }
+                refreshCounts()
+            } else {
+                AppServices.repository.clearPersona(accountId)
+                TweetTextPool.clearConcept(app, accountId)
+                pendingGeneration = null
+                memory.edit().remove("generation_concept_TWEET").putString("followup_pool", "").apply()
+                conceptReceipt("${account.username} için kayıtlı karakter ve konsept silindi.")
+            }
+        } finally {
+            busyPools.remove(accountId)
+        }
+    }
+
     internal fun saveConcept(account: Account, value: String): String {
         require(accountId == account.id)
         check(accountId !in busyPools) { "Bu hesap için işlem sürüyor. Tamamlandığında konsepti değiştirebilirsin." }

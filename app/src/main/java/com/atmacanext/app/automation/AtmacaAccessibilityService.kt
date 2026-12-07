@@ -51,8 +51,14 @@ open class AtmacaAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         if (Build.VERSION.SDK_INT >= 33) {
-            serviceInfo = serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR }
-            OperationLog.i("REPLY_INPUT", "Android ${Build.VERSION.SDK_INT}: erişilebilirlik metin giriş bağlantısı etkin")
+            runCatching {
+                serviceInfo?.let { info ->
+                    if (info.flags and AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR == 0) {
+                        info.flags = info.flags or AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR
+                        serviceInfo = info
+                    }
+                }
+            }.onFailure { OperationLog.w("SVC", "Metin giriş desteği ayarlanamadı: ${it.javaClass.simpleName}") }
         }
         if (workerThread == null) {
             workerThread = HandlerThread("atmaca-accessibility").also { thread ->
@@ -160,6 +166,18 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         val i=Intent(Intent.ACTION_VIEW,Uri.parse("https://x.com/home")).apply { setPackage(X_PACKAGE); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) }
         return if (startSafely(i,"home")) true else launchX()
     }
+    fun restartXScreen(): Boolean {
+        val activity = packageManager.getLaunchIntentForPackage(X_PACKAGE)?.component ?: return false
+        return startSafely(Intent.makeRestartActivityTask(activity), "görev-ekranını-yenile")
+    }
+
+    fun leaveScanList(expected: XScreen): Boolean {
+        val root = freshNavigationRoot() ?: return false
+        if (root.packageName?.toString() != X_PACKAGE || !AccountScanPolicy.relationshipList(expected)) return false
+        if (ScreenDetector.detect(root, AccessibilityTree.snapshots(root)) != expected) return false
+        return performGlobalAction(GLOBAL_ACTION_BACK)
+    }
+
     fun launchXHomeFresh(): Boolean {
         homeFreshSerial++
         // REORDER only. CLEAR_TOP on this X build finishes the task and shows the phone launcher.
@@ -810,6 +828,10 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         AccountSyncController.detach(this)
         AccessibilityServiceState.onDisconnected()
         AccessibilityServiceState.refreshEnabled(this)
+        if (!AccessibilityServiceState.health.value.enabled &&
+            com.atmacanext.app.service.AutomationForegroundService.accessibilityHeld) {
+            com.atmacanext.app.service.AutomationForegroundService.release(this)
+        }
         OperationLog.i("SVC", "Erişilebilirlik bağlantısı kapandı")
     }
 
