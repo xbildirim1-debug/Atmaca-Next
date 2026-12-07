@@ -1845,8 +1845,13 @@ object AutomationController {
                         return
                     }
                     val scroll = ListViewportController.tryScrollUserRowsBackward(root)
-                    if (scroll == ScrollAttemptResult.NO_SCROLL_CONTAINER)
-                        return retryNavigationWithDeadline(service, "Takipçiler listesinin dikey kapsayıcısı okunamadı; yenileme hareketi yapılmadı", System.currentTimeMillis())
+                    if (scroll == ScrollAttemptResult.NO_SCROLL_CONTAINER) {
+                        // X may expose only the horizontal tabs on the first loaded frame.
+                        // Re-read the same follower viewport before trying navigation recovery.
+                        nextActionNotBefore = now + 350L
+                        service.requestAutomationTickExact(350L)
+                        return
+                    }
                     if (scroll == ScrollAttemptResult.SCROLLED) listScrolls++
                     nextActionNotBefore = now + taskDelay(700L)
                     service.requestAutomationTick(700L)
@@ -2056,8 +2061,12 @@ object AutomationController {
                         pause("Onaylı listedeki düğmeler kullanıcı adlarıyla eşleştirilemedi. İlerleme korundu.")
                     }
                     VerifiedListPaging.Action.SCROLL -> {
-                        if (!dispatchListScroll(service, root, forward = true))
-                            return pause("Android listeyi kaydıramadı. Onaylı liste ve ilerleme korundu.")
+                        if (!dispatchListScroll(service, root, forward = true)) {
+                            if (verifiedPaging.failedDispatch(now)) {
+                                pause("Android onaylı listeyi kaydıramadı. İlerleme korundu.")
+                            } else service.requestAutomationTickExact(500L)
+                            return
+                        }
                         verifiedPaging.dispatched(frame.signature, now)
                         listScrolls++
                         _state.value = current.copy(status = RuntimeStatus.RUNNING, listScrolls = listScrolls)
@@ -3217,7 +3226,8 @@ object AutomationController {
                 OperationLog.w("VERIFIED_LIST", "@$handle takip doğrulanamadı durum=$button sonuç=$outcome")
                 pause("@$handle için takip sonucu doğrulanamadı. İşlem sayılmadı, liste ve ilerleme korundu.")
             }
-            VerifiedFollowOutcome.WAIT, VerifiedFollowOutcome.REVERTED -> service.requestAutomationTickExact(300L)
+            VerifiedFollowOutcome.WAIT, VerifiedFollowOutcome.REVERTED ->
+                service.requestAutomationTickExact(AutomationTuning.betweenActionsMs.coerceIn(180L, 300L))
         }
     }
 
@@ -4178,13 +4188,11 @@ object AutomationController {
             return ListGesture.steady(service, root, forward)
         }
         if (_state.value.taskType == TaskType.VERIFIED_FOLLOW) {
-            val rowContainerResult = if (forward) {
-                ListViewportController.tryScrollUserRowsForward(root)
-            } else {
-                ListViewportController.tryScrollUserRowsBackward(root)
-            }
+            val rowContainerResult = if (forward) ListViewportController.tryScrollUserRowsForward(root)
+                else ListViewportController.tryScrollUserRowsBackward(root)
             if (rowContainerResult == ScrollAttemptResult.SCROLLED) return true
-            return if (forward) ListGesture.forward(service, root) else ListGesture.backward(service, root)
+            val reading = NonFollowerFollowingInspector.read(root)
+            return NonFollowerFollowingScroller.scroll(service, root, reading.rows, forward, reading.snapshots)
         }
         val result = if (forward) {
             ListViewportController.tryScrollForward(root)

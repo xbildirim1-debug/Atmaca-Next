@@ -148,6 +148,12 @@ internal class VerifiedListPaging {
     private var before = ""
     private var stationary = 0
     private var unreadableSince: Long? = null
+    private var dispatchFailedSince: Long? = null
+
+    fun failedDispatch(now: Long): Boolean {
+        val since = dispatchFailedSince ?: now.also { dispatchFailedSince = it }
+        return now - since >= 4_000L
+    }
     enum class Action { WAIT, TAP, SCROLL, END, PAUSE }
 
     fun decide(frame: VerifiedListFrame, target: VerifiedListRow?, now: Long): Action {
@@ -158,7 +164,7 @@ internal class VerifiedListPaging {
             emptySince = null
             scrolledAt = null; stationary = 0
             val since = unreadableSince ?: now.also { unreadableSince = it }
-            return if (now - since >= 4_000L) Action.PAUSE else Action.WAIT
+            return if (now - since >= 7_000L) Action.PAUSE else Action.WAIT
         }
         unreadableSince = null
         if (frame.empty) {
@@ -175,6 +181,6 @@ internal class VerifiedListPaging {
         return if (stationary >= 2) Action.END else Action.SCROLL
     }
 
-    fun dispatched(signature: String, now: Long) { before = signature; scrolledAt = now }
-    fun reset() { scrolledAt = null; stationary = 0; unreadableSince = null; emptySince = null; before = "" }
+    fun dispatched(signature: String, now: Long) { before = signature; scrolledAt = now; dispatchFailedSince = null }
+    fun reset() { scrolledAt = null; stationary = 0; unreadableSince = null; dispatchFailedSince = null; emptySince = null; before = "" }
 }

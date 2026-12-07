@@ -27,6 +27,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -63,6 +64,7 @@ import com.atmacanext.app.ui.theme.AtmacaBlue
 import com.atmacanext.app.ui.theme.Teal
 import com.atmacanext.app.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -70,13 +72,16 @@ fun AccountSettingsScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0)
     val health by AccessibilityServiceState.health.collectAsStateWithLifecycle()
     val sync by AccountSyncController.state.collectAsStateWithLifecycle()
     val queue by AppServices.orchestrator.state.collectAsStateWithLifecycle()
-    val settings by AppServices.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+    val restoredSettings by AppServices.settings.settings.collectAsStateWithLifecycle<AppSettings?>(initialValue = null)
+    val settings = restoredSettings ?: AppSettings()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sections = listOf("Hesap", "Görev", "Pilot", "Sistem")
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var logs by remember { mutableStateOf(false) }
     var showWorkSettings by remember { mutableStateOf(false) }
+    var savingWorkSettings by remember { mutableStateOf(false) }
+    var workSettingsError by remember { mutableStateOf<String?>(null) }
     var confirmStatsReset by remember { mutableStateOf(false) }
     LaunchedEffect(tabReset) {
         if (tabReset > 0) {
@@ -99,16 +104,34 @@ fun AccountSettingsScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0)
     if (showWorkSettings) {
         WorkSettingsDialog26_42(
             settings = settings,
-            enabled = !sync.active && !queue.isActive,
-            onDismiss = { showWorkSettings = false },
+            enabled = !sync.active && !queue.isActive && !savingWorkSettings,
+            saving = savingWorkSettings,
+            error = workSettingsError,
+            onDismiss = { if (!savingWorkSettings) { showWorkSettings = false; workSettingsError = null } },
             onSave = { actionMs, switchMs, taskMs, days, cooldown, continueOnError ->
+                savingWorkSettings = true
+                workSettingsError = null
                 scope.launch {
-                    AppServices.settings.setAutomationTiming(actionMs, switchMs, cooldown, taskMs)
-                    AppServices.settings.setKeepLogDays(days)
-                    AppServices.settings.setContinueAfterFailedTask(continueOnError)
-                    AppServices.repository.pruneLogs(days)
+                    try {
+                        AppServices.settings.setAutomationTiming(actionMs, switchMs, cooldown, taskMs,
+                            keepLogDays = days, continueOnError = continueOnError)
+                        showWorkSettings = false
+                        Toast.makeText(context, "Çalışma ayarları kaydedildi", Toast.LENGTH_SHORT).show()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        workSettingsError = "Ayarlar kaydedilemedi. Tekrar deneyebilirsin."
+                    } finally {
+                        savingWorkSettings = false
+                    }
+                    if (!showWorkSettings) try {
+                        AppServices.repository.pruneLogs(days)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        android.util.Log.w("Atmaca", "Eski işlem kayıtları temizlenemedi.")
+                    }
                 }
-                showWorkSettings = false
             },
         )
     }
@@ -163,7 +186,7 @@ fun AccountSettingsScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0)
                                 Text("20 sn ilerleme/kuyruk geçişi kurtarması etkin", color = TextSecondary, fontSize = 10.sp)
                                 Button(
                                     onClick = { showWorkSettings = true },
-                                    enabled = !sync.active && !queue.isActive,
+                                    enabled = restoredSettings != null && !sync.active && !queue.isActive,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("Çalışma Ayarlarını Düzenle") }
                                 if (queue.isActive) Text("Düzenlemek için çalışan görevi durdur.", color = TextSecondary, fontSize = 10.sp)
@@ -359,15 +382,17 @@ private fun SettingsMiniMetric26_42(label: String, value: String, modifier: Modi
 private fun WorkSettingsDialog26_42(
     settings: AppSettings,
     enabled: Boolean,
+    saving: Boolean,
+    error: String?,
     onDismiss: () -> Unit,
     onSave: (Long, Long, Long, Int, Int, Boolean) -> Unit,
 ) {
-    var actionMs by remember(settings.betweenActionsMs) { mutableStateOf(settings.betweenActionsMs.toString()) }
-    var switchMs by remember(settings.accountSwitchSettleMs) { mutableStateOf(settings.accountSwitchSettleMs.toString()) }
-    var taskMs by remember(settings.betweenTasksMs) { mutableStateOf(settings.betweenTasksMs.toString()) }
-    var days by remember(settings.keepLogDays) { mutableStateOf(settings.keepLogDays.toString()) }
-    var cooldown by remember(settings.rateLimitCooldownMinutes) { mutableStateOf(settings.rateLimitCooldownMinutes.toString()) }
-    var continueOnError by remember(settings.continueAfterFailedTask) { mutableStateOf(settings.continueAfterFailedTask) }
+    var actionMs by remember { mutableStateOf(settings.betweenActionsMs.toString()) }
+    var switchMs by remember { mutableStateOf(settings.accountSwitchSettleMs.toString()) }
+    var taskMs by remember { mutableStateOf(settings.betweenTasksMs.toString()) }
+    var days by remember { mutableStateOf(settings.keepLogDays.toString()) }
+    var cooldown by remember { mutableStateOf(settings.rateLimitCooldownMinutes.toString()) }
+    var continueOnError by remember { mutableStateOf(settings.continueAfterFailedTask) }
 
     val action = actionMs.toLongOrNull()
     val accountSwitch = switchMs.toLongOrNull()
@@ -395,6 +420,7 @@ private fun WorkSettingsDialog26_42(
                     }
                     Text("Hesap ekleme ve tüm görevlerde 7× işlem temposu. X yüklenirken ekran ve işlem sonucu doğrulanır.", color = TextSecondary, fontSize = 10.sp)
                 }
+                if (error != null) item { Text(error, color = MaterialTheme.colorScheme.error) }
                 item { PreferenceNumber26_42("Tüm işlemlerin hızı (71–15000 ms)", actionMs, enabled) { actionMs = it } }
                 item { PreferenceNumber26_42("Hesap geçişi (100–15000 ms)", switchMs, enabled) { switchMs = it } }
                 item { PreferenceNumber26_42("Görevler arası (100–60000 ms)", taskMs, enabled) { taskMs = it } }
@@ -416,9 +442,9 @@ private fun WorkSettingsDialog26_42(
             Button(
                 enabled = enabled && valid,
                 onClick = { onSave(action!!, accountSwitch!!, taskGap!!, keepDays!!, cooldownMinutes!!, continueOnError) },
-            ) { Text("Kaydet") }
+            ) { Text(if (saving) "Kaydediliyor…" else "Kaydet") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text("Vazgeç") } },
     )
 }
 
