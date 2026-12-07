@@ -77,7 +77,7 @@ object AccountSyncController {
     }
 
     private fun start(mode: Mode, username: String?): Boolean {
-        if (isActive || automationBusy()) return false
+        if (isActive || XListTransfer.isActive || automationBusy()) return false
         val service = serviceRef?.get()
         if (service == null || !AppServices.ready) {
             _state.value = State(mode = mode, failed = true, message = if (service == null)

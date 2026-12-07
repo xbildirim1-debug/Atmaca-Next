@@ -1,3 +1,11 @@
+Atmaca Next 27.98 · İmzalı deneme
+
+APK kaynağı b36bcb79e5eadffed0ff522b2774d2d3d125d15a. CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47867311892 . 1157 birim testi geçti; lint 0 hata, 84 uyarı. APK SHA-256 5aa2b48f85745ce2ce202d4567b81069cb9cb749464222c63d4c2389914e9443. 27.97 ile aynı sertifika; paket girdileri CI ile eşleşti. Fiziksel cihazda X üyelik tiki ve gerçek liste aktarımı henüz denenmedi. APK ve paket sohbetten verilir. Ana dal PR #42.
+
+Atmaca Next 27.98 · X listesine aday aktarımı
+
+Ortak havuzdaki hazır adaylar, açık olan liste sahibi oturumu doğrulandıktan sonra profil menüsünden benzersiz adlı X listesine aktarılır. Tiğin erişilebilirlik durumu doğrulanınca ilerleme kaydedilir, seçiciden geri çıkılıp sonraki profil açılır. Onay için Üyeler ekranına gidilmez. Belirsiz durum veya aynı adlı görünür listeler aktarımı durdurur. Liste bağlantısı Üyeler kısayolunda ve yerel ilerleme anahtarında kullanılır; X'in liste seçicisi hedefi görünen adla eşler. Çoklu takipçi taraması bu kapsamda henüz yok. Yerel SQLite geçiş kontrolü geçti. Android CI ve fiziksel X testi bekliyor. Dal feat/x-list-transfer.
+
 Atmaca Next 27.97 · Doğrulanan teslim
 
 Kaynak a52a060c6c7aa0ba12002efce3d50e5840f61953. CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47859661236 . 1157 birim testi geçti, lint 0 hata. İki eski SQLite düzeni geçti. APK SHA-256 d8f6611aee01e884eb51329c470670da5a468259ae6a740edd31e60d7e06b4ed. 27.96 ile aynı sertifika kullanıldı. XLSX desteklenmiyor; çoklu TXT/CSV tek bir içe alma işlemi ve tek CSV çıktısı oluşturur. Fiziksel tablet/X testi yapılmadı. GitHub ana dal aktarımı PR #41 üzerinden izlenir.

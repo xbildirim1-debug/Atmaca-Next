@@ -31,6 +31,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,6 +73,7 @@ import com.atmacanext.app.ui.theme.TextSecondary
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountsScreen(modifier: Modifier = Modifier) {
     val accounts by AppServices.repository.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -108,11 +112,6 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
             } finally { connecting = false }
         }
     }
-    if (showFollowPool) {
-        BackHandler { showFollowPool = false }
-        SharedFollowPoolScreen(accounts, modifier, onBack = { showFollowPool = false })
-        return
-    }
     val statisticsAccount = accounts.firstOrNull { it.id == statisticsAccountId }
     if (statisticsAccount != null) {
         BackHandler { statisticsAccountId = null }
@@ -121,58 +120,66 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
         }
         return
     }
-    LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Hesaplar", fontWeight = FontWeight.Bold, fontSize = 28.sp)
-                    Text("En fazla 10 oturum", color = TextSecondary, fontSize = 13.sp)
-                }
-            }
+    Column(modifier) {
+        PrimaryTabRow(selectedTabIndex = if (showFollowPool) 1 else 0) {
+            Tab(selected = !showFollowPool, onClick = { showFollowPool = false }, text = { Text("Hesaplar") })
+            Tab(selected = showFollowPool, onClick = { showFollowPool = true }, text = { Text("Ortak Havuz") })
         }
-        item {
-            Surface(color = CardBackground, shape = RoundedCornerShape(18.dp)) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (showFollowPool) {
+            BackHandler { showFollowPool = false }
+            SharedFollowPoolScreen(accounts, Modifier.weight(1f), onBack = { showFollowPool = false })
+            return@Column
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("X hesaplarını tara", fontWeight = FontWeight.Bold)
-                        Text(if (health.connected) "Her hesabın kendi resmi satırından alınır" else "Ekran okuma bağlantısını kontrol et", color = TextSecondary, fontSize = 10.sp)
-                    }
-                    Button(onClick = {
-                        whenConnected { AccountSyncController.startImport() }
-                    }, enabled = !busy, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-                        Icon(Icons.Default.Radar, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text(if (connecting) "Bekle…" else "Tara")
+                        Text("Hesaplar", fontWeight = FontWeight.Bold, fontSize = 28.sp)
+                        Text("En fazla 10 oturum", color = TextSecondary, fontSize = 13.sp)
                     }
                 }
             }
-        }
-        item {
-            TextButton(onClick = { showFollowPool = true }) { Text("Ortak Takip Havuzu") }
-        }
-        if (connecting) item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Android ekran okuma hizmetine bağlanıyor", Modifier.weight(1f))
-                TextButton(onClick = { waitJob?.cancel() }) { Text("Vazgeç") }
-            }
-        }
-        if (sync.active || sync.completed || sync.failed) item {
-            Surface(shape = RoundedCornerShape(16.dp), color = CardBackground) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (sync.failed) Icons.Default.Info else Icons.Default.CheckCircle, null, tint = if (sync.failed) ErrorRed else Success)
-                    Spacer(Modifier.width(9.dp)); Text(sync.message, Modifier.weight(1f), fontSize = 12.sp)
-                    if (sync.active) TextButton(onClick = AccountSyncController::cancel) { Text("Durdur") }
+            item {
+                Surface(color = CardBackground, shape = RoundedCornerShape(18.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("X hesaplarını tara", fontWeight = FontWeight.Bold)
+                            Text(if (health.connected) "Her hesabın kendi resmi satırından alınır" else "Ekran okuma bağlantısını kontrol et", color = TextSecondary, fontSize = 10.sp)
+                        }
+                        Button(onClick = {
+                            whenConnected { AccountSyncController.startImport() }
+                        }, enabled = !busy, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                            Icon(Icons.Default.Radar, null, Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text(if (connecting) "Bekle…" else "Tara")
+                        }
+                    }
                 }
             }
+            if (connecting) item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Android ekran okuma hizmetine bağlanıyor", Modifier.weight(1f))
+                    TextButton(onClick = { waitJob?.cancel() }) { Text("Vazgeç") }
+                }
+            }
+            if (sync.active || sync.completed || sync.failed) item {
+                Surface(shape = RoundedCornerShape(16.dp), color = CardBackground) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (sync.failed) Icons.Default.Info else Icons.Default.CheckCircle, null, tint = if (sync.failed) ErrorRed else Success)
+                        Spacer(Modifier.width(9.dp)); Text(sync.message, Modifier.weight(1f), fontSize = 12.sp)
+                        if (sync.active) TextButton(onClick = AccountSyncController::cancel) { Text("Durdur") }
+                    }
+                }
+            }
+            item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Hesapların", fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("${accounts.size} / 10", color = TextSecondary, fontSize = 12.sp) } }
+            items(accounts, key = { it.id }) { account ->
+                CompactAccountCard(
+                    account, busy, photoStamp,
+                    onSwitch = { whenConnected { AccountSyncController.switchTo(account) } },
+                    onStatistics = { statisticsAccountId = account.id },
+                    onDelete = { deleteCandidate = account },
+                )
+            }
+            if (accounts.isEmpty()) item { Text("Henüz X hesabı eklenmedi. Yukarıdaki Tara düğmesini kullan.", color = TextSecondary, modifier = Modifier.padding(10.dp)) }
         }
-        item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Hesapların", fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("${accounts.size} / 10", color = TextSecondary, fontSize = 12.sp) } }
-        items(accounts, key = { it.id }) { account ->
-            CompactAccountCard(
-                account, busy, photoStamp,
-                onSwitch = { whenConnected { AccountSyncController.switchTo(account) } },
-                onStatistics = { statisticsAccountId = account.id },
-                onDelete = { deleteCandidate = account },
-            )
-        }
-        if (accounts.isEmpty()) item { Text("Henüz X hesabı eklenmedi. Yukarıdaki Tara düğmesini kullan.", color = TextSecondary, modifier = Modifier.padding(10.dp)) }
     }
     deleteCandidate?.let { account ->
         AlertDialog(onDismissRequest = { deleteCandidate = null }, title = { Text("Hesap kaydını kaldır?") }, text = { Text("${account.username} Atmaca listesinden ve bağlı görevlerden kaldırılır. X oturumu açık kalır.") },

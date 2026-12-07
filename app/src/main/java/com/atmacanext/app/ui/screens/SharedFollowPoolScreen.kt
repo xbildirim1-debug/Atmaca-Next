@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.atmacanext.app.automation.XListTransfer
 import com.atmacanext.app.data.settings.FollowCandidate
 import com.atmacanext.app.data.settings.SharedFollowPool
 import com.atmacanext.app.domain.model.Account
@@ -35,6 +37,13 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier,
     var message by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(true) }
     var onlyPending by rememberSaveable { mutableStateOf(true) }
+    val listPrefs = remember { context.getSharedPreferences("x_list_settings", 0) }
+    var listName by rememberSaveable { mutableStateOf(listPrefs.getString("title", "").orEmpty()) }
+    var listUrl by rememberSaveable { mutableStateOf(listPrefs.getString("url", "").orEmpty()) }
+    var showTransfer by rememberSaveable { mutableStateOf(false) }
+    val transfer by XListTransfer.state.collectAsStateWithLifecycle()
+    val listId = Regex("""https://(?:www[.])?(?:x[.]com|twitter[.]com)/i/lists/([0-9]+)(?:[/?#].*)?""")
+        .matchEntire(listUrl.trim())?.groupValues?.get(1)
 
     LaunchedEffect(Unit) {
         try {
@@ -110,6 +119,25 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier,
         rows.filter { it.handle !in own && (!onlyPending || actor == null || actor !in it.reviewedBy) }
             .sortedWith(compareByDescending<FollowCandidate> { it.returnsTo.isNotEmpty() }.thenBy { it.handle })
     }
+    if (showTransfer) {
+        AlertDialog(
+            onDismissRequest = { showTransfer = false },
+            title = { Text("Adayları X listesine aktar") },
+            text = { Text("${account?.username} hesabıyla “${listName.trim()}” listesine aktar. X’te liste sahibinin oturumu açık olmalı ve liste adı benzersiz olmalı.") },
+            confirmButton = {
+                TextButton(enabled = actor != null && listId != null && !transfer.active, onClick = {
+                    showTransfer = false
+                    val manager = actor ?: return@TextButton
+                    val destination = listId ?: return@TextButton
+                    listPrefs.edit().putString("title", listName.trim()).putString("url", listUrl.trim()).apply()
+                    if (!XListTransfer.start(manager, listName.trim(), destination, rows.map { it.handle })) {
+                        message = "Aktarım için ekran okuma bağlı ve görev kuyruğu boş olmalı."
+                    }
+                }) { Text("Aktar") }
+            },
+            dismissButton = { TextButton(onClick = { showTransfer = false }) { Text("Vazgeç") } },
+        )
+    }
     Column(modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Hesaplara dön") }
@@ -131,7 +159,25 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier,
                         }
                     }
                 }
+                Text("Ortak X listesi", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(listName, { listName = it }, label = { Text("Benzersiz liste adı") },
+                    enabled = !transfer.active, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(listUrl, { listUrl = it }, label = { Text("X liste bağlantısı") },
+                    enabled = !transfer.active, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = actor != null && listId != null && listName.isNotBlank() && !busy && !transfer.active && rows.any { it.handle != actor },
+                        onClick = { showTransfer = true },
+                    ) { Text("X listesine aktar") }
+                    if (transfer.active) TextButton(onClick = XListTransfer::stop) { Text("Durdur") }
+                }
+                if (transfer.message.isNotBlank()) Text(transfer.message, style = MaterialTheme.typography.bodySmall)
                 Text("Havuzdan Takip Et", style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(enabled = listId != null && !transfer.active, onClick = {
+                    listPrefs.edit().putString("title", listName.trim()).putString("url", listUrl.trim()).apply()
+                    try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://x.com/i/lists/$listId/members"))) }
+                    catch (_: android.content.ActivityNotFoundException) { message = "Üyeler bağlantısı açılamadı." }
+                }) { Text("X liste üyelerini aç") }
                 Text("X’te seçtiğin hesabın açık olduğunu kontrol et. Profili açıp takip kararını X’te ver.")
                 FilterChip(selected = onlyPending, onClick = { onlyPending = !onlyPending }, label = { Text("İşlenmeyenler") })
                 Text("${candidates.size} aday · ${rows.size} ortak kayıt", style = MaterialTheme.typography.bodySmall)
