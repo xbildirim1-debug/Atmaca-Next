@@ -192,7 +192,7 @@ class TaskOrchestrator(
     }
 
     private suspend fun startSelectionInternal(accounts: List<Account>, tasks: List<ScheduledTask>, source: String): Boolean = startMutex.withLock {
-        if (PoolProfileFollow.isActive) return@withLock false
+        if (XListTransfer.isActive) return@withLock false
         if (_state.value.isActive || AccountSyncController.isActive) {
             repository.log("WARN", "QUEUE_LOCK", null, null, "Yeni görev başlatılmadı; başka hesap/görev işlemi aktif")
             return@withLock false
@@ -233,6 +233,8 @@ class TaskOrchestrator(
         val item = queue.currentItem ?: return finishQueue("Seçili görevlerin tamamı işlendi")
         if (item.status !in RUNNABLE_ITEM_STATUSES) return advanceNow()
         val original = repository.getTaskById(item.taskId) ?: return skipAndAdvance("Görev veritabanında bulunamadı")
+        if (original.type == TaskType.FOLLOW && original.contentPrompt?.startsWith("atmaca-pool-follow:") == true)
+            return skipAndAdvance("Ortak Havuz adayları artık liste sahibi hesabın X listesine aktarılır.")
         val task = if (original.type == TaskType.COMMENT_QUOTE_TARGETS && original.quoteTargets.isNullOrBlank()) {
             val handles = repository.getActiveQuoteTargets(original.accountId).map { it.handle }
             if (handles.isEmpty()) return skipAndAdvance("Bu hesap için aktif Alıntı Hedefleri yok")
@@ -424,18 +426,6 @@ class TaskOrchestrator(
                         message = "${item.username} görevi tamamlandı; sonraki görev hazırlanıyor",
                     )
                 }
-                val completedTask = repository.getTaskById(item.taskId)
-                completedTask?.contentPrompt?.takeIf { completedTask.type == TaskType.FOLLOW && it.startsWith("atmaca-pool-follow:") }
-                    ?.removePrefix("atmaca-pool-follow:")?.takeIf { it != "*" && runtime.verifiedCount > 0 }?.let { handle ->
-                        try {
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                com.atmacanext.app.data.settings.SharedFollowPool.mark(appContext, handle, item.username, returned = false)
-                            }
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                        catch (_: Exception) {
-                            repository.log("WARN", "POOL_FOLLOW", item.taskId, item.username, "Havuz durumu kaydedilemedi")
-                        }
-                    }
                 repository.log("INFO", "QUEUE_TASK_DONE", item.taskId, item.username, runtime.message)
                 // The next account starts at once. A saved task gap here looked like
                 // the first account had finished and then stopped.

@@ -228,7 +228,7 @@ fun TasksScreen(modifier: Modifier = Modifier, initialGroup: String? = null) {
         return
     }
     val queueLocked = queue.isActive
-    val taskGroups = logicalTasks(tasks.filter { it.type in savedTaskTypes })
+    val taskGroups = logicalTasks(tasks.filter { it.type in savedTaskTypes && it.contentPrompt?.startsWith("atmaca-pool-follow:") != true })
     val completedCycles = taskGroups.sumOf { group -> group.tasks.minOfOrNull(::successfulCycleCount) ?: 0 }
     val visibleTasks = taskGroups.filter { activeFilter == null || taskGroup(it.representative.type) == activeFilter }
 
@@ -345,15 +345,6 @@ fun TasksScreen(modifier: Modifier = Modifier, initialGroup: String? = null) {
             defaultFollowLimit = settings.defaultFollowLimit,
             defaultUnfollowLimit = settings.defaultUnfollowLimit,
             onDismiss = { showCreate = false },
-            onSavePool = { chosen, limit ->
-                scope.launch {
-                    runCatching {
-                        val tasks = createPoolFollowTasks(context, accounts, chosen, limit)
-                        AppServices.repository.upsertTasks(tasks)
-                    }.onSuccess { showCreate = false; saveError = null }
-                        .onFailure { saveError = it.message ?: "Listeden takip görevi kaydedilemedi." }
-                }
-            },
             onSave = { created ->
                 scope.launch {
                     runCatching { AppServices.repository.upsertTasks(created) }
@@ -882,7 +873,6 @@ private fun TaskEditorDialog(
     defaultFollowLimit: Int,
     defaultUnfollowLimit: Int,
     onDismiss: () -> Unit,
-    onSavePool: ((List<Account>, Int) -> Unit)? = null,
     onSave: (List<ScheduledTask>) -> Unit,
 ) {
     val original = originals?.firstOrNull()
@@ -896,7 +886,6 @@ private fun TaskEditorDialog(
         mutableStateOf(originals?.mapTo(linkedSetOf(), ScheduledTask::accountId) ?: setOfNotNull(availableAccounts.firstOrNull { it.isCurrent }?.id ?: availableAccounts.firstOrNull()?.id))
     }
     var editorGroup by remember(original) { mutableStateOf(original?.type?.let(::taskGroup) ?: initialGroup?.takeIf { it in TASK_TYPES_BY_GROUP } ?: TaskGroup.FOLLOW) }
-    var poolFollow by remember(original) { mutableStateOf(false) }
     var selectedTypes by remember(original) { mutableStateOf(setOf(original?.type ?: TASK_TYPES_BY_GROUP.getValue(editorGroup).first())) }
     var limitText by remember(original) {
         mutableStateOf(
@@ -924,7 +913,7 @@ private fun TaskEditorDialog(
     val needsContent = selectedTypes.any(TaskType::supportsGemini)
     val crossAccount = TaskType.ACCOUNT_ENGAGEMENT in selectedTypes
     val needsImage = TaskType.IMAGE_TWEET in selectedTypes
-    val scalable = poolFollow || selectedTypes.any { it in SCALABLE_TYPES }
+    val scalable = selectedTypes.any { it in SCALABLE_TYPES }
     val limit = if (singleLink) 1 else limitText.toIntOrNull()
     val repeats = if (singleLink) 1 else repeatText.toIntOrNull()
     val interval = if (singleLink) 1 else intervalText.toIntOrNull()
@@ -940,7 +929,7 @@ private fun TaskEditorDialog(
         else -> validXUrl(targetUrl)
     }
     val savedLink = if (singleLink) post?.url else targetUrl.takeIf(String::isNotBlank)
-    val valid = selectedAccountIds.isNotEmpty() && (poolFollow || selectedTypes.isNotEmpty()) &&
+    val valid = selectedAccountIds.isNotEmpty() && selectedTypes.isNotEmpty() &&
         limit != null && limit in 1..100 && repeats != null && repeats in 1..100 && interval != null && interval in 1..1_440 &&
         (!crossAccount || (selectedTypes.size == 1 && selectedAccountIds.size >= 2 && availableAccounts.filter { it.id in selectedAccountIds }.all { it.active })) &&
         (!needsLink || validLink) &&
@@ -1008,7 +997,6 @@ private fun TaskEditorDialog(
                                 onClick = {
                                     if (editorGroup != group) {
                                         editorGroup = group
-                                        poolFollow = false
                                         selectedTypes = setOf(TASK_TYPES_BY_GROUP.getValue(group).first())
                                     }
                                 },
@@ -1051,7 +1039,6 @@ private fun TaskEditorDialog(
                             color = if (checked) taskSoftColor(type) else CardBackground,
                             border = BorderStroke(1.dp, if (checked) taskColor(type).copy(alpha = 0.32f) else Divider),
                             modifier = Modifier.fillMaxWidth().clickable(enabled = original == null) {
-                                poolFollow = false
                                 selectedTypes = if (checked) selectedTypes - type else selectedTypes + type
                             },
                         ) {
@@ -1063,7 +1050,6 @@ private fun TaskEditorDialog(
                                     checked = checked,
                                     onCheckedChange = {
                                         if (original == null) {
-                                            poolFollow = false
                                             selectedTypes = if (checked) selectedTypes - type else selectedTypes + type
                                         }
                                     },
@@ -1073,31 +1059,6 @@ private fun TaskEditorDialog(
                                 Spacer(Modifier.width(8.dp))
                                 Text(type.title, modifier = Modifier.weight(1f), fontWeight = if (checked) FontWeight.Bold else FontWeight.Medium)
                                 if (checked) Icon(Icons.Filled.CheckCircle, null, Modifier.size(17.dp), tint = taskColor(type))
-                            }
-                        }
-                    }
-                }
-
-                if (onSavePool != null && editorGroup == TaskGroup.FOLLOW) {
-                    item(key = "pool-follow-option") {
-                        val toggle = {
-                            poolFollow = !poolFollow
-                            if (poolFollow) {
-                                selectedTypes = emptySet()
-                                limitText = defaultFollowLimit.toString()
-                            }
-                        }
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().clickable(onClick = toggle),
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (poolFollow) taskSoftColor(TaskType.FOLLOW) else CardBackground,
-                            border = BorderStroke(1.dp, Divider),
-                        ) {
-                            Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(poolFollow, onCheckedChange = { toggle() })
-                                Icon(Icons.Filled.PersonAdd, null, Modifier.size(18.dp), tint = taskColor(TaskType.FOLLOW))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Listeden takip et")
                             }
                         }
                     }
@@ -1172,15 +1133,7 @@ private fun TaskEditorDialog(
                     }
                 }
 
-                if (poolFollow) item(key = "pool-limit") {
-                    OutlinedTextField(
-                        value = limitText, onValueChange = { limitText = it.filter(Char::isDigit).take(3) },
-                        label = { Text("Hesap başına limit") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (!singleLink && !poolFollow) item(key = "limits-and-timing") {
+                if (!singleLink) item(key = "limits-and-timing") {
                     val fields: @Composable (Modifier) -> Unit = { fieldModifier ->
                         Column(fieldModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
@@ -1242,7 +1195,7 @@ private fun TaskEditorDialog(
                         }
                     }
                 }
-                if (!singleLink && !poolFollow) item(key = "timing-help") {
+                if (!singleLink) item(key = "timing-help") {
                     Text(
                         "Saat alanı kaldırıldı. Çakışmalar tek görev kilidiyle önlenir; tekrarlar dakika aralığı dolmadan yeni X işlemi yapmaz.",
                         color = TextSecondary,
@@ -1257,10 +1210,6 @@ private fun TaskEditorDialog(
                 shape = RoundedCornerShape(13.dp),
                 onClick = {
                     val selectedAccounts = availableAccounts.filter { it.id in selectedAccountIds }
-                    if (poolFollow) {
-                        onSavePool?.invoke(selectedAccounts, requireNotNull(limit))
-                        return@Button
-                    }
                     val tasks = if (crossAccount) {
                         com.atmacanext.app.domain.engine.AccountEngagementPolicy.create(selectedAccounts, repeats!!, interval!!,
                             originals?.firstOrNull()?.time?.takeIf { it.startsWith(LOGICAL_TASK_PREFIX) } ?: "$LOGICAL_TASK_PREFIX${UUID.randomUUID()}:ACCOUNT_ENGAGEMENT", originals.orEmpty())

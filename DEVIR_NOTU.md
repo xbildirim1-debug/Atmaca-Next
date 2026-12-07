@@ -1,6 +1,6 @@
-Atmaca Next 28.05 · Listeden takip için X araması
+Atmaca Next 28.05 · Liste sahibi hesabıyla X listesine aktarım
 
-Her hesap için tek görev açılır. Atmaca, Ortak Havuzda görev oluşturulurken görülen adayları X aramasında kullanıcı adıyla arar, tam eşleşen profili doğrular ve yalnızca düz Takip Et düğmesine dokunur. Sonuç doğrulanırsa limit ilerler. Diğer düğme durumlarında işlem yapılmaz ve aramaya dönülür. Eski tek adaylı görevler de arama akışını kullanır. SQLite geçiş kontrolü geçti. Android derleme ve fiziksel X testi bu aşamada doğrulanmadı.
+Ortak Havuz > X listesine aktar. Liste sahibi açık oturumdan, aday ise X aramasındaki tam kullanıcı adı ve açılan profil üzerinden doğrulanır. Profil menüsündeki Listelere ekle / listelerden kaldır seçilir. Yalnız benzersiz liste adıyla eşleşen, açıkça işaretsiz satıra dokunulur. Tik doğrulanınca kayıt alınır, seçiciden ve profilden çıkılır ve aramadan sıradaki adaya geçilir. Başarısız aramalar yeniden aktarılabilir. Önceki havuzdan takip görevleri listelenmez ve çalıştırılmaz. SQLite geçiş kontrolü geçti. Fiziksel X testi yapılmadı.
 
 Atmaca Next 28.03 · Görevlerden listeden takip
 

@@ -40,7 +40,6 @@ enum class XFlowStage {
     OPEN_VERIFIED_TAB,
     PROCESS_VERIFIED_FOLLOW,
     OPEN_TARGET_LINK,
-    RETURN_POOL_SEARCH,
     PERFORM_LINK_ACTION,
     OPEN_COMPOSER,
     FILL_COMPOSER,
@@ -262,7 +261,6 @@ object AutomationController {
     private var discoveryTargets: List<String> = emptyList()
     private var activeSessionToken: String? = null
     private var pendingAction: PendingAction? = null
-    private var poolCandidate: String? = null
     private var stageStartedAt = 0L
     private var stageAttempts = 0
     private var linkedPost: LinkedPostEngagement? = null
@@ -831,12 +829,6 @@ object AutomationController {
         }
 
         if (popup == PopupType.NONE && NavigationSurfaceEvidence.loading(AccessibilityTree.snapshots(root))) {
-            if (current.accountVerified && poolFollowSpec() != null) {
-                if (pendingAction?.kind == PendingKind.DIRECT_FOLLOW) verifyPendingAction(service, root, screen, now, pendingAction!!)
-                else if (now - stageStartedAt >= 18_000L) handlePoolFollow(service, root, screen, now)
-                else service.requestAutomationTickExact(350L)
-                return
-            }
             if (current.taskType == TaskType.COMMENT_QUOTE_TARGETS && pendingAction?.kind == PendingKind.POST) {
                 verifyPendingAction(service, root, screen, now, pendingAction!!)
                 return
@@ -1073,14 +1065,13 @@ object AutomationController {
                 } else waitForAccountNavigation(service, now, XScreen.ACCOUNT_DRAWER)
             }
             XScreen.ACCOUNT_DRAWER -> {
-                val linkedActor = if (current.taskType == TaskType.LINK_ENGAGEMENT || poolFollowSpec() != null)
+                val linkedActor = if (current.taskType == TaskType.LINK_ENGAGEMENT || poolFollowTarget() != null)
                     AccountSwitcherInspector.visibleDrawerHandle(AccessibilityTree.snapshots(root)) else null
                 val activeDrawerAccount = linkedActor ?: AccountSwitcherInspector.readActiveDrawerAccount(root).username
                 val targetConfirmed = activeDrawerAccount == target
                 if (targetConfirmed) {
                     // The account switcher's rows are candidates. This is the active account in the drawer.
                     if (linkedActor == target) {
-                        if (poolFollowSpec() != null) service.dismissOverlay(expectedDrawerActor = target)
                         OperationLog.i("LINK_OPEN", "Hesap menüsünde doğrulandı @$target")
                         markAccountVerified(service, target)
                         return
@@ -1301,12 +1292,8 @@ object AutomationController {
                 if (!service.launchXComposer(content, activeTask?.mediaUri)) fail("X gönderi oluşturucu açılamadı")
             }
             TaskType.FOLLOW, TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK, TaskType.COMMENT, TaskType.QUOTE -> {
-                if (poolFollowSpec() != null) {
-                    nextPoolCandidate(service)
-                    return
-                }
                 moveStage(XFlowStage.OPEN_TARGET_LINK, "Görev bağlantısı X içinde açılıyor")
-                if (!service.launchXWebUrl(activeTask?.targetUrl.orEmpty(), "task")) {
+                if (poolFollowTarget() == null && !service.launchXWebUrl(activeTask?.targetUrl.orEmpty(), "task")) {
                     fail("Görev bağlantısı geçersiz veya X içinde açılamadı")
                 }
             }
@@ -2278,88 +2265,30 @@ object AutomationController {
         }
     }
 
-    private fun poolFollowSpec(): String? = activeTask?.takeIf { it.type == TaskType.FOLLOW }
+    private fun poolFollowTarget(): String? = activeTask?.takeIf { it.type == TaskType.FOLLOW }
         ?.contentPrompt?.takeIf { it.startsWith("atmaca-pool-follow:") }
-        ?.removePrefix("atmaca-pool-follow:")
-
-    private fun nextPoolCandidate(service: AtmacaAccessibilityService) {
-        val spec = poolFollowSpec() ?: return
-        if (cycleTargetReached()) return finishCycleOrTask(service, "Listeden takip limiti tamamlandı")
-        val owner = SharedFollowPool.handle(_state.value.username.orEmpty()) ?: return fail("Aktif hesap adı doğrulanamadı")
-        val reviewed = SharedFollowPool.read(service).filter { owner in it.reviewedBy }.mapTo(hashSetOf()) { it.handle }
-        val candidates = if (spec == "*") activeTask?.contentText.orEmpty().lineSequence() else sequenceOf(spec)
-        val target = candidates.mapNotNull(SharedFollowPool::handle).firstOrNull {
-            it != owner && it !in reviewed && it !in processedHandles && it !in skippedHandles
-        } ?: return finishCycleOrTask(service, "Listede işlenebilecek aday kalmadı")
-        poolCandidate = target
-        beginDiscoverySearch(service, target)
-    }
-
-    private fun returnFromPoolCandidate(service: AtmacaAccessibilityService, target: String, note: String, reviewed: Boolean) {
-        pendingAction = null
-        skippedHandles.add(target)
-        if (reviewed) runCatching { SharedFollowPool.mark(service, target, _state.value.username.orEmpty(), returned = false) }
-            .onFailure { OperationLog.w("FOLLOWER_POOL", "@$target havuz durumu kaydedilemedi") }
-        moveStage(XFlowStage.RETURN_POOL_SEARCH, note)
-        service.requestAutomationTickExact(250L)
-    }
-
-    private fun handlePoolFollow(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, now: Long) {
-        val target = poolCandidate ?: return nextPoolCandidate(service)
-        when (_state.value.flowStage) {
-            XFlowStage.SEARCH_DISCOVERY_TARGET -> handleDiscoverySearch(service, root, screen, now, target)
-            XFlowStage.PERFORM_LINK_ACTION -> {
-                val snapshots = AccessibilityTree.snapshots(root)
-                if (screen == XScreen.PROFILE && ProfileSurfaceEvidence.read(snapshots)?.handle == target) {
-                    if (now - stageStartedAt < 650L) {
-                        service.requestAutomationTickExact(250L)
-                        return
-                    }
-                    if (XUiActions.clickPoolPlainFollow(service, root, target)) {
-                        pendingAction = PendingAction(PendingKind.DIRECT_FOLLOW, target,
-                            poolAlreadyFollower = snapshots.any { node ->
-                                node.visible && listOfNotNull(node.text, node.contentDescription)
-                                    .any(NonFollowerPolicy::hasFollowsYouLabel)
-                            })
-                        _state.value = _state.value.copy(status = RuntimeStatus.VERIFYING, lastActionAt = now,
-                            message = "@$target takip sonucu doğrulanıyor")
-                        service.requestAutomationTickExact(400L)
-                        return
-                    }
-                    if (now - stageStartedAt >= 2_000L) {
-                        returnFromPoolCandidate(service, target, "@$target profilinde etkin Takip Et yok; aday atlandı", reviewed = true)
-                        return
-                    }
-                }
-                if (stageTimedOut(now)) returnFromPoolCandidate(service, target, "@$target profili doğrulanamadı; aday atlandı", reviewed = false)
-                else service.requestAutomationTickExact(300L)
-            }
-            XFlowStage.RETURN_POOL_SEARCH -> {
-                if (screen in setOf(XScreen.EXPLORE, XScreen.HOME) || DiscoverySearchSelector.searchField(AccessibilityTree.snapshots(root)) != null) {
-                    nextPoolCandidate(service)
-                } else if (now - stageStartedAt >= 8_000L) {
-                    pause("Arama ekranına dönülemedi. Doğrulanan takipler korundu.")
-                } else {
-                    if (screen == XScreen.PROFILE && now - stageStartedAt >= stageAttempts * 1_500L && stageAttempts < 3) {
-                        stageAttempts++
-                        if (!XUiActions.clickVisibleBack(service, root)) service.pressBack()
-                    }
-                    service.requestAutomationTickExact(350L)
-                }
-            }
-            else -> fail("Listeden takip aşaması doğrulanamadı")
-        }
-    }
+        ?.removePrefix("atmaca-pool-follow:")?.let(SharedFollowPool::handle)
 
     private fun handleLinkedAction(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, now: Long) {
         val current = _state.value
         val type = current.taskType ?: return
-        if (poolFollowSpec() != null) {
-            handlePoolFollow(service, root, screen, now)
-            return
-        }
         when (current.flowStage) {
             XFlowStage.OPEN_TARGET_LINK -> {
+                val poolTarget = poolFollowTarget()
+                if (poolTarget != null) {
+                    val profile = if (screen == XScreen.PROFILE)
+                        ProfileSurfaceEvidence.read(AccessibilityTree.snapshots(root))?.handle else null
+                    if (profile == poolTarget) {
+                        moveStage(XFlowStage.PERFORM_LINK_ACTION, "@$poolTarget profili doğrulandı")
+                    } else if (now - stageStartedAt >= 12_000L) {
+                        fail("@$poolTarget hedef profili X’te doğrulanamadı")
+                        return
+                    } else if (stageAttempts < 3 && now - stageStartedAt >= stageAttempts * 3_300L) {
+                        service.launchDiscoveryProfile(poolTarget, ++stageAttempts)
+                    }
+                    service.requestAutomationTickExact(300L)
+                    return
+                }
                 val expected = when (type) {
                     TaskType.FOLLOW -> screen == XScreen.PROFILE
                     else -> screen == XScreen.TWEET_DETAIL || screen == XScreen.COMPOSER
@@ -2379,11 +2308,27 @@ object AutomationController {
                 }
                 when (type) {
                 TaskType.FOLLOW -> {
+                    val poolTarget = poolFollowTarget()
+                    val poolProfile = if (poolTarget != null) AccessibilityTree.snapshots(root) else emptyList()
+                    if (poolTarget != null && ProfileSurfaceEvidence.read(poolProfile)?.handle != poolTarget) {
+                        if (stageTimedOut(now)) pause("Havuzdaki hedef profil doğrulanamadı.")
+                        else service.requestAutomationTickExact(350L)
+                        return
+                    }
                     if (XUiActions.isDirectFollowing(root)) recordSuccess(service, XIdentityDetector.detectProfileHandle(root)?.let { "@$it" })
                     else if (performStep(service, root, screen, "direct_follow", activeTask?.targetUrl) { XUiActions.clickDirectFollow(service, root) }) {
-                        pendingAction = PendingAction(PendingKind.DIRECT_FOLLOW, XIdentityDetector.detectProfileHandle(root))
+                        pendingAction = PendingAction(
+                            PendingKind.DIRECT_FOLLOW, poolTarget ?: XIdentityDetector.detectProfileHandle(root),
+                            poolAlreadyFollower = poolProfile.any { node ->
+                                node.visible && listOfNotNull(node.text, node.contentDescription)
+                                    .any(NonFollowerPolicy::hasFollowsYouLabel)
+                            },
+                        )
                         _state.value = current.copy(status = RuntimeStatus.VERIFYING, lastActionAt = now, message = "Profil takip durumu doğrulanıyor")
                         service.requestAutomationTick(450L)
+                    } else if (poolTarget != null) {
+                        if (stageTimedOut(now)) fail("@$poolTarget profilinde Takip et düğmesi doğrulanamadı")
+                        else service.requestAutomationTickExact(350L)
                     }
                 }
                 TaskType.LIKE -> {
@@ -2603,8 +2548,7 @@ object AutomationController {
                 if (screen in setOf(XScreen.PROFILE, XScreen.UNKNOWN) && DiscoveryProfileEvidence.matches(
                         nodes, XIdentityDetector.detectProfileHandle(root), target)) {
                     discoveryReachedTarget = true
-                    if (pool) moveStage(XFlowStage.PERFORM_LINK_ACTION, "@$target profili aramadan açıldı")
-            else moveStage(XFlowStage.SCAN_LATEST_TWEETS, "@$target profilindeki en az 2 saatlik gönderiler taranıyor")
+                    moveStage(XFlowStage.SCAN_LATEST_TWEETS, "@$target profilindeki en az 2 saatlik gönderiler taranıyor")
                     service.requestAutomationTick(150L)
                 } else {
                     // twitter://user and x.com links are accepted but this X build stays on HOME.
@@ -3211,19 +3155,13 @@ object AutomationController {
                 } else service.requestAutomationTick(350L)
             }
             PendingKind.DIRECT_FOLLOW -> {
-                val poolTarget = poolCandidate.takeIf { poolFollowSpec() != null }
-                if (poolTarget != null && (screen != XScreen.PROFILE ||
-                        ProfileSurfaceEvidence.read(AccessibilityTree.snapshots(root))?.handle != poolTarget)) {
-                    if (elapsed >= ACTION_TIMEOUT_MS)
-                        returnFromPoolCandidate(service, poolTarget, "@$poolTarget takip sonucu doğrulanamadı", reviewed = false)
+                if (activeTask?.contentPrompt?.startsWith("atmaca-pool-follow:") == true &&
+                    (pending.target == null || ProfileSurfaceEvidence.read(AccessibilityTree.snapshots(root))?.handle != pending.target)) {
+                    if (elapsed >= ACTION_TIMEOUT_MS) fail("Havuz hedefinde takip sonucu doğrulanamadı")
                     else service.requestAutomationTickExact(350L)
                     return
                 }
                 val following = XUiActions.isDirectFollowing(root)
-                if (poolTarget != null && !following && XUiActions.directRequested(root)) {
-                    returnFromPoolCandidate(service, poolTarget, "@$poolTarget takip isteği beklemede; sıradaki adaya geçiliyor", reviewed = true)
-                    return
-                }
                 if ((following || XUiActions.directRequested(root)) && !XUiActions.directFollowAvailable(root)) {
                     val owner = _state.value.username
                     val candidate = pending.target
@@ -3232,8 +3170,6 @@ object AutomationController {
                             .onFailure { OperationLog.w("FOLLOWER_POOL", "Listeden takip istatistiği kaydedilemedi @$owner → @$candidate") }
                     }
                     recordSuccess(service, candidate?.let { "@$it" })
-                } else if (elapsed >= ACTION_TIMEOUT_MS && poolTarget != null) {
-                    returnFromPoolCandidate(service, poolTarget, "@$poolTarget takip sonucu doğrulanamadı", reviewed = false)
                 } else if (elapsed >= ACTION_TIMEOUT_MS) fail("Profil takip sonucu doğrulanamadı")
                 else service.requestAutomationTick(400L)
             }
@@ -3402,11 +3338,6 @@ object AutomationController {
             poolCursor = com.atmacanext.app.data.settings.ReplyTextPool.advance(service)
             OperationLog.i("REPLY_POOL", "kullanılan=$used/${poolLines.size} sıradaki=${poolCursor + 1}")
             _state.value = _state.value.copy(message = "$next/${current.limit} doğrulandı. Havuz ${poolCursor + 1}/${poolLines.size}")
-        }
-        val poolTarget = poolCandidate.takeIf { poolFollowSpec() != null }
-        if (poolTarget != null) {
-            returnFromPoolCandidate(service, poolTarget, "$next/${current.limit} takip doğrulandı; aramaya dönülüyor", reviewed = true)
-            return
         }
         if (current.taskType == TaskType.ACCOUNT_ENGAGEMENT) {
             _state.value = _state.value.copy(message = "$next/${current.limit} hedefte beğeni + yeniden gönder + kaydet doğrulandı")
@@ -3802,24 +3733,16 @@ object AutomationController {
         val nodes = AccessibilityTree.nodes(root)
         val snapshots = nodes.map { it.toSnapshot() }
         val detected = XIdentityDetector.detectProfileHandle(root)
-        val pool = poolFollowSpec() != null
-        val recognized = if (pool) screen == XScreen.PROFILE && discoverySearchStep == 3 &&
-            ProfileSurfaceEvidence.read(snapshots)?.handle == target
-        else DiscoveryProfileEvidence.matches(snapshots, detected, target) ||
+        val recognized = DiscoveryProfileEvidence.matches(snapshots, detected, target) ||
             (screen == XScreen.PROFILE && discoverySearchStep >= 3 && DiscoveryProfileEvidence.openedTarget(snapshots, detected, target))
         if (screen in setOf(XScreen.PROFILE, XScreen.UNKNOWN) && recognized) {
             discoveryReachedTarget = true
             OperationLog.i("DISCOVERY_SEARCH", "Hedef profil doğrulandı target=@$target")
-            if (pool) moveStage(XFlowStage.PERFORM_LINK_ACTION, "@$target profili aramadan açıldı")
-            else moveStage(XFlowStage.SCAN_LATEST_TWEETS, "@$target profilindeki en az 2 saatlik gönderiler taranıyor")
+            moveStage(XFlowStage.SCAN_LATEST_TWEETS, "@$target profilindeki en az 2 saatlik gönderiler taranıyor")
             service.requestAutomationTick(150L)
             return
         }
-        if (now - stageStartedAt >= (if (pool) 18_000L else 45_000L)) {
-            if (pool) {
-                returnFromPoolCandidate(service, target, "@$target X aramasında doğrulanamadı; aday atlandı", reviewed = false)
-                return
-            }
+        if (now - stageStartedAt >= 45_000L) {
             retryNavigationWithDeadline(service, "@$target X içi aramada açılamadı; hedef doğrulanmadığı için görev tamamlanmadı", System.currentTimeMillis())
             return
         }
@@ -3831,14 +3754,7 @@ object AutomationController {
                 // back after the drawer closes opens the phone launcher.
                 val tab = DiscoverySearchSelector.searchTab(snapshots)
                 if (screen == XScreen.ACCOUNT_DRAWER || screen == XScreen.ACCOUNT_SWITCHER) {
-                    if (pool && screen == XScreen.ACCOUNT_DRAWER && stageAttempts < 2 &&
-                        now - stageStartedAt >= (stageAttempts + 1) * 1_200L) {
-                        stageAttempts++
-                        accepted = service.dismissOverlay(expectedDrawerActor = XIdentityDetector.normalizeUsername(_state.value.username.orEmpty()))
-                        action = "close-account-drawer"
-                    }
-                } else if (pool && (DiscoverySearchSelector.searchField(snapshots) != null || screen == XScreen.EXPLORE)) {
-                    discoverySearchStep = 1
+                    action = "wait"
                 } else if (tab != null && screen != XScreen.UNKNOWN) {
                     accepted = GestureClick.gestureTap(service, nodes[tab])
                     action = "open-search-tab"
@@ -3887,10 +3803,9 @@ object AutomationController {
                             discoveryResultAttempts++
                             discoveryResultTappedAt = now
                         }
-                    } else if (!discoverySearchSubmitted && now - stageStartedAt > (if (pool) 4_000L else 18_000L) && android.os.Build.VERSION.SDK_INT >= 30) {
-                        accepted = if (pool) service.performPostSearch(nodes[field], LinkedPostSearch.Action.SUBMIT, "@$target")
-                            else nodes[field].performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-                        discoverySearchSubmitted = accepted || !pool
+                    } else if (!discoverySearchSubmitted && now - stageStartedAt > 18_000L && android.os.Build.VERSION.SDK_INT >= 30) {
+                        accepted = nodes[field].performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                        discoverySearchSubmitted = true
                         action = "submit-search"
                     }
                 }
@@ -3903,11 +3818,7 @@ object AutomationController {
                         discoverySearchStep = 2
                         action = "retry-unopened-exact-result"
                     }
-                    SearchRecovery.PAUSE -> {
-                        if (pool) returnFromPoolCandidate(service, target, "@$target arama sonucu açılmadı; aday atlandı", reviewed = false)
-                        else retryNavigationWithDeadline(service, "@$target arama sonucu üç dokunuşta açılmadı; başka hesaba dokunulmadı", System.currentTimeMillis())
-                        return
-                    }
+                    SearchRecovery.PAUSE -> return retryNavigationWithDeadline(service, "@$target arama sonucu üç dokunuşta açılmadı; başka hesaba dokunulmadı", System.currentTimeMillis())
                     SearchRecovery.WAIT -> Unit
                 }
             }
@@ -4422,7 +4333,6 @@ object AutomationController {
 
     private fun resetOperationNavigation() {
         linkedPost = null
-        poolCandidate = null
         verifiedPaging.reset()
         resetNonFollowerNavigation()
         discoveryPageGeneration++; discoveryPagination.reset(); discoveryPageResult = null; repostListWindow = null
