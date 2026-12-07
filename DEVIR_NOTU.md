@@ -1,3 +1,7 @@
+Atmaca Next 28.05 · Listeden takip için X araması
+
+Her hesap için tek görev açılır. Atmaca, Ortak Havuzda görev oluşturulurken görülen adayları X aramasında kullanıcı adıyla arar, tam eşleşen profili doğrular ve yalnızca düz Takip Et düğmesine dokunur. Sonuç doğrulanırsa limit ilerler. Diğer düğme durumlarında işlem yapılmaz ve aramaya dönülür. Eski tek adaylı görevler de arama akışını kullanır. SQLite geçiş kontrolü geçti. Android derleme ve fiziksel X testi bu aşamada doğrulanmadı.
+
 Atmaca Next 28.03 · Görevlerden listeden takip
 
 Görevler > Listeden takip et ekranı hesap seçimi ve hesap başına limit alır. Ortak Havuzdan hesap bazında işlem görmemiş adaylar mevcut görev kuyruğuna ayrı profil görevleri olarak yazılır. Hesap başına günlük kalan kapasiteyle sınırlandırılır. Profil kimliği doğrulanır ve sonuç kaydedilince aday işlendi olarak işaretlenir. Yerel SQLite geçişi geçti; Android CI ve fiziksel deneme bekliyor. Dal feat/pool-follow-tasks.

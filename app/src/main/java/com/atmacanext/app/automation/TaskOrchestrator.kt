@@ -426,7 +426,7 @@ class TaskOrchestrator(
                 }
                 val completedTask = repository.getTaskById(item.taskId)
                 completedTask?.contentPrompt?.takeIf { completedTask.type == TaskType.FOLLOW && it.startsWith("atmaca-pool-follow:") }
-                    ?.removePrefix("atmaca-pool-follow:")?.let { handle ->
+                    ?.removePrefix("atmaca-pool-follow:")?.takeIf { it != "*" && runtime.verifiedCount > 0 }?.let { handle ->
                         try {
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                 com.atmacanext.app.data.settings.SharedFollowPool.mark(appContext, handle, item.username, returned = false)

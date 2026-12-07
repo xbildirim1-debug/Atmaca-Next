@@ -25,13 +25,14 @@ internal suspend fun createPoolFollowTasks(
         val used = repo.getTodayVerifiedUsage(account.id, TaskType.FOLLOW) +
             repo.getTodayVerifiedUsage(account.id, TaskType.VERIFIED_FOLLOW)
         val allowed = minOf(requested, (daily - used).coerceAtLeast(0))
-        val candidates = pool.asSequence().filter { it.handle !in own && actor !in it.reviewedBy }
-            .take(allowed)
-        for (candidate in candidates) tasks.add(ScheduledTask(
+        val candidates = pool.filter { it.handle !in own && actor !in it.reviewedBy }.map { it.handle }
+        if (allowed == 0 || candidates.isEmpty()) continue
+        tasks += ScheduledTask(
             id = UUID.randomUUID().toString(), accountId = account.id, username = account.username,
-            time = "group:$batch:FOLLOW", type = TaskType.FOLLOW, limit = 1,
-            targetUrl = "https://x.com/${candidate.handle}", contentPrompt = "atmaca-pool-follow:${candidate.handle}",
-        ))
+            time = "group:$batch:FOLLOW", type = TaskType.FOLLOW, limit = allowed,
+            targetUrl = "https://x.com/${candidates.first()}",
+            contentPrompt = "atmaca-pool-follow:*", contentText = candidates.joinToString("\n"),
+        )
     }
     require(tasks.isNotEmpty()) { "Uygun havuz adayı veya günlük takip hakkı bulunamadı." }
     return tasks

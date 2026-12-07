@@ -329,6 +329,28 @@ object XUiActions {
         return GestureClick.gestureTap(service, node)
     }
 
+    fun clickPoolPlainFollow(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, target: String): Boolean {
+        val nodes = AccessibilityTree.nodes(root)
+        val snapshots = nodes.map { it.toSnapshot() }
+        val profile = ProfileSurfaceEvidence.read(snapshots)?.takeIf { it.handle == target } ?: return false
+        val end = NavigationSurfaceEvidence.profileActionEnd(snapshots, snapshots[profile.followersIndex].bounds.top)
+        val controls = snapshots.indices.filter { index ->
+            val node = snapshots[index]
+            node.visible && node.enabled && node.bounds.bottom <= end && node.bounds.width() > 0 && node.bounds.height() > 0 &&
+                isPoolPlainFollowLabel(listOfNotNull(node.text, node.contentDescription))
+        }
+        val index = controls.minByOrNull { snapshots[it].bounds.width().toLong() * snapshots[it].bounds.height() } ?: return false
+        return GestureClick.gestureTap(service, nodes[index])
+    }
+
+    internal fun isPoolPlainFollowLabel(rawLabels: List<String>): Boolean {
+        val labels = rawLabels.map(XUiVocabulary::normalize)
+        val otherActions = XUiVocabulary.followActions - VerifiedFollowPolicy.plainFollowLabels +
+            XUiVocabulary.followingActions + XUiVocabulary.requestedActions
+        return labels.any { it in VerifiedFollowPolicy.plainFollowLabels } &&
+            labels.none { VerifiedFollowPolicy.matchesAction(it, otherActions) }
+    }
+
     fun isDirectFollowing(root: AccessibilityNodeInfo?): Boolean = directFollowState(root, XUiVocabulary.followingActions)
     fun directFollowAvailable(root: AccessibilityNodeInfo?): Boolean = directFollowState(root, VerifiedFollowPolicy.plainFollowLabels)
 
