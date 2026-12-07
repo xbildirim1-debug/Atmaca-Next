@@ -93,13 +93,22 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    suspend fun setAutomationTiming(betweenActionsMs: Long, accountSwitchSettleMs: Long, cooldownMinutes: Int, betweenTasksMs: Long = AutomationSpeedPreset.TASK_MS) {
+    suspend fun setAutomationTiming(
+        betweenActionsMs: Long,
+        accountSwitchSettleMs: Long,
+        cooldownMinutes: Int,
+        betweenTasksMs: Long = AutomationSpeedPreset.TASK_MS,
+        keepLogDays: Int? = null,
+        continueOnError: Boolean? = null,
+    ) {
         context.atmacaDataStore.edit { p ->
             p[Keys.betweenActionsMs] = betweenActionsMs.coerceIn(AutomationSpeedPreset.ACTION_MS, 15_000L)
             p[Keys.accountSwitchSettleMs] = accountSwitchSettleMs.coerceIn(100L, 15_000L)
             p[Keys.betweenTasksMs] = betweenTasksMs.coerceIn(100L, 60_000L)
             p[Keys.timingUpdated] = true
             p[Keys.rateLimitCooldownMinutes] = cooldownMinutes.coerceIn(5, 180)
+            keepLogDays?.let { p[Keys.keepLogDays] = it.coerceIn(1, 365) }
+            continueOnError?.let { p[Keys.continueAfterFailedTask] = it }
         }
     }
 

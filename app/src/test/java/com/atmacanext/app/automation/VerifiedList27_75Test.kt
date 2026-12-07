@@ -120,10 +120,11 @@ class VerifiedList27_75Test {
         val loading = frame(handle("one", 350), pill("Following", 350), node("Yükleniyor…", 70, 600, 400, 680))
         assertTrue(loading.unresolved)
         assertEquals(Action.WAIT, paging.decide(noOwner, null, 0))
-        assertEquals(Action.PAUSE, paging.decide(loading, null, 4500))
+        assertEquals(Action.WAIT, paging.decide(loading, null, 4500))
+        assertEquals(Action.PAUSE, paging.decide(loading, null, 7000))
         val empty = frame(node("No followers yet", 50, 640, 600, 700))
-        assertEquals(Action.WAIT, paging.decide(empty, null, 5000))
-        assertEquals(Action.END, paging.decide(empty, null, 6500))
+        assertEquals(Action.WAIT, paging.decide(empty, null, 7500))
+        assertEquals(Action.END, paging.decide(empty, null, 9000))
     }
     @Test fun readableTargetsAndHealthUseSameOwnerAcrossAccountTasks() {
         val follow = read("same", "Following")
