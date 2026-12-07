@@ -1,0 +1,155 @@
+package com.atmacanext.app.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.atmacanext.app.data.settings.FollowCandidate
+import com.atmacanext.app.data.settings.SharedFollowPool
+import com.atmacanext.app.domain.model.Account
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var rows by remember { mutableStateOf<List<FollowCandidate>>(emptyList()) }
+    var accountId by rememberSaveable { mutableStateOf<String?>(null) }
+    val account = accounts.firstOrNull { it.id == accountId } ?: accounts.firstOrNull { it.isCurrent } ?: accounts.firstOrNull()
+    val actor = account?.username?.let(SharedFollowPool::handle)
+    var menu by remember { mutableStateOf(false) }
+    var message by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(true) }
+    var onlyPending by rememberSaveable { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        try {
+            rows = withContext(Dispatchers.IO) { SharedFollowPool.read(context) }
+        } finally { busy = false }
+    }
+
+    val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            busy = true
+            try {
+                val (result, updated) = withContext(Dispatchers.IO) {
+                    val bytes = requireNotNull(context.contentResolver.openInputStream(uri)).use { stream ->
+                        val maximum = 2_000_000
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            require(output.size() + count <= maximum) { "Dosya 2 MB sınırını aşıyor." }
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    }
+                    val receipt = bytes.decodeToString().reader().use { SharedFollowPool.merge(context, it) }
+                    receipt to SharedFollowPool.read(context)
+                }
+                rows = updated
+                message = "${result.added} eklendi · ${result.duplicates} tekrar birleştirildi · ${result.invalid} geçersiz"
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) { message = error.localizedMessage ?: "Dosya okunamadı." }
+            finally { busy = false }
+        }
+    }
+    val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) scope.launch {
+            busy = true
+            try {
+                withContext(Dispatchers.IO) {
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use {
+                        it.write(SharedFollowPool.csv(SharedFollowPool.read(context)).encodeToByteArray())
+                    }
+                }
+                message = "Havuz CSV olarak kaydedildi."
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) { message = error.localizedMessage ?: "Dosya kaydedilemedi." }
+            finally { busy = false }
+        }
+    }
+
+    fun mark(row: FollowCandidate, returned: Boolean) {
+        val owner = actor ?: return
+        busy = true
+        scope.launch {
+            try {
+                rows = withContext(Dispatchers.IO) {
+                    SharedFollowPool.mark(context, row.handle, owner, returned)
+                    SharedFollowPool.read(context)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) { message = error.localizedMessage ?: "Kayıt güncellenemedi." }
+            finally { busy = false }
+        }
+    }
+
+    val own = remember(accounts) { accounts.mapNotNull { SharedFollowPool.handle(it.username) }.toSet() }
+    val candidates = remember(rows, actor, own, onlyPending) {
+        rows.filter { it.handle !in own && (!onlyPending || actor == null || actor !in it.reviewedBy) }
+            .sortedWith(compareByDescending<FollowCandidate> { it.returnsTo.isNotEmpty() }.thenBy { it.handle })
+    }
+    Column(modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Hesaplara dön") }
+            Text("Ortak Takip Havuzu", style = MaterialTheme.typography.titleLarge)
+        }
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = !busy, onClick = { importFile.launch(arrayOf("text/*", "application/csv", "application/octet-stream")) }) { Text("Dosya ekle") }
+                    OutlinedButton(enabled = !busy && rows.isNotEmpty(), onClick = { exportFile.launch("Atmaca-Takip-Havuzu.csv") }) { Text("CSV indir") }
+                }
+                if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
+                Box {
+                    OutlinedButton(enabled = accounts.isNotEmpty(), onClick = { menu = true }) { Text(account?.username ?: "Hesap seç") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        accounts.forEach { item ->
+                            DropdownMenuItem(text = { Text(item.username) }, onClick = { accountId = item.id; menu = false })
+                        }
+                    }
+                }
+                Text("Havuzdan Takip Et", style = MaterialTheme.typography.titleMedium)
+                Text("X’te seçtiğin hesabın açık olduğunu kontrol et. Profili açıp takip kararını X’te ver.")
+                FilterChip(selected = onlyPending, onClick = { onlyPending = !onlyPending }, label = { Text("İşlenmeyenler") })
+                Text("${candidates.size} aday · ${rows.size} ortak kayıt", style = MaterialTheme.typography.bodySmall)
+            }
+            if (candidates.isEmpty() && !busy) item { Text("Görüntülenecek aday yok.") }
+            items(candidates, key = { it.handle }) { candidate ->
+                ElevatedCard {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text("@${candidate.handle}", style = MaterialTheme.typography.titleMedium)
+                        if (candidate.returnsTo.isNotEmpty()) Text("Bildirilen geri takip: " + candidate.returnsTo.sorted().joinToString { "@$it" })
+                        Button(enabled = actor != null && !busy, onClick = {
+                            val profile = Uri.parse("https://x.com/${candidate.handle}")
+                            try { context.startActivity(Intent(Intent.ACTION_VIEW, profile)) }
+                            catch (_: android.content.ActivityNotFoundException) { message = "Profil açılamadı." }
+                        }) { Text("X profilini aç") }
+                        Row {
+                            TextButton(enabled = actor != null && actor !in candidate.reviewedBy && !busy,
+                                onClick = { mark(candidate, false) }) { Text("İşlendi") }
+                            TextButton(enabled = actor != null && actor !in candidate.returnsTo && !busy,
+                                onClick = { mark(candidate, true) }) { Text("Geri takip etti") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

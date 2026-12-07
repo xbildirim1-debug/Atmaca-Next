@@ -1,3 +1,7 @@
+Atmaca Next 27.97 · Ortak Takip Havuzu
+
+Hesaplar altında ortak aday listesi kullanılır. TXT veya CSV içe alınır, normalleştirilmiş kullanıcı adları birleştirilir ve Atmaca CSV yedeğinde hesaba ait işleme ve bildirilen geri takip kayıtları korunur. Havuzdan Takip Et, profili açar ve hesap bazlı manuel inceleme işaretlerini saklar. X’te takip işlemi kullanıcının tekil kararıyla yapılır. Geri takip bilgisi manuel bildirimdir. Yerel SQLite geçiş denetimi geçti; Android CI, Android fiziksel cihaz testi ve imza henüz doğrulanmadı. Dal feat/shared-follow-pool.
+
 Atmaca Next 27.96 · Doğrulanan teslim
 
 APK kaynak commit'i 9f520990e642131799e53ce7de1b2d93a1e3b3f6. CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47852921119 . 1156 birim testi geçti, lint 0 hata ve 78 uyarı. Eski SQLite düzenleri için geçiş kontrolü geçti. APK SHA-256 9aca366721d1d1cc4729fc07a393fcc855b3a5d1ee6b164cf7ac17a6bf4108f7. 27.95 ile aynı sertifika kullanıldı; APK içeriği imzalama dışındaki girdilerde CI ile birebir eşleşti. Fiziksel tablette denenmedi. Kaynak aktarımı PR #40.
