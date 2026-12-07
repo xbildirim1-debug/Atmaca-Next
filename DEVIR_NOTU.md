@@ -1,3 +1,11 @@
+Atmaca Next 27.94 · 7 Aralık 2026
+
+Başlangıç ana dalı e6a07bf. Yayın sekmesinde seçilen hesaba ait tweet havuzu ve konsept ayrı onaylarla silinebilir. Havuz temizliği sırayı, geri alma kaydını ve tarihsel kaynak eşlemelerini temizler. Konsept temizliği hesap dilinin açık tercihini korur, bekleyen konsept değerlendirmesini geçersiz kılar. Ayarlar Yayın, Hedefler, Otomasyon ve Sistem sekmelerine ayrıldı. Hesaplar kartlarında eski hedef düğmesi kaldırıldı. Hesap taramasındaki mevcut 10 oturum sınırı doğrulandı.
+
+AccountSyncController taramaya girerken ve profil taramasından dönerken X ilişki listelerinden sistem geri adımıyla çıkar. AtmacaAccessibilityService bu ekranlarda sol üstteki sekmeye dokunmak yerine sistem geri adımını kullanır. AutomationRuntime reklam ve bilinmeyen pencere açıldığında, doğrulanmamış bir işlem beklemiyorsa X ana ekranını yeniden açıp mevcut görevi doğrulanmış ilerlemesinden sürdürür. Android izinleri ve X işlem limitleri bu kurtarma kapsamına girmez. TaskOrchestrator izin açıkken hizmetin bağlanmasını 20 saniye bekler ve izin durumunu bağlantı durumundan ayırır.
+
+Yerel diff denetimi ve iki eski veritabanı düzeni için geçiş kontrolü geçti. Hesap kapsamlı silme için Robolectric regresyon testi eklendi. Android birim testleri, fiziksel cihaz testi, APK derlemesi ve imza doğrulaması bu kayıt yazılırken bekliyor. Kaynak dalı fix/27.94-account-recovery.
+
 Atmaca Next 27.93 · 6 Aralık 2026
 
 Pilot ve hesap ayarlarında seçili hesabın “Hesap konsepti” ekranını aç. Metni yazıp “Konsepti kaydet” düğmesine dokunduğunda tercih hemen kaydedilir. “Gemini ile yeniden değerlendir” seçeneği, cihazdaki son hesap taramasından okunan biyografi ve hesaba ait gönderilerle ayrı bir değerlendirme başlatır. Başarılı yanıt seçili hesap için geçerli olur. Model aynı sonuca ulaştığında Pilot bunu belirtir. Bu iki işlem havuza kayıt eklemez. Mevcut havuzdan bağımsız olarak yalnız yeni üretimler seçilen konsepte göre hazırlanır. Üretim için Pilot’ta “Havuza tweet hazırla” seçilir. Sohbetten örnek kullanım “@NotifNews1 için konsepti bilim tarihi olarak değiştir” veya “Konsepti tekrar değerlendir”.

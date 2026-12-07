@@ -49,7 +49,11 @@ object ContentPoolStore {
     @Synchronized fun replace(context: Context, pool: ContentPool, raw: String, accountId: String? = null): Int {
         val values = ReplyTextPoolPolicy.lines(raw, 280, TweetPoolPolicy.MAX_LINES)
         val p = prefs(context, accountId)
-        check(p.edit().putString("${pool.name}.lines", values.joinToString("\n")).putInt("${pool.name}.count", values.size).putInt("${pool.name}.cursor", 0)
+        val edit = p.edit()
+        if (accountId != null && pool == ContentPool.TWEET && values.isEmpty()) {
+            p.all.keys.filter { it.startsWith("history:") }.forEach(edit::remove)
+        }
+        check(edit.putString("${pool.name}.lines", values.joinToString("\n")).putInt("${pool.name}.count", values.size).putInt("${pool.name}.cursor", 0)
             .putLong("$pool.epoch", p.getLong("$pool.epoch", 0) + 1)
             .remove("undo").putLong("revision", p.getLong("revision", 0) + 1).commit()) { "Havuz kaydedilemedi" }
         changes.value += 1

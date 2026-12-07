@@ -882,6 +882,12 @@ object AutomationController {
                 pause("X işlem limiti gösterdi; otomatik hesap döndürme veya limit aşma denenmedi")
                 return
             }
+            if (pending == null && (popup == PopupType.PROMOTION || popup == PopupType.UNKNOWN_DIALOG)) {
+                // Close the interruption before reopening Home. Never tap an unknown confirmation.
+                service.pressBack()
+                restartQueuedTaskInsideX(service, "X beklenmeyen bir pencere açtı", freshHome = true)
+                return
+            }
             val resolution = PopupHandler.handle(root, popup)
             popupRecoveries++
             if (pending != null) {
@@ -3449,7 +3455,7 @@ object AutomationController {
     }
 
     /** Same progress, same account check, but the batch never leaves X for the app. */
-    private fun restartQueuedTaskInsideX(service: AtmacaAccessibilityService, reason: String) {
+    private fun restartQueuedTaskInsideX(service: AtmacaAccessibilityService, reason: String, freshHome: Boolean = false) {
         val current = _state.value
         if (!isSessionActive(current) || current.status == RuntimeStatus.PAUSED || current.status in terminalStatuses()) return
         if (pendingAction != null || current.quotePendingKey != null) {
@@ -3483,7 +3489,8 @@ object AutomationController {
             flowStage = XFlowStage.VERIFY_ACCOUNT,
             message = "$reason; hesap X içinde doğrulanacak, uygulamaya dönülmedi",
         )
-        if (!service.launchXHome()) fail("X yeniden açılamadı") else service.requestAutomationTick(TICK_MS)
+        val reopened = if (freshHome) service.launchXHomeFresh() else service.launchXHome()
+        if (!reopened) fail("X yeniden açılamadı") else service.requestAutomationTick(TICK_MS)
     }
 
     private fun restartUnconfirmedUnfollow(service: AtmacaAccessibilityService, handle: String) {

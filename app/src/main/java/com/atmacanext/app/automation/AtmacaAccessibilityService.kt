@@ -642,16 +642,11 @@ open class AtmacaAccessibilityService : AccessibilityService() {
             return false
         }
         if (screen == XScreen.ACCOUNT_SWITCHER) return closeAccountSwitcher()
-        if (XUiActions.clickVisibleBack(this, root)) return true
         // Verified/followers tabs have a small icon at the top left. Tapping it
         // reselects the tab and never leaves the list. System back pops the screen.
         val relationshipList = screen in setOf(
             XScreen.VERIFIED_FOLLOWERS_LIST, XScreen.FOLLOWERS_LIST, XScreen.FOLLOWING_LIST, XScreen.ENGAGEMENT_LIST,
         )
-        if (!relationshipList && XUiActions.clickToolbarUp(this, root)) {
-            OperationLog.i("NAV", "araç çubuğu geri screen=$screen")
-            return true
-        }
         if (relationshipList) {
             val accepted = performGlobalAction(GLOBAL_ACTION_BACK)
             OperationLog.i("NAV", "liste geri screen=$screen system=$accepted")
@@ -661,6 +656,11 @@ open class AtmacaAccessibilityService : AccessibilityService() {
                 launchXHomeFresh()
             }
             return accepted
+        }
+        if (XUiActions.clickVisibleBack(this, root)) return true
+        if (XUiActions.clickToolbarUp(this, root)) {
+            OperationLog.i("NAV", "araç çubuğu geri screen=$screen")
+            return true
         }
         if (screen !in setOf(XScreen.ACCOUNT_DRAWER, XScreen.COMPOSER, XScreen.DIALOG)) {
             OperationLog.w("NAV", "görünür geri yok screen=$screen; telefon ana ekranına çıkılmadı")

@@ -75,10 +75,8 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
     val sync by AccountSyncController.state.collectAsStateWithLifecycle()
     val health by AccessibilityServiceState.health.collectAsStateWithLifecycle()
     val queue by AppServices.orchestrator.state.collectAsStateWithLifecycle()
-    val allTargets by AppServices.repository.targetAccounts.collectAsStateWithLifecycle(initialValue = emptyList())
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var targetOwner by remember { mutableStateOf<Account?>(null) }
     var deleteCandidate by remember { mutableStateOf<Account?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var connecting by remember { mutableStateOf(false) }
@@ -136,12 +134,10 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
         }
         item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Hesapların", fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("${accounts.size} / 10", color = TextSecondary, fontSize = 12.sp) } }
         items(accounts, key = { it.id }) { account ->
-            val standardCount = allTargets.count { it.ownerAccountId == account.id && it.kind.name == "STANDARD" && it.active }
-            CompactAccountCard(account, busy, standardCount, photoStamp, { targetOwner = account }, { AccountSyncController.switchTo(account) }, { deleteCandidate = account })
+            CompactAccountCard(account, busy, photoStamp, { AccountSyncController.switchTo(account) }, { deleteCandidate = account })
         }
         if (accounts.isEmpty()) item { Text("Henüz X hesabı eklenmedi. Yukarıdaki Tara düğmesini kullan.", color = TextSecondary, modifier = Modifier.padding(10.dp)) }
     }
-    targetOwner?.let { AccountTargetsDialog(it, busy) { targetOwner = null } }
     deleteCandidate?.let { account ->
         AlertDialog(onDismissRequest = { deleteCandidate = null }, title = { Text("Hesap kaydını kaldır?") }, text = { Text("${account.username} Atmaca listesinden ve bağlı görevlerden kaldırılır. X oturumu açık kalır.") },
             confirmButton = { TextButton(enabled = !busy, onClick = { scope.launch { runCatching { AppServices.repository.deleteAccount(account.id) }.onFailure { error = "Hesap kaldırılamadı." } }; deleteCandidate = null }) { Text("Kaldır", color = ErrorRed) } },
@@ -178,9 +174,7 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
 @Composable private fun CompactAccountCard(
     account: Account,
     locked: Boolean,
-    standardCount: Int,
     photoStamp: Int,
-    onTargets: () -> Unit,
     onSwitch: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -199,9 +193,6 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
             }
             Surface(Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(12.dp), color = AppBackground) {
                 Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StripAction("Hedef", standardCount.toString(), !locked, Modifier.weight(1f), onTargets)
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(Divider))
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(Divider))
                     StripAction("Geç", "", !locked, Modifier.weight(1f), onSwitch)
                 }
             }

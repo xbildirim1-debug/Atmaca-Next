@@ -16,6 +16,7 @@ import com.atmacanext.app.domain.model.TaskType
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -297,12 +298,14 @@ class TaskOrchestrator(
         val awaitingBind = access.enabled && !access.connected
         if (awaitingBind) {
             mutate { if (preparing(it)) it.copy(message = "Ekran okuma bağlantısı bekleniyor") else it }
-            // Suspend until Android binds again, the permission changes or the user leaves this task.
-            access = combine(AccessibilityServiceState.health, state) { health, live -> health to live }
-                .first { (health, live) -> health.connected || !health.enabled || !preparing(live) }.first
+            access = withTimeoutOrNull(20_000L) {
+                combine(AccessibilityServiceState.health, state) { health, live -> health to live }
+                    .first { (health, live) -> health.connected || !health.enabled || !preparing(live) }.first
+            } ?: AccessibilityServiceState.health.value
         }
         if (!preparing(state.value)) return
         val blocked = when {
+            !access.connected && access.enabled -> "Ekran okuma izni açık. Android hizmeti yeniden bağladığında göreve devam edebilirsin."
             !access.connected -> "Ekran okuma izni kapalı. Android ayarlarından açabilirsin."
             awaitingBind -> com.atmacanext.app.scheduling.DeviceReadinessChecker.read(appContext).let {
                 when {

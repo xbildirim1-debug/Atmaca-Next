@@ -53,7 +53,17 @@ internal fun AccountConceptButton(account: Account, pilot: PilotChatCoordinator,
     if (!open) return
     var draft by rememberSaveable(account.id, active) { mutableStateOf(active) }
     var error by remember { mutableStateOf("") }
+    var deleting by rememberSaveable(account.id) { mutableStateOf(false) }
     val available = enabled && !chat.reviewingConcept && chat.generation?.active != true
+    if (deleting) {
+        ConfirmAccountDeletion("Konsepti sil?", "${account.username} için seçili konsept silinecek.", available,
+            onDismiss = { deleting = false }, onDelete = {
+                error = runCatching { TweetTextPool.deleteConcept(context, account.id); "" }
+                    .getOrElse { it.localizedMessage ?: "Konsept silinemedi." }
+                deleting = false
+            })
+        return
+    }
     AlertDialog(onDismissRequest = { open = false }, title = { Text("${account.username} · Hesap konsepti") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(when {
@@ -70,6 +80,9 @@ internal fun AccountConceptButton(account: Account, pilot: PilotChatCoordinator,
             OutlinedButton(enabled = available, onClick = { error = ""; pilot.reassessConcept(account) }) {
                 Text("Gemini ile yeniden değerlendir")
             }
+            TextButton(enabled = available && active.isNotBlank(), onClick = { deleting = true }) {
+                Text("Konsepti sil")
+            }
             val message = error.ifBlank { chat.conceptMessage }
             if (message.isNotBlank()) Text(message)
         }
@@ -77,7 +90,7 @@ internal fun AccountConceptButton(account: Account, pilot: PilotChatCoordinator,
 }
 
 @Composable
-internal fun AccountPublishingSettings(enabled: Boolean) {
+internal fun AccountPublishingSettings(enabled: Boolean, goalsOnly: Boolean = false) {
     val accounts by AppServices.repository.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -109,8 +122,11 @@ internal fun AccountPublishingSettings(enabled: Boolean) {
     }
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Hesap ayarları", style = MaterialTheme.typography.titleLarge)
             AccountChoice(accounts) { account ->
+                if (goalsOnly) {
+                    GoalSettings(account)
+                    return@AccountChoice
+                }
                 val id = account.id
                 val pilot = remember(id) { AppServices.pilotFor(context, id) }
                 val chat by pilot.state.collectAsStateWithLifecycle()
@@ -121,6 +137,18 @@ internal fun AccountPublishingSettings(enabled: Boolean) {
                 var draft by rememberSaveable { mutableStateOf("") }
                 var result by rememberSaveable { mutableStateOf("") }
                 val job = chat.generation
+                var deleting by rememberSaveable { mutableStateOf(false) }
+                val canDelete = enabled && job?.active != true
+                if (deleting) ConfirmAccountDeletion("Tweet havuzunu sil?", "${account.username} havuzundaki tüm tweetler silinecek.",
+                    canDelete, onDismiss = { deleting = false }, onDelete = {
+                        deleting = false
+                        scope.launch {
+                            result = runCatching {
+                                withContext(Dispatchers.IO) { ContentPoolStore.replace(context, ContentPool.TWEET, "", id) }
+                                "Tweet havuzu silindi."
+                            }.getOrElse { it.localizedMessage ?: "Havuz silinemedi." }
+                        }
+                    })
                 Text("Tweet havuzu · $count kayıt", style = MaterialTheme.typography.titleMedium)
                 AccountConceptButton(account, pilot, enabled)
                 OutlinedTextField(amount, { if (it.all(Char::isDigit)) amount = it }, label = { Text("Üretilecek tweet sayısı") }, singleLine = true,
@@ -169,12 +197,24 @@ internal fun AccountPublishingSettings(enabled: Boolean) {
                         }.getOrElse { it.localizedMessage ?: "Metin kaydedilemedi." }
                     }
                 }) { Text("Eski ortak havuzdan bu hesaba ekle") }
-                HorizontalDivider()
-                GoalSettings(account)
+                TextButton(enabled = canDelete && count > 0, onClick = { deleting = true }) {
+                    Text("Tweet havuzunu sil")
+                }
             }
             if (receipt.isNotBlank()) Text(receipt)
         }
     }
+}
+
+@Composable
+private fun ConfirmAccountDeletion(title: String, message: String, enabled: Boolean, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = { TextButton(enabled = enabled, onClick = onDelete) { Text("Sil") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
+    )
 }
 
 @Composable

@@ -23,6 +23,30 @@ class PilotConcept27_93Test {
     private fun account(id: String) = Account(id, "@$id", id, "", "", "", 0, AccountAccent.BLUE)
     private fun response(topic: String) = JSONObject().put("konsept", topic).put("haber", false).put("dil", "tr").toString()
 
+    @Test fun clearingOneAccountRemovesItsConceptAndPoolMetadata() {
+        val other = account("komsu")
+        val line = "Apollo 11 landed in 1969."
+        TweetTextPool.setConcept(app, owner.id, "Tarih")
+        TweetTextPool.setAutoConcept(app, owner.id, "Bilim")
+        TweetTextPool.setLanguageOverride(app, owner.id, "en")
+        TweetTextPool.setConcept(app, other.id, "Tiyatro")
+        ContentPoolStore.appendCredited(app, ContentPool.TWEET, listOf(line), owner.id,
+            mapOf(line to HistoryCredit("en", 123)))
+        ContentPoolStore.append(app, ContentPool.TWEET, listOf(line), other.id)
+
+        TweetTextPool.deleteConcept(app, owner.id)
+        assertEquals("", TweetTextPool.activeConcept(app, owner.id))
+        assertEquals("en", TweetTextPool.languageOverride(app, owner.id))
+        assertEquals(listOf(line), TweetTextPool.lines(app, owner.id))
+
+        ContentPoolStore.replace(app, ContentPool.TWEET, "", owner.id)
+        assertEquals(0, TweetTextPool.count(app, owner.id))
+        assertEquals(0, TweetTextPool.cursor(app, owner.id))
+        assertTrue(ContentPoolStore.historyCredits(app, owner.id, listOf(line)).isEmpty())
+        assertEquals("Tiyatro", TweetTextPool.activeConcept(app, other.id))
+        assertEquals(listOf(line), TweetTextPool.lines(app, other.id))
+    }
+
     @Test fun manualEditOverridesLegacyAIInPublicationAndInGeneratedBrief() = runBlocking {
         TweetTextPool.rememberPublication(app, owner.id, PublicationProfile("Eski spor", "tr", true))
         TweetTextPool.setConcept(app, owner.id, "Deniz biyolojisi")

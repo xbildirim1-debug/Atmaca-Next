@@ -198,7 +198,14 @@ object AccountSyncController {
                 XScreen.HOME -> move(Stage.DRAWER, "Hesap menüsü açılıyor")
                 XScreen.ACCOUNT_DRAWER -> move(Stage.SWITCHER, "Hesap seçici açılıyor")
                 XScreen.ACCOUNT_SWITCHER -> enterSwitcher()
-                else -> service.launchXHome()
+                XScreen.FOLLOWERS_LIST, XScreen.FOLLOWING_LIST, XScreen.VERIFIED_FOLLOWERS_LIST,
+                XScreen.ENGAGEMENT_LIST, XScreen.PROFILE, XScreen.TWEET_DETAIL -> {
+                    if (!service.pressBack()) service.launchXHomeFresh()
+                    nextActionAt = now + 800L
+                    service.requestAutomationTickExact(800L)
+                    return
+                }
+                else -> service.launchXHomeFresh()
             }
             Stage.DRAWER -> when (screen) {
                 XScreen.ACCOUNT_DRAWER -> move(Stage.SWITCHER, "Hesap seçici açılıyor")
@@ -337,6 +344,13 @@ object AccountSyncController {
             Stage.SAVING -> Unit
             Stage.RETURN_PROFILE -> {
                 val nodes = AccessibilityTree.snapshots(root)
+                if (screen in setOf(XScreen.FOLLOWERS_LIST, XScreen.FOLLOWING_LIST,
+                        XScreen.VERIFIED_FOLLOWERS_LIST, XScreen.ENGAGEMENT_LIST)) {
+                    if (!service.pressBack()) service.launchXHomeFresh()
+                    nextActionAt = now + 800L
+                    service.requestAutomationTickExact(800L)
+                    return
+                }
                 val action = AccountProfileReturnPolicy.decide(screen,
                     AccountProfileReturnPolicy.profilePresent(nodes), HomeTimelineEvidence.matches(nodes))
                 if (action == AccountProfileReturnPolicy.Action.READY) {
