@@ -286,6 +286,7 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                 FilterChip(selected = onlyPending, onClick = { onlyPending = !onlyPending }, label = { Text("İşlenmeyenler") })
                 Text("${candidates.size} aday", style = MaterialTheme.typography.bodySmall)
             }
+        }
         if (candidates.isEmpty() && !busy) item { Text("Görüntülenecek aday yok.") }
         items(candidates, key = { it.handle }) { candidate ->
             ElevatedCard {
