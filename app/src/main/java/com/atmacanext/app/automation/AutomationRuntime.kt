@@ -1080,6 +1080,7 @@ object AutomationController {
                 if (targetConfirmed) {
                     // The account switcher's rows are candidates. This is the active account in the drawer.
                     if (linkedActor == target) {
+                        if (poolFollowSpec() != null) service.dismissOverlay(expectedDrawerActor = target)
                         OperationLog.i("LINK_OPEN", "Hesap menüsünde doğrulandı @$target")
                         markAccountVerified(service, target)
                         return
@@ -3830,7 +3831,12 @@ object AutomationController {
                 // back after the drawer closes opens the phone launcher.
                 val tab = DiscoverySearchSelector.searchTab(snapshots)
                 if (screen == XScreen.ACCOUNT_DRAWER || screen == XScreen.ACCOUNT_SWITCHER) {
-                    action = "wait"
+                    if (pool && screen == XScreen.ACCOUNT_DRAWER && stageAttempts < 2 &&
+                        now - stageStartedAt >= (stageAttempts + 1) * 1_200L) {
+                        stageAttempts++
+                        accepted = service.dismissOverlay(expectedDrawerActor = XIdentityDetector.normalizeUsername(_state.value.username.orEmpty()))
+                        action = "close-account-drawer"
+                    }
                 } else if (pool && (DiscoverySearchSelector.searchField(snapshots) != null || screen == XScreen.EXPLORE)) {
                     discoverySearchStep = 1
                 } else if (tab != null && screen != XScreen.UNKNOWN) {
