@@ -71,6 +71,20 @@ class AccountFeatures27_72Test {
         assertEquals(300, AccountGoals.read(context, "one", GoalMetric.FOLLOWERS).daily)
         assertEquals(16, AccountGoals.read(context, "two", GoalMetric.TWEETS).weekly)
     }
+    @Test fun followerIncreasesAndDecreasesDoNotCancelInCards() {
+        val day = LocalDate.of(2026, 12, 5)
+        val start = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        File(context.filesDir, "activity_stats.log").writeText(listOf(
+            "${start - 1}\tF\tone\t100",
+            "${start + 3}\tF\tone\t105",
+            "${start + 1}\tF\tone\t108",
+            "${start + 2}\tF\ttwo\t999",
+        ).joinToString("\n"))
+        val result = ActivityStats.goalProgress(context, listOf("one"), day).getValue("one").getValue(GoalPeriod.DAY)
+        assertEquals(FollowerMovement(8, 3, 2), result.movement)
+        assertEquals(5L, result.followers)
+    }
+
     @Test fun calendarProgressUsesOnlyThisAccountsNetFollowerChangeAndTweets() {
         val day = LocalDate.of(2026, 12, 5)
         val start = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -79,7 +93,7 @@ class AccountFeatures27_72Test {
             "$start\tT\ttwo\t1", "${start + 2}\tT\tone\t1"
         ).joinToString("\n"))
         val first = ActivityStats.goalProgress(context, listOf("@One", "two"), day)
-        assertEquals(GoalProgress(-2L, 1L), first.getValue("@One")[GoalPeriod.DAY])
+        assertEquals(GoalProgress(-2L, 1L, FollowerMovement(0L, 2L, 1)), first.getValue("@One")[GoalPeriod.DAY])
         assertEquals(GoalProgress(null, 1L), first.getValue("two")[GoalPeriod.DAY])
         val tomorrow = ActivityStats.goalProgress(context, listOf("one"), day.plusDays(1))
         assertEquals(GoalProgress(null, 0L), tomorrow.getValue("one")[GoalPeriod.DAY])

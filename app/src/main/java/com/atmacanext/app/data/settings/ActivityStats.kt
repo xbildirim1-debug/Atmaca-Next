@@ -129,11 +129,22 @@ object ActivityStats {
                 val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
                 val precedingDay = date.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                 val scans = events.filter { it.kind == "F" && it.time >= precedingDay }
+                    .associateBy { it.time }.values.sortedBy { it.time }
                 val measured = scans.filter { it.time >= start }
-                val baseline = scans.lastOrNull { it.time < start } ?: measured.firstOrNull()
-                val last = measured.lastOrNull()
-                val gain = if (baseline != null && last != null && baseline.time < last.time) last.value - baseline.value else null
-                GoalProgress(gain, events.count { it.kind == "T" && it.time >= start }.toLong())
+                val baseline = scans.lastOrNull { it.time < start }
+                val comparisons = (listOfNotNull(baseline) + measured).zipWithNext()
+                    .filter { (before, after) -> before.time < after.time }
+                    .map { (before, after) -> after.value - before.value }
+                val movement = comparisons.takeIf { it.isNotEmpty() }?.let { changes ->
+                    FollowerMovement(changes.sumOf { it.coerceAtLeast(0) },
+                        changes.sumOf { (-it).coerceAtLeast(0) }, changes.size)
+                }
+                GoalProgress(
+                    movement?.net,
+                    events.count { it.kind == "T" && it.time >= start }.toLong(),
+                    movement,
+                    events.count { it.kind == "C" && it.time >= start }.toLong(),
+                )
             }
         }
     }
