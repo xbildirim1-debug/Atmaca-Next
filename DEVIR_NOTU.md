@@ -1,3 +1,7 @@
+Atmaca Next 27.96 · Doğrulanan teslim
+
+APK kaynak commit'i 9f520990e642131799e53ce7de1b2d93a1e3b3f6. CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47852921119 . 1156 birim testi geçti, lint 0 hata ve 78 uyarı. Eski SQLite düzenleri için geçiş kontrolü geçti. APK SHA-256 9aca366721d1d1cc4729fc07a393fcc855b3a5d1ee6b164cf7ac17a6bf4108f7. 27.95 ile aynı sertifika kullanıldı; APK içeriği imzalama dışındaki girdilerde CI ile birebir eşleşti. Fiziksel tablette denenmedi. Kaynak aktarımı PR #40.
+
 Atmaca Next 27.96 · Hesap istatistiklerinde ölçülen artış ve azalış
 
 Dönemin karşılaştırılabilir takipçi sayımı kayıtları hesap bazında kronolojik karşılaştırılır. Pozitif ve negatif farklar ayrı hesaplanır; farkları net değişimdir. Bunlar kişi bazlı takip ve takipten çıkma sayıları değildir; aynı aralıkta eşzamanlı hareketler netleşir. Karşılaştırma yoksa ekranda çizgi gösterilir. Hesap detayında renkli yön kartları, net değişim, dönemlik tweet ve yorum ve ölçüm adedi gösterilir. Yeni X taraması veya API çağrısı eklenmedi. Yerel SQLite geçiş kontrolü geçti; Android CI ve cihaz denemesi bekleniyor. Dal: fix/27.96-statistics.
