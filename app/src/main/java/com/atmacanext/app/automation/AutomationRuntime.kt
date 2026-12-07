@@ -1,5 +1,6 @@
 package com.atmacanext.app.automation
 
+import com.atmacanext.app.data.settings.SharedFollowPool
 import android.view.accessibility.AccessibilityNodeInfo
 import com.atmacanext.app.ai.EditorialText
 import com.atmacanext.app.ai.PublicationProfile
@@ -145,6 +146,7 @@ object AutomationController {
         val sentNoticeWasVisible: Boolean = false,
         val formClearedAt: Long? = null,
         val unchangedFollowSince: Long? = null,
+        val poolAlreadyFollower: Boolean = false,
     )
 
     private val _state = MutableStateFlow(AutomationRuntimeState())
@@ -2291,14 +2293,21 @@ object AutomationController {
                 TaskType.FOLLOW -> {
                     val poolTarget = activeTask?.contentPrompt?.removePrefix("atmaca-pool-follow:")
                         ?.takeIf { activeTask?.contentPrompt?.startsWith("atmaca-pool-follow:") == true }
-                    if (poolTarget != null && ProfileSurfaceEvidence.read(AccessibilityTree.snapshots(root))?.handle != poolTarget) {
+                    val poolProfile = if (poolTarget != null) AccessibilityTree.snapshots(root) else emptyList()
+                    if (poolTarget != null && ProfileSurfaceEvidence.read(poolProfile)?.handle != poolTarget) {
                         if (stageTimedOut(now)) pause("Havuzdaki hedef profil doğrulanamadı.")
                         else service.requestAutomationTickExact(350L)
                         return
                     }
                     if (XUiActions.isDirectFollowing(root)) recordSuccess(service, XIdentityDetector.detectProfileHandle(root)?.let { "@$it" })
                     else if (performStep(service, root, screen, "direct_follow", activeTask?.targetUrl) { XUiActions.clickDirectFollow(service, root) }) {
-                        pendingAction = PendingAction(PendingKind.DIRECT_FOLLOW, poolTarget ?: XIdentityDetector.detectProfileHandle(root))
+                        pendingAction = PendingAction(
+                            PendingKind.DIRECT_FOLLOW, poolTarget ?: XIdentityDetector.detectProfileHandle(root),
+                            poolAlreadyFollower = poolProfile.any { node ->
+                                node.visible && listOfNotNull(node.text, node.contentDescription)
+                                    .any(NonFollowerPolicy::hasFollowsYouLabel)
+                            },
+                        )
                         _state.value = current.copy(status = RuntimeStatus.VERIFYING, lastActionAt = now, message = "Profil takip durumu doğrulanıyor")
                         service.requestAutomationTick(450L)
                     }
@@ -3133,9 +3142,16 @@ object AutomationController {
                     else service.requestAutomationTickExact(350L)
                     return
                 }
-                if ((XUiActions.isDirectFollowing(root) || XUiActions.directRequested(root)) && !XUiActions.directFollowAvailable(root))
-                    recordSuccess(service, pending.target?.let { "@$it" })
-                else if (elapsed >= ACTION_TIMEOUT_MS) fail("Profil takip sonucu doğrulanamadı")
+                val following = XUiActions.isDirectFollowing(root)
+                if ((following || XUiActions.directRequested(root)) && !XUiActions.directFollowAvailable(root)) {
+                    val owner = _state.value.username
+                    val candidate = pending.target
+                    if (following && owner != null && candidate != null && activeTask?.contentPrompt?.startsWith("atmaca-pool-follow:") == true) {
+                        runCatching { SharedFollowPool.recordVerifiedFollow(service, owner, candidate, pending.poolAlreadyFollower) }
+                            .onFailure { OperationLog.w("FOLLOWER_POOL", "Listeden takip istatistiği kaydedilemedi @$owner → @$candidate") }
+                    }
+                    recordSuccess(service, candidate?.let { "@$it" })
+                } else if (elapsed >= ACTION_TIMEOUT_MS) fail("Profil takip sonucu doğrulanamadı")
                 else service.requestAutomationTick(400L)
             }
             PendingKind.LIKE -> {

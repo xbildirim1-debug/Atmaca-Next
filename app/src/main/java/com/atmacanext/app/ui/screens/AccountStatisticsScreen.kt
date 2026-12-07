@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atmacanext.app.core.AppServices
 import com.atmacanext.app.data.settings.ActivityStats
+import com.atmacanext.app.data.settings.PoolFollowStats
+import com.atmacanext.app.data.settings.SharedFollowPool
 import com.atmacanext.app.data.settings.GoalPeriod
 import com.atmacanext.app.data.settings.GoalProgress
 import com.atmacanext.app.domain.model.Account
@@ -66,6 +68,9 @@ internal fun AccountStatisticsScreen(
         value = withContext(Dispatchers.IO) {
             ActivityStats.goalProgress(context, listOf(account.username), day)[account.username].orEmpty()
         }
+    }
+    val poolStats by produceState(PoolFollowStats(0, 0), account.username, revision) {
+        value = withContext(Dispatchers.IO) { SharedFollowPool.followStats(context, account.username) }
     }
     val historySource = remember(account.username) { AppServices.repository.accountCompletions(account.username) }
     val history by historySource.collectAsStateWithLifecycle(initialValue = null)
@@ -139,6 +144,16 @@ internal fun AccountStatisticsScreen(
                         style = MaterialTheme.typography.bodySmall, color = TextSecondary,
                     )
                 }
+            }
+            item {
+                val percentage = if (poolStats.followed == 0) "—" else
+                    String.format(Locale.forLanguageTag("tr-TR"), "%%%.1f", 100.0 * poolStats.returned / poolStats.followed)
+                AccountStat("Listeden takip · geri dönüş oranı", percentage, Modifier.fillMaxWidth())
+                Text(
+                    "${poolStats.returned} doğrulanan geri dönüş / ${poolStats.followed} listeden takip · Tüm zamanlar",
+                    modifier = Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.bodySmall, color = TextSecondary,
+                )
             }
             item {
                 Text("Tamamlanan görevler", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
