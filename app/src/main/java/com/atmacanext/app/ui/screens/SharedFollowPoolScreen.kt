@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,13 +30,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier, onBack: () -> Unit) {
+internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<FollowCandidate>>(emptyList()) }
     var accountId by rememberSaveable { mutableStateOf<String?>(null) }
     val account = accounts.firstOrNull { it.id == accountId } ?: accounts.firstOrNull { it.isCurrent } ?: accounts.firstOrNull()
     val actor = account?.username?.let(SharedFollowPool::handle)
+    var filesMenu by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(true) }
@@ -227,31 +229,49 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier,
             },
             dismissButton = { TextButton(onClick = { selectedCandidate = null }) { Text("Vazgeç") } })
     }
-    Column(modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Hesaplara dön") }
-            Text("Ortak Takip Havuzu", style = MaterialTheme.typography.titleLarge)
+    LazyColumn(
+        modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "pool-header") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ortak Havuz", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("${rows.size} kayıt", style = MaterialTheme.typography.bodySmall)
+                }
+                Box {
+                    IconButton(onClick = { filesMenu = true }) { Icon(Icons.Filled.MoreVert, "Dosya işlemleri") }
+                    DropdownMenu(expanded = filesMenu, onDismissRequest = { filesMenu = false }) {
+                        DropdownMenuItem(text = { Text("Dosya ekle") }, enabled = !busy && !scan.active, onClick = {
+                            filesMenu = false
+                            importFile.launch(arrayOf("text/*", "application/csv", "application/octet-stream"))
+                        })
+                        DropdownMenuItem(text = { Text("CSV kaydet") }, enabled = !busy && rows.isNotEmpty(), onClick = {
+                            filesMenu = false
+                            exportFile.launch("Atmaca-Takip-Havuzu.csv")
+                        })
+                        DropdownMenuItem(text = { Text("TXT indir") }, enabled = !busy && rows.isNotEmpty(), onClick = {
+                            filesMenu = false
+                            downloadTxt()
+                        })
+                    }
+                }
+            }
         }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(key = "pool-tools") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = scanAccounts.isNotEmpty() && !busy && !scan.active && !follow.active,
                         onClick = {
                             if (selectedAccounts.isEmpty()) selectedScanIds = ArrayList(listOfNotNull(account?.id))
                             showScan = true
-                        }) { Text("Tara") }
+                        }) { Text("Takipçileri tara") }
                     if (followerScan && scan.active) TextButton(onClick = AccountSyncController::cancel) { Text("Durdur") }
                 }
                 if (followerScan) {
                     Text(scan.message, style = MaterialTheme.typography.bodySmall)
-                    scan.followerResults.forEach { result -> Text(result, style = MaterialTheme.typography.bodySmall) }
+                    if (scan.skipped > 0) scan.followerResults.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = !busy && !scan.active, onClick = { importFile.launch(arrayOf("text/*", "application/csv", "application/octet-stream")) }) { Text("Dosya ekle") }
-                    OutlinedButton(enabled = !busy && rows.isNotEmpty(), onClick = { exportFile.launch("Atmaca-Takip-Havuzu.csv") }) { Text("Birleşik CSV indir") }
-                }
-                OutlinedButton(enabled = !busy && rows.isNotEmpty(), onClick = ::downloadTxt) { Text("TXT indir") }
-                Text("Bir veya daha fazla TXT ya da CSV seçebilirsin.", style = MaterialTheme.typography.bodySmall)
                 if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
                 Box {
                     OutlinedButton(enabled = accounts.isNotEmpty(), onClick = { menu = true }) { Text(account?.username ?: "Hesap seç") }
@@ -261,31 +281,29 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier,
                         }
                     }
                 }
-                Text("Havuzdan Takip Et", style = MaterialTheme.typography.titleMedium)
                 if (follow.active) TextButton(onClick = PoolProfileFollow::stop) { Text("Durdur") }
                 if (follow.message.isNotBlank()) Text(follow.message, style = MaterialTheme.typography.bodySmall)
                 FilterChip(selected = onlyPending, onClick = { onlyPending = !onlyPending }, label = { Text("İşlenmeyenler") })
-                Text("${candidates.size} aday · ${rows.size} ortak kayıt", style = MaterialTheme.typography.bodySmall)
+                Text("${candidates.size} aday", style = MaterialTheme.typography.bodySmall)
             }
-            if (candidates.isEmpty() && !busy) item { Text("Görüntülenecek aday yok.") }
-            items(candidates, key = { it.handle }) { candidate ->
-                ElevatedCard {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text("@${candidate.handle}", style = MaterialTheme.typography.titleMedium)
-                        if (candidate.returnsTo.isNotEmpty()) Text("Bildirilen geri takip: " + candidate.returnsTo.sorted().joinToString { "@$it" })
-                        if (candidate.followsAccounts.isNotEmpty()) {
-                            Text("Yeni takip ettiği hesaplar: " + candidate.followsAccounts.sorted().joinToString { "@$it" })
-                        }
-                        Button(enabled = actor != null && actor !in candidate.reviewedBy && candidate.handle !in own &&
-                            !busy && !scan.active && !follow.active, onClick = { selectedCandidate = candidate.handle }) {
-                            Text("Havuzdan takip et")
-                        }
-                        Row {
-                            TextButton(enabled = actor != null && actor !in candidate.reviewedBy && candidate.handle !in own && !busy && !scan.active && !follow.active,
-                                onClick = { mark(candidate, false) }) { Text("İşlendi") }
-                            TextButton(enabled = actor != null && actor !in candidate.returnsTo && candidate.handle !in own && !busy && !scan.active && !follow.active,
-                                onClick = { mark(candidate, true) }) { Text("Geri takip etti") }
-                        }
+        if (candidates.isEmpty() && !busy) item { Text("Görüntülenecek aday yok.") }
+        items(candidates, key = { it.handle }) { candidate ->
+            ElevatedCard {
+                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    Text("@${candidate.handle}", style = MaterialTheme.typography.titleMedium)
+                    if (candidate.returnsTo.isNotEmpty()) Text("Bildirilen geri takip: " + candidate.returnsTo.sorted().joinToString { "@$it" })
+                    if (candidate.followsAccounts.isNotEmpty()) {
+                        Text("Yeni takip ettiği hesaplar: " + candidate.followsAccounts.sorted().joinToString { "@$it" })
+                    }
+                    Button(enabled = actor != null && actor !in candidate.reviewedBy && candidate.handle !in own &&
+                        !busy && !scan.active && !follow.active, onClick = { selectedCandidate = candidate.handle }) {
+                        Text("Havuzdan takip et")
+                    }
+                    Row {
+                        TextButton(enabled = actor != null && actor !in candidate.reviewedBy && candidate.handle !in own && !busy && !scan.active && !follow.active,
+                            onClick = { mark(candidate, false) }) { Text("İşlendi") }
+                        TextButton(enabled = actor != null && actor !in candidate.returnsTo && candidate.handle !in own && !busy && !scan.active && !follow.active,
+                            onClick = { mark(candidate, true) }) { Text("Geri takip etti") }
                     }
                 }
             }

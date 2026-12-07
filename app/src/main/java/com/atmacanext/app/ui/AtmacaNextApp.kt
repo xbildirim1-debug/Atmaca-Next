@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.TaskAlt
@@ -24,12 +25,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.atmacanext.app.ui.screens.*
+import com.atmacanext.app.core.AppServices
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atmacanext.app.ui.theme.*
 
 private enum class AppTab(val title: String, val icon: ImageVector) {
     HOME("Ana", Icons.Filled.Home),
     ACCOUNTS("Hesap", Icons.Filled.People),
     TASKS("Görev", Icons.Filled.TaskAlt),
+    POOL("Havuz", Icons.Filled.Groups),
     PILOT("Pilot", Icons.Filled.AutoAwesome),
     SETTINGS("Ayar", Icons.Filled.Tune),
 }
@@ -67,6 +71,10 @@ fun AtmacaNextApp() {
             AppTab.HOME -> DashboardScreen26_42(modifier, reset)
             AppTab.ACCOUNTS -> AccountsScreen(modifier)
             AppTab.TASKS -> TasksScreen26_43(modifier)
+            AppTab.POOL -> {
+                val accounts by AppServices.repository.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
+                SharedFollowPoolScreen(accounts, modifier)
+            }
             AppTab.PILOT -> PilotScreen(modifier)
             AppTab.SETTINGS -> AccountSettingsScreen26_42(modifier, reset)
         }

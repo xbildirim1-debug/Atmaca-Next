@@ -1065,7 +1065,7 @@ object AutomationController {
                 } else waitForAccountNavigation(service, now, XScreen.ACCOUNT_DRAWER)
             }
             XScreen.ACCOUNT_DRAWER -> {
-                val linkedActor = if (current.taskType == TaskType.LINK_ENGAGEMENT)
+                val linkedActor = if (current.taskType == TaskType.LINK_ENGAGEMENT || poolFollowTarget() != null)
                     AccountSwitcherInspector.visibleDrawerHandle(AccessibilityTree.snapshots(root)) else null
                 val activeDrawerAccount = linkedActor ?: AccountSwitcherInspector.readActiveDrawerAccount(root).username
                 val targetConfirmed = activeDrawerAccount == target
@@ -1293,11 +1293,9 @@ object AutomationController {
             }
             TaskType.FOLLOW, TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK, TaskType.COMMENT, TaskType.QUOTE -> {
                 moveStage(XFlowStage.OPEN_TARGET_LINK, "Görev bağlantısı X içinde açılıyor")
-                val poolTarget = activeTask?.contentPrompt?.takeIf { current.taskType == TaskType.FOLLOW && it.startsWith("atmaca-pool-follow:") }
-                    ?.removePrefix("atmaca-pool-follow:")
-                val launched = if (poolTarget != null) service.launchDiscoveryProfile(poolTarget)
-                    else service.launchXWebUrl(activeTask?.targetUrl.orEmpty(), "task")
-                if (!launched) fail("Görev bağlantısı geçersiz veya X içinde açılamadı")
+                if (poolFollowTarget() == null && !service.launchXWebUrl(activeTask?.targetUrl.orEmpty(), "task")) {
+                    fail("Görev bağlantısı geçersiz veya X içinde açılamadı")
+                }
             }
             else -> fail("Desteklenmeyen eski görev türü")
         }
@@ -2267,11 +2265,30 @@ object AutomationController {
         }
     }
 
+    private fun poolFollowTarget(): String? = activeTask?.takeIf { it.type == TaskType.FOLLOW }
+        ?.contentPrompt?.takeIf { it.startsWith("atmaca-pool-follow:") }
+        ?.removePrefix("atmaca-pool-follow:")?.let(SharedFollowPool::handle)
+
     private fun handleLinkedAction(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, now: Long) {
         val current = _state.value
         val type = current.taskType ?: return
         when (current.flowStage) {
             XFlowStage.OPEN_TARGET_LINK -> {
+                val poolTarget = poolFollowTarget()
+                if (poolTarget != null) {
+                    val profile = if (screen == XScreen.PROFILE)
+                        ProfileSurfaceEvidence.read(AccessibilityTree.snapshots(root))?.handle else null
+                    if (profile == poolTarget) {
+                        moveStage(XFlowStage.PERFORM_LINK_ACTION, "@$poolTarget profili doğrulandı")
+                    } else if (now - stageStartedAt >= 12_000L) {
+                        fail("@$poolTarget hedef profili X’te doğrulanamadı")
+                        return
+                    } else if (stageAttempts < 3 && now - stageStartedAt >= stageAttempts * 3_300L) {
+                        service.launchDiscoveryProfile(poolTarget, ++stageAttempts)
+                    }
+                    service.requestAutomationTickExact(300L)
+                    return
+                }
                 val expected = when (type) {
                     TaskType.FOLLOW -> screen == XScreen.PROFILE
                     else -> screen == XScreen.TWEET_DETAIL || screen == XScreen.COMPOSER
@@ -2291,8 +2308,7 @@ object AutomationController {
                 }
                 when (type) {
                 TaskType.FOLLOW -> {
-                    val poolTarget = activeTask?.contentPrompt?.removePrefix("atmaca-pool-follow:")
-                        ?.takeIf { activeTask?.contentPrompt?.startsWith("atmaca-pool-follow:") == true }
+                    val poolTarget = poolFollowTarget()
                     val poolProfile = if (poolTarget != null) AccessibilityTree.snapshots(root) else emptyList()
                     if (poolTarget != null && ProfileSurfaceEvidence.read(poolProfile)?.handle != poolTarget) {
                         if (stageTimedOut(now)) pause("Havuzdaki hedef profil doğrulanamadı.")
@@ -2310,6 +2326,9 @@ object AutomationController {
                         )
                         _state.value = current.copy(status = RuntimeStatus.VERIFYING, lastActionAt = now, message = "Profil takip durumu doğrulanıyor")
                         service.requestAutomationTick(450L)
+                    } else if (poolTarget != null) {
+                        if (stageTimedOut(now)) fail("@$poolTarget profilinde Takip et düğmesi doğrulanamadı")
+                        else service.requestAutomationTickExact(350L)
                     }
                 }
                 TaskType.LIKE -> {
