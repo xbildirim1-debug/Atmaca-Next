@@ -1,3 +1,7 @@
+Atmaca Next 28.02 · Yerel Ortak Havuzdan profil takibi
+
+Ortak Havuz, mevcut kayıtlarıyla Atmaca içinde kullanılır. X liste aktarımı kaldırıldı. Kullanıcının onayladığı tek adayda aktif hesabın kendi profili, adayın profil kimliği ve takip durumu doğrulanır. Doğrulama sonrasında aday hesap bazında işlendi olarak yazılır ve Atmaca’ya dönülür. TXT indir, Android 10 ve üzeri İndirilenler klasörüne UTF-8 kullanıcı adı listesi yazar. Dosya seçici diğer Android sürümlerinde ve gerekirse yedek yol olarak kullanılır. CSV yedeği hesap bilgileriyle devam eder. Yerel SQLite geçiş kontrolü geçti. Android ve fiziki X doğrulaması bekleniyor. Dal fix/local-pool-follow.
+
 Atmaca Next 28.01 · İmzalı teslim
 
 APK kaynağı 838829347ac71bfa7287a342bb6427ce56e73205. CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47886013639 . 1160 birim testi geçti, lint 0 hata ve 86 uyarı. APK SHA-256 7febec5c482d92b6bf1c82b8b6bc3199b27661d7f3a5e35af6e623e98278cb97. 28.00 ile aynı yayın sertifikası kullanıldı. İmzalama dışında APK girdileri CI ile eşleşir. Fiziksel cihazda liste aktarımı tekrar test edilmedi. Ana dal PR #45. APK ve ZIP sohbetten sunulur.
