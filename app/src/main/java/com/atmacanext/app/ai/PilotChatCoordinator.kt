@@ -25,6 +25,8 @@ data class PilotChatState(val lines: List<PilotChatLine>, val chatting: Boolean 
     val pendingImage: PilotImage? = null, val imageLoading: Boolean = false,
     val reviewingConcept: Boolean = false, val conceptMessage: String = "")
 
+data class PilotConceptBatch(val total: Int, val saved: Int = 0, val active: Boolean = true, val message: String = "")
+
 /** Executes typed native actions and reports receipts; chat alone cannot claim a mutation. */
 class PilotChatCoordinator(context: Context, private val accountId: String) {
     private val app = context.applicationContext
@@ -32,7 +34,12 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
     private val execution = Mutex()
     private var generationJob: Job? = null
     // Coordinators run on Main. Reserve all destinations through the last confirmed write.
-    private companion object { val busyPools = mutableSetOf<String>() }
+    private companion object {
+        val busyPools = mutableSetOf<String>()
+        val batchState = MutableStateFlow<PilotConceptBatch?>(null)
+        var batchJob: Job? = null
+    }
+    val conceptBatch = batchState.asStateFlow()
     private var conversationJob: Job? = null
     private var conversationVersion = 0L
     private var lastApiFailure: String? = null
@@ -349,6 +356,60 @@ class PilotChatCoordinator(context: Context, private val accountId: String) {
     internal fun reassessConcept(account: Account) {
         scope.launch { reviewConcept(account) }
     }
+
+    internal fun reassessAllConcepts(accounts: List<Account>) {
+        if (batchState.value?.active == true) return
+        val targets = accounts.distinctBy { it.id }
+        if (targets.isEmpty()) return
+        if (!AppServices.contentService.hasApiKey()) {
+            batchState.value = PilotConceptBatch(targets.size, active = false, message = "Pilot ayarlarında Gemini API anahtarını kaydet.")
+            return
+        }
+        if (targets.any { it.id in busyPools }) {
+            batchState.value = PilotConceptBatch(targets.size, active = false, message = "Hesaplardan birinde üretim veya analiz sürüyor.")
+            return
+        }
+        val ids = targets.map { it.id }
+        busyPools.addAll(ids)
+        batchState.value = PilotConceptBatch(targets.size)
+        batchJob = scope.launch {
+            var saved = 0
+            var failed = 0
+            var stopped = ""
+            try {
+                val model = AppServices.settings.settings.first().geminiModel
+                for (account in targets) {
+                    batchState.value = PilotConceptBatch(targets.size, saved, message = "${account.username} analiz ediliyor")
+                    try {
+                        TweetTextPool.reassess(app, account, keepManual = true) { prompt ->
+                            withGeminiRetry { AppServices.contentService.inferAccountConcept(prompt, model) }
+                        }
+                        saved++
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (error: GeminiApiException) {
+                        stopped = error.localizedMessage.orEmpty().take(240)
+                        if (stopped.isBlank()) stopped = "Gemini yanıtı alınamadı."
+                        break
+                    } catch (_: Exception) {
+                        failed++
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                stopped = "Analiz durduruldu."
+                throw cancelled
+            } finally {
+                busyPools.removeAll(ids)
+                val message = buildString {
+                    append("$saved / ${targets.size} hesap güncellendi.")
+                    if (failed > 0) append(" $failed hesapta geçerli bir analiz kaydedilemedi.")
+                    if (stopped.isNotBlank()) append(" $stopped")
+                }
+                batchState.value = PilotConceptBatch(targets.size, saved, active = false, message = message)
+            }
+        }
+    }
+
+    internal fun stopConceptBatch() { batchJob?.cancel() }
 
     private suspend fun reviewConcept(account: Account): String {
         require(accountId == account.id)

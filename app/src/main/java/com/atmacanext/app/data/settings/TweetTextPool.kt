@@ -25,19 +25,21 @@ object TweetTextPool {
         val text = value.trim()
         require(text.length in 1..1500) { "Konsept 1–1500 karakter olmalı." }
         val prefs = settings(context, id)
-        prefs.edit().putString("concept", text).remove("classifiedManual").remove("news")
+        prefs.edit().putString("concept", text).remove("classifiedManual").remove("news").remove("category")
             .putLong("conceptVersion", prefs.getLong("conceptVersion", 0) + 1).apply()
         changes.value++
     }
     @Synchronized fun clearConcept(context: Context, id: String) {
         val prefs = settings(context, id)
         check(prefs.edit().remove("concept").remove("aiConcept").remove("classifiedManual")
-            .remove("edition").remove("news")
+            .remove("edition").remove("news").remove("category")
             .putLong("conceptVersion", prefs.getLong("conceptVersion", 0L) + 1).commit()) {
             "Hesap konsepti silinemedi."
         }
         changes.value++
     }
+
+    fun category(context: Context, id: String): String = settings(context, id).getString("category", "").orEmpty()
 
     fun autoConcept(context: Context, id: String): String = settings(context, id).getString("aiConcept", "").orEmpty()
     fun setAutoConcept(context: Context, id: String, value: String) = settings(context, id).edit().putString("aiConcept", value).apply()
@@ -49,23 +51,34 @@ object TweetTextPool {
     @Synchronized internal fun rememberPublication(context: Context, id: String, profile: PublicationProfile) {
         val manual = concept(context, id)
         val edit = settings(context, id).edit().putString("edition", profile.language).putBoolean("news", profile.news)
+        if (profile.category.isNotBlank()) edit.putString("category", profile.category)
         if (manual.isBlank()) edit.putString("aiConcept", profile.concept)
         else edit.putString("classifiedManual", manual)
         edit.apply()
         changes.value++
     }
 
-    internal suspend fun reassess(context: Context, account: Account, infer: suspend (String) -> String): PublicationProfile {
+    internal suspend fun reassess(
+        context: Context,
+        account: Account,
+        keepManual: Boolean = false,
+        infer: suspend (String) -> String,
+    ): PublicationProfile {
         val prefs = settings(context, account.id)
         val version = prefs.getLong("conceptVersion", 0)
-        val evidence = generationContext(context, account).forReassessment()
+        val manual = concept(context, account.id).takeIf { keepManual }.orEmpty()
+        val evidence = generationContext(context, account).forReassessment().copy(manualConcept = manual)
         val profile = PublicationProfile.fromResponse(infer(evidence.prompt()), evidence)
+        if (keepManual) require(profile.category.isNotBlank()) { "Gemini geçerli bir kategori döndürmedi." }
         currentCoroutineContext().ensureActive()
         synchronized(this) {
             check(prefs.getLong("conceptVersion", 0) == version) { "Bu sırada hesap konsepti değişti. Son tercihin korundu." }
-            prefs.edit().remove("concept").remove("classifiedManual").putString("aiConcept", profile.concept)
-                .putString("edition", profile.language).putBoolean("news", profile.news)
-                .putLong("conceptVersion", version + 1).apply()
+            val edit = prefs.edit().putString("edition", profile.language).putBoolean("news", profile.news)
+                .putLong("conceptVersion", version + 1)
+            if (profile.category.isNotBlank()) edit.putString("category", profile.category)
+            if (manual.isNotBlank()) edit.putString("classifiedManual", manual)
+            else edit.remove("concept").remove("classifiedManual").putString("aiConcept", profile.concept)
+            edit.apply()
             changes.value++
         }
         return profile
@@ -77,6 +90,7 @@ object TweetTextPool {
         val previousNews = if (prefs.contains("news")) prefs.getBoolean("news", false)
             else true.takeIf { Regex("""(?i)\b(?:haber sayfası|haber hesabı|haberleri|news coverage|news outlet)\b""").containsMatchIn(concept) }
         return PublicationProfile.resolve(account, languageOverride(context, account.id), prefs.getString("edition", null), previousNews, concept)
+            .copy(category = category(context, account.id))
     }
 
     internal fun sentQuestions(context: Context, id: String): List<String> =
@@ -92,7 +106,7 @@ object TweetTextPool {
         if (profile.bio.isNotBlank()) edit.putString("profileBio", profile.bio)
         if (profile.posts.isNotEmpty()) {
             val old = JSONArray(settings(context, id).getString("profilePosts", "[]"))
-            val examples = (profile.posts + List(old.length()) { old.getString(it) }).distinct().take(8)
+            val examples = (profile.posts + List(old.length()) { old.getString(it) }).distinct().take(PilotProfileContent.MAX_POSTS)
             edit.putString("profilePosts", JSONArray(examples).toString())
         }
         edit.apply()

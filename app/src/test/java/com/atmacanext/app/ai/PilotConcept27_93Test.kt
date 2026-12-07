@@ -23,6 +23,19 @@ class PilotConcept27_93Test {
     private fun account(id: String) = Account(id, "@$id", id, "", "", "", 0, AccountAccent.BLUE)
     private fun response(topic: String) = JSONObject().put("konsept", topic).put("haber", false).put("dil", "tr").toString()
 
+    @Test fun bulkAnalysisStoresCategoryWithoutReplacingManualConcept() = runBlocking {
+        val other = account("komsu")
+        TweetTextPool.setConcept(app, owner.id, "Deniz biyolojisi")
+        val profile = TweetTextPool.reassess(app, owner, keepManual = true) { prompt ->
+            assertTrue(prompt.contains("Deniz biyolojisi"))
+            JSONObject(response("Okyanus araştırmaları")).put("kategori", "Deniz Bilimleri").toString()
+        }
+        assertEquals("Deniz Bilimleri", profile.category)
+        assertEquals("Deniz biyolojisi", TweetTextPool.activeConcept(app, owner.id))
+        assertEquals(profile, TweetTextPool.generationContext(app, owner).savedProfile)
+        assertEquals("", TweetTextPool.category(app, other.id))
+    }
+
     @Test fun manualEditOverridesLegacyAIInPublicationAndInGeneratedBrief() = runBlocking {
         TweetTextPool.rememberPublication(app, owner.id, PublicationProfile("Eski spor", "tr", true))
         TweetTextPool.setConcept(app, owner.id, "Deniz biyolojisi")

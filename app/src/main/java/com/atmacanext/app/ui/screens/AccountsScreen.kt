@@ -3,6 +3,7 @@ package com.atmacanext.app.ui.screens
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.border
@@ -76,6 +78,7 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
     val queue by AppServices.orchestrator.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var statisticsAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteCandidate by remember { mutableStateOf<Account?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var connecting by remember { mutableStateOf(false) }
@@ -103,6 +106,14 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
                 if (ready.connected) action() else error = "Android ekran okuma iznini kapattı."
             } finally { connecting = false }
         }
+    }
+    val statisticsAccount = accounts.firstOrNull { it.id == statisticsAccountId }
+    if (statisticsAccount != null) {
+        BackHandler { statisticsAccountId = null }
+        AccountStatisticsScreen(statisticsAccount, modifier, onBack = { statisticsAccountId = null }) {
+            AccountAvatar26_78(statisticsAccount.username, statisticsAccount.isCurrent, photoStamp)
+        }
+        return
     }
     LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -145,7 +156,12 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
         }
         item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Hesapların", fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)); Text("${accounts.size} / 10", color = TextSecondary, fontSize = 12.sp) } }
         items(accounts, key = { it.id }) { account ->
-            CompactAccountCard(account, busy, photoStamp, { whenConnected { AccountSyncController.switchTo(account) } }, { deleteCandidate = account })
+            CompactAccountCard(
+                account, busy, photoStamp,
+                onSwitch = { whenConnected { AccountSyncController.switchTo(account) } },
+                onStatistics = { statisticsAccountId = account.id },
+                onDelete = { deleteCandidate = account },
+            )
         }
         if (accounts.isEmpty()) item { Text("Henüz X hesabı eklenmedi. Yukarıdaki Tara düğmesini kullan.", color = TextSecondary, modifier = Modifier.padding(10.dp)) }
     }
@@ -187,6 +203,7 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
     locked: Boolean,
     photoStamp: Int,
     onSwitch: () -> Unit,
+    onStatistics: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Surface(color = CardBackground, shape = RoundedCornerShape(18.dp)) {
@@ -205,6 +222,8 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
             Surface(Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(12.dp), color = AppBackground) {
                 Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
                     StripAction("Geç", "", !locked, Modifier.weight(1f), onSwitch)
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(Divider))
+                    StripAction("İstatistikler", "", true, Modifier.weight(1f), onStatistics)
                 }
             }
         }

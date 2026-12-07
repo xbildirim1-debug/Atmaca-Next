@@ -1,3 +1,5 @@
+27.95 ek kapsam · Hesap kartındaki İstatistikler, seçili hesabın takipçi ölçümlerini, dönemlik net değişim ve tweetlerini, ardından en yeni 50 kayıtlı görev tamamlanmasını gösterir. Pilot kayıtlı her hesabı ayrı Gemini isteğiyle analiz eder. Kategori, dil, yayın türü ve detaylı yayın rehberi hesap bazında kaydedilir. Elle seçilmiş konsept toplu analizde korunur. Yetersiz veya hatalı yanıt diğer hesapların geçmiş verisini silmez. Kota veya API hatasında tamamlanan hesaplar kayıtta kalır. Canlı Gemini ve cihaz doğrulaması bekliyor.
+
 Atmaca Next 27.95 · Hesap taramasında Mesajlar ekranından dönüş
 
 7 Aralık 2026 logunda onaylı takip 35/35 tamamlandı. Sonraki bağımsız tarama VERIFIED_FOLLOWERS_LIST ekranından başladı. Kullanıcı X Mesajlar ekranında takıldığını bildirdi; logun devamı kesik. Tarama için Mesajlar ve Sohbetler başlığı veya seçili sekme saptanır. X alt menüsündeki Ana Sayfa etiketi doğrulanır, hesap menüsüne ilerlemeden önce ekran değişimi beklenir. Takip listelerinde sistem geri hareketi korunur. Yerel SQLite geçiş denetimi geçti. CI ve fiziksel cihaz testi bekliyor. Dal: fix/27.95-scan-home.
