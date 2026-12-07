@@ -192,7 +192,7 @@ class TaskOrchestrator(
     }
 
     private suspend fun startSelectionInternal(accounts: List<Account>, tasks: List<ScheduledTask>, source: String): Boolean = startMutex.withLock {
-        if (XListTransfer.isActive) return@withLock false
+        if (PoolProfileFollow.isActive) return@withLock false
         if (_state.value.isActive || AccountSyncController.isActive) {
             repository.log("WARN", "QUEUE_LOCK", null, null, "Yeni görev başlatılmadı; başka hesap/görev işlemi aktif")
             return@withLock false
