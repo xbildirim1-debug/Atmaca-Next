@@ -138,6 +138,11 @@ open class AtmacaAccessibilityService : AccessibilityService() {
                     // leaving all later accounts with no snapshot consumer.
                     val state = AutomationController.state.value
                     val frames = error.stackTrace.take(6).joinToString(" > ") { "${it.className}.${it.methodName}:${it.lineNumber}" }
+                    if (XListTransfer.isActive) {
+                        OperationLog.w("LIST_TRANSFER", "Liste ekranı okunamadı; bekleyen üyelik yeniden işlenebilir.")
+                        XListTransfer.stop()
+                        return@post
+                    }
                     val syncing = AccountSyncController.isActive
                     val key = if (syncing) AccountSyncController.recoveryKey() else state.sessionId.orEmpty()
                     val retry = snapshotRetries.retry(key)
@@ -751,7 +756,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
     private fun processSnapshot(packageName:String?) {
         if (live !== this) return
         val runtime = AutomationController.state.value
-        if (!AccountSyncController.isActive && (runtime.taskId == null || runtime.status in setOf(
+        if (!XListTransfer.isActive && !AccountSyncController.isActive && (runtime.taskId == null || runtime.status in setOf(
                 RuntimeStatus.IDLE, RuntimeStatus.COMPLETED, RuntimeStatus.FAILED))) return
         // A new rootInActiveWindow call alone may still return Android-cached
         // virtual descendants after X changes the relationship pager.
@@ -762,7 +767,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
             outsideReadSince = 0L
             snapshotRetries.recovered()
         }
-        val verifiedTask = AccountSyncController.isActive || runtime.taskId != null
+        val verifiedTask = XListTransfer.isActive || AccountSyncController.isActive || runtime.taskId != null
         var cacheCleared = false
         val root = if (verifiedTask) FreshRootReader.read(
             invalidate = {
@@ -777,6 +782,13 @@ open class AtmacaAccessibilityService : AccessibilityService() {
                 lastFreshReadLogKey = key
                 OperationLog.i("UI_FRESH", "stage=${runtime.flowStage} sdk=${Build.VERSION.SDK_INT} cacheCleared=$cacheCleared rootRefreshed=${root != null} window=${root?.windowId}")
             }
+        }
+        if (XListTransfer.isActive) {
+            val current = root?.takeIf { it.packageName?.toString() == X_PACKAGE }
+            val nodes = AccessibilityTree.snapshots(current)
+            val screen = ScreenDetector.detect(current, nodes)
+            XListTransfer.read(this, current, screen, PopupClassifier.classify(nodes, screen))
+            return
         }
         if (verifiedTask && root == null) {
             val now = SystemClock.uptimeMillis()
@@ -833,6 +845,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
     private fun disconnect() {
         if (live !== this) return
         live = null
+        XListTransfer.stop()
         AutomationController.detach(this)
         AccountSyncController.detach(this)
         AccessibilityServiceState.onDisconnected()
