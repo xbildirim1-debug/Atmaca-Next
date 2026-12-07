@@ -78,6 +78,7 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
     val queue by AppServices.orchestrator.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var showFollowPool by rememberSaveable { mutableStateOf(false) }
     var statisticsAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteCandidate by remember { mutableStateOf<Account?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -106,6 +107,11 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
                 if (ready.connected) action() else error = "Android ekran okuma iznini kapattı."
             } finally { connecting = false }
         }
+    }
+    if (showFollowPool) {
+        BackHandler { showFollowPool = false }
+        SharedFollowPoolScreen(accounts, modifier, onBack = { showFollowPool = false })
+        return
     }
     val statisticsAccount = accounts.firstOrNull { it.id == statisticsAccountId }
     if (statisticsAccount != null) {
@@ -138,6 +144,9 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
                     }
                 }
             }
+        }
+        item {
+            TextButton(onClick = { showFollowPool = true }) { Text("Ortak Takip Havuzu") }
         }
         if (connecting) item {
             Row(verticalAlignment = Alignment.CenterVertically) {
