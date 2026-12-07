@@ -1998,7 +1998,7 @@ object AutomationController {
             }
             XFlowStage.OPEN_VERIFIED_TAB -> {
                 if (screen == XScreen.VERIFIED_FOLLOWERS_LIST) {
-                    moveStage(XFlowStage.PROCESS_VERIFIED_FOLLOW, "Onaylı Takipçiler doğrulandı; yalnız Takip Et düğmeleri işlenecek")
+                    moveStage(XFlowStage.PROCESS_VERIFIED_FOLLOW, "Onaylı Takipçiler doğrulandı; Takip Et ve Geri Takip Et düğmeleri işlenecek")
                     service.requestAutomationTick(150L)
                 } else if (now - stageStartedAt >= 10_000L) {
                     pause("Onaylı Takipçiler sekmesi doğrulanamadı. Kaynak ve ilerleme korundu.")
