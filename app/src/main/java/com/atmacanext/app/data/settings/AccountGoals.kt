@@ -17,7 +17,16 @@ enum class GoalPeriod(val title: String) { DAY("Günlük"), WEEK("Haftalık"), M
     }
 }
 
-data class GoalProgress(val followers: Long?, val tweets: Long)
+data class FollowerMovement(val increases: Long, val decreases: Long, val comparisons: Int) {
+    val net: Long get() = increases - decreases
+}
+
+data class GoalProgress(
+    val followers: Long?,
+    val tweets: Long,
+    val movement: FollowerMovement? = null,
+    val comments: Long = 0,
+)
 
 data class GoalTargets(val daily: Int = 0, val weekly: Int = 0, val monthly: Int = 0) {
     fun target(period: GoalPeriod, day: LocalDate): Long = when (period) {

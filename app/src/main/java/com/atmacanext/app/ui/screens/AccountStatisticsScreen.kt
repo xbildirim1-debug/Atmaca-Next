@@ -6,12 +6,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.TrendingDown
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.atmacanext.app.ui.theme.ErrorRed
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -107,14 +113,31 @@ internal fun AccountStatisticsScreen(
                         FilterChip(selected = option == period, onClick = { period = option }, label = { Text(option.title) })
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val gained = totals?.followers?.let { if (it > 0) "+${grouped(it)}" else grouped(it) }
-                    AccountStat("Net takipçi değişimi", gained ?: "—", Modifier.weight(1f))
-                    AccountStat("Paylaşılan tweet", totals?.tweets?.let(::grouped) ?: "—", Modifier.weight(1f))
-                }
-                if (totals != null && totals.followers == null) {
-                    Text("Takipçi değişimi için bu dönemde karşılaştırılabilir tarama kaydı gerekli.",
-                        Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val net = totals?.followers
+                    val movement = totals?.movement
+                    val netLabel = net?.let { if (it > 0) "+${grouped(it)}" else grouped(it) }
+                    AccountStat("Net takipçi değişimi", netLabel ?: "—", Modifier.fillMaxWidth(),
+                        accent = when {
+                            net == null || net == 0L -> MaterialTheme.colorScheme.onSurface
+                            net > 0L -> Success
+                            else -> ErrorRed
+                        })
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AccountStat("Ölçülen artış", movement?.increases?.let(::grouped) ?: "—",
+                            Modifier.weight(1f), Success, Icons.Default.TrendingUp)
+                        AccountStat("Ölçülen azalış", movement?.decreases?.let(::grouped) ?: "—",
+                            Modifier.weight(1f), ErrorRed, Icons.Default.TrendingDown)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AccountStat("Atmaca ile atılan tweet", totals?.tweets?.let(::grouped) ?: "—", Modifier.weight(1f))
+                        AccountStat("Atmaca ile atılan yorum", totals?.comments?.let(::grouped) ?: "—", Modifier.weight(1f))
+                    }
+                    Text(
+                        if (movement == null) "Takipçi hareketi için iki farklı zamanda tarama kaydı gerekir."
+                        else "${movement.comparisons} tarama karşılaştırması. Taramalar arasında birbirini dengeleyen hareketler görünmez.",
+                        style = MaterialTheme.typography.bodySmall, color = TextSecondary,
+                    )
                 }
             }
             item {
@@ -140,10 +163,19 @@ internal fun AccountStatisticsScreen(
 }
 
 @Composable
-private fun AccountStat(label: String, value: String, modifier: Modifier) {
-    Surface(modifier, color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+private fun AccountStat(
+    label: String,
+    value: String,
+    modifier: Modifier,
+    accent: Color = MaterialTheme.colorScheme.onSurface,
+    icon: ImageVector? = null,
+) {
+    Surface(modifier, color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                Text(value, color = accent, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
             Text(label, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
         }
     }

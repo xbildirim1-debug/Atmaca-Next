@@ -1,3 +1,11 @@
+Atmaca Next 27.96 · Doğrulanan teslim
+
+APK kaynak commit'i 9f520990e642131799e53ce7de1b2d93a1e3b3f6. CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47852921119 . 1156 birim testi geçti, lint 0 hata ve 78 uyarı. Eski SQLite düzenleri için geçiş kontrolü geçti. APK SHA-256 9aca366721d1d1cc4729fc07a393fcc855b3a5d1ee6b164cf7ac17a6bf4108f7. 27.95 ile aynı sertifika kullanıldı; APK içeriği imzalama dışındaki girdilerde CI ile birebir eşleşti. Fiziksel tablette denenmedi. Kaynak aktarımı PR #40.
+
+Atmaca Next 27.96 · Hesap istatistiklerinde ölçülen artış ve azalış
+
+Dönemin karşılaştırılabilir takipçi sayımı kayıtları hesap bazında kronolojik karşılaştırılır. Pozitif ve negatif farklar ayrı hesaplanır; farkları net değişimdir. Bunlar kişi bazlı takip ve takipten çıkma sayıları değildir; aynı aralıkta eşzamanlı hareketler netleşir. Karşılaştırma yoksa ekranda çizgi gösterilir. Hesap detayında renkli yön kartları, net değişim, dönemlik tweet ve yorum ve ölçüm adedi gösterilir. Yeni X taraması veya API çağrısı eklenmedi. Yerel SQLite geçiş kontrolü geçti; Android CI ve cihaz denemesi bekleniyor. Dal: fix/27.96-statistics.
+
 Atmaca Next 27.95 · Doğrulanan teslim
 
 APK kaynak commit'i 7963c65e6eb76270e0aecaa18ed273eeaf79c0a5. CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47794652739 . 1155 birim testi geçti. Lint 0 hata, 78 uyarı. İki eski SQLite düzeni için geçiş kontrolü geçti. APK SHA-256 1707ba4aa865a5880c9eafaf036e26123dda0023680c20adf5f9669e63d1742c. İmza sertifikası 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765, 27.94 ile aynı; imzalama dışındaki APK girdileri CI ile eşleşti. Fiziksel tablette X ve kullanıcının gerçek Gemini anahtarıyla test yapılmadı. Önceki sürümde GitHub Releases için oturum gerekti; paket ve APK sohbetten verilir. Ana dal aktarımı PR #39.
