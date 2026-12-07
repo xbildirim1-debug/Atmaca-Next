@@ -213,6 +213,7 @@ fun TasksScreen(modifier: Modifier = Modifier, initialGroup: String? = null) {
     val settings by AppServices.settings.settings.collectAsStateWithLifecycle(initialValue = com.atmacanext.app.data.settings.AppSettings())
     var selectedKeys by remember { mutableStateOf(emptySet<String>()) }
     var activeFilter by remember(initialGroup) { mutableStateOf(TASK_TYPES_BY_GROUP.keys.firstOrNull { it.name == initialGroup }) }
+    var showPoolFollow by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<LogicalTask?>(null) }
@@ -228,6 +229,7 @@ fun TasksScreen(modifier: Modifier = Modifier, initialGroup: String? = null) {
         return
     }
     val queueLocked = queue.isActive
+    if (showPoolFollow) PoolFollowTaskDialog(accounts, queueLocked, onDismiss = { showPoolFollow = false })
     val taskGroups = logicalTasks(tasks.filter { it.type in savedTaskTypes })
     val completedCycles = taskGroups.sumOf { group -> group.tasks.minOfOrNull(::successfulCycleCount) ?: 0 }
     val visibleTasks = taskGroups.filter { activeFilter == null || taskGroup(it.representative.type) == activeFilter }
@@ -238,6 +240,11 @@ fun TasksScreen(modifier: Modifier = Modifier, initialGroup: String? = null) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item(key = "pool-follow") {
+                OutlinedButton(enabled = !queueLocked, onClick = { showPoolFollow = true }) {
+                    Text("Listeden takip et")
+                }
+            }
             item(key = "create") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

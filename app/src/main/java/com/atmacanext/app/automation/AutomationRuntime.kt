@@ -1291,7 +1291,11 @@ object AutomationController {
             }
             TaskType.FOLLOW, TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK, TaskType.COMMENT, TaskType.QUOTE -> {
                 moveStage(XFlowStage.OPEN_TARGET_LINK, "Görev bağlantısı X içinde açılıyor")
-                if (!service.launchXWebUrl(activeTask?.targetUrl.orEmpty(), "task")) fail("Görev bağlantısı geçersiz veya X içinde açılamadı")
+                val poolTarget = activeTask?.contentPrompt?.takeIf { current.taskType == TaskType.FOLLOW && it.startsWith("atmaca-pool-follow:") }
+                    ?.removePrefix("atmaca-pool-follow:")
+                val launched = if (poolTarget != null) service.launchDiscoveryProfile(poolTarget)
+                    else service.launchXWebUrl(activeTask?.targetUrl.orEmpty(), "task")
+                if (!launched) fail("Görev bağlantısı geçersiz veya X içinde açılamadı")
             }
             else -> fail("Desteklenmeyen eski görev türü")
         }
@@ -2285,9 +2289,16 @@ object AutomationController {
                 }
                 when (type) {
                 TaskType.FOLLOW -> {
+                    val poolTarget = activeTask?.contentPrompt?.removePrefix("atmaca-pool-follow:")
+                        ?.takeIf { activeTask?.contentPrompt?.startsWith("atmaca-pool-follow:") == true }
+                    if (poolTarget != null && ProfileSurfaceEvidence.read(AccessibilityTree.snapshots(root))?.handle != poolTarget) {
+                        if (stageTimedOut(now)) pause("Havuzdaki hedef profil doğrulanamadı.")
+                        else service.requestAutomationTickExact(350L)
+                        return
+                    }
                     if (XUiActions.isDirectFollowing(root)) recordSuccess(service, XIdentityDetector.detectProfileHandle(root)?.let { "@$it" })
                     else if (performStep(service, root, screen, "direct_follow", activeTask?.targetUrl) { XUiActions.clickDirectFollow(service, root) }) {
-                        pendingAction = PendingAction(PendingKind.DIRECT_FOLLOW, XIdentityDetector.detectProfileHandle(root))
+                        pendingAction = PendingAction(PendingKind.DIRECT_FOLLOW, poolTarget ?: XIdentityDetector.detectProfileHandle(root))
                         _state.value = current.copy(status = RuntimeStatus.VERIFYING, lastActionAt = now, message = "Profil takip durumu doğrulanıyor")
                         service.requestAutomationTick(450L)
                     }
@@ -3116,6 +3127,12 @@ object AutomationController {
                 } else service.requestAutomationTick(350L)
             }
             PendingKind.DIRECT_FOLLOW -> {
+                if (activeTask?.contentPrompt?.startsWith("atmaca-pool-follow:") == true &&
+                    (pending.target == null || ProfileSurfaceEvidence.read(AccessibilityTree.snapshots(root))?.handle != pending.target)) {
+                    if (elapsed >= ACTION_TIMEOUT_MS) fail("Havuz hedefinde takip sonucu doğrulanamadı")
+                    else service.requestAutomationTickExact(350L)
+                    return
+                }
                 if ((XUiActions.isDirectFollowing(root) || XUiActions.directRequested(root)) && !XUiActions.directFollowAvailable(root))
                     recordSuccess(service, pending.target?.let { "@$it" })
                 else if (elapsed >= ACTION_TIMEOUT_MS) fail("Profil takip sonucu doğrulanamadı")
