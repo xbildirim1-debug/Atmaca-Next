@@ -47,6 +47,12 @@ interface TaskDao {
 @Dao interface AutomationLogDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insert(item: AutomationLogEntity): Long
     @Query("SELECT * FROM automation_logs ORDER BY timestamp DESC LIMIT :limit") fun observeRecent(limit: Int): Flow<List<AutomationLogEntity>>
+    @Query("""
+        SELECT * FROM automation_logs
+        WHERE category = 'QUEUE_TASK_DONE' AND lower(ltrim(trim(username), '@')) = :handle
+        ORDER BY timestamp DESC, id DESC LIMIT 50
+    """)
+    fun observeAccountCompletions(handle: String): Flow<List<AutomationLogEntity>>
     @Query("SELECT * FROM automation_logs ORDER BY timestamp DESC LIMIT :limit") suspend fun getRecent(limit: Int): List<AutomationLogEntity>
     @Query("DELETE FROM automation_logs WHERE timestamp < :cutoff") suspend fun deleteOlderThan(cutoff: Long)
     @Query("DELETE FROM automation_logs") suspend fun clearAll()

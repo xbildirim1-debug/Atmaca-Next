@@ -86,10 +86,45 @@ private fun PilotAccountPane(pilot: com.atmacanext.app.ai.PilotChatCoordinator, 
     LaunchedEffect(chat.lines.size) { if (chat.lines.isNotEmpty()) list.animateScrollToItem(chat.lines.lastIndex) }
     Column(modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
         var openPools by rememberSaveable { mutableStateOf(false) }
+        var openCategories by rememberSaveable { mutableStateOf(false) }
+        val batch by pilot.conceptBatch.collectAsStateWithLifecycle()
+        val conceptRevision by TweetTextPool.revision.collectAsStateWithLifecycle()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Pilot", fontWeight = FontWeight.Bold, fontSize = 22.sp)
-            AccountConceptButton(account, pilot)
-            TextButton(onClick = { openPools = true }, enabled = !chat.reviewingConcept && chat.generation?.active != true) { Text("Havuza tweet hazırla") }
+            AccountConceptButton(account, pilot, enabled = batch?.active != true)
+            TextButton(onClick = { openPools = true }, enabled = batch?.active != true && !chat.reviewingConcept && chat.generation?.active != true) { Text("Havuza tweet hazırla") }
+        }
+        TextButton(onClick = { openCategories = true }) { Text("Tüm hesapların kategorileri") }
+        if (openCategories) {
+            AlertDialog(
+                onDismissRequest = { openCategories = false },
+                title = { Text("Hesap kategorileri") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Gemini her hesabı kayıtlı biyografisi ve kendi gönderileriyle ayrı inceler. Elle kaydettiğin konseptler korunur.")
+                        batch?.let { result ->
+                            Text(result.message)
+                            if (result.active) {
+                                LinearProgressIndicator(progress = { result.saved.toFloat() / result.total }, modifier = Modifier.fillMaxWidth())
+                                TextButton(onClick = pilot::stopConceptBatch) { Text("Analizi durdur") }
+                            }
+                        }
+                        accounts.forEach { owner ->
+                            val category = remember(owner.id, conceptRevision) { TweetTextPool.category(context, owner.id) }
+                            val concept = remember(owner.id, conceptRevision) { TweetTextPool.activeConcept(context, owner.id) }
+                            HorizontalDivider()
+                            Text(owner.username, fontWeight = FontWeight.SemiBold)
+                            Text(category.ifBlank { "Kategori belirlenmedi" }, color = TextSecondary)
+                            if (concept.isNotBlank()) Text(concept, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(enabled = batch?.active != true && accounts.isNotEmpty() && chat.generation?.active != true && !chat.reviewingConcept,
+                        onClick = { pilot.reassessAllConcepts(accounts) }) { Text("Tüm hesapları analiz et") }
+                },
+                dismissButton = { TextButton(onClick = { openCategories = false }) { Text("Kapat") } },
+            )
         }
         if (openPools) PilotPoolDialog(accounts, selectedId, { openPools = false }) { ids, count ->
             pilot.generateTweets("", count, ids)

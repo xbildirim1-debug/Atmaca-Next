@@ -42,6 +42,14 @@ class AccountScanPolicyTest {
         assertTrue(AccountScanPolicy.replaceTick(null, 2_000L))
     }
 
+    @Test fun messagesScreenNeedsAHeaderOrSelectedTab() {
+        assertTrue(AccountScanPolicy.messagesLabel("Mesajlar", selected = false, title = true))
+        assertTrue(AccountScanPolicy.messagesLabel("Messages, selected", selected = false, title = false))
+        assertTrue(AccountScanPolicy.messagesLabel("Sohbetler", selected = true, title = false))
+        assertFalse(AccountScanPolicy.messagesLabel("Mesajlar", selected = false, title = false))
+        assertFalse(AccountScanPolicy.messagesLabel("Mesajların açık", selected = true, title = true))
+    }
+
     @Test fun discoveryIsCappedAtTenDistinctAccounts() {
         val many = (1..12).map { "account$it" }
         assertNull(AccountScanPolicy.next(many, many.take(10).toSet(), emptySet()))

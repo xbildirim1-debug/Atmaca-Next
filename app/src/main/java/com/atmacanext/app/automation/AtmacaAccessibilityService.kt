@@ -171,6 +171,15 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         return startSafely(Intent.makeRestartActivityTask(activity), "görev-ekranını-yenile")
     }
 
+    fun openHomeTabForScan(): Boolean {
+        val root = freshNavigationRoot() ?: return false
+        if (root.packageName?.toString() != X_PACKAGE) return false
+        val nodes = AccessibilityTree.snapshots(root)
+        if (AccountScanPolicy.relationshipList(ScreenDetector.detect(root, nodes)) ||
+            PopupClassifier.classify(nodes) != PopupType.NONE || HomeTimelineEvidence.matches(nodes)) return false
+        return XUiActions.clickBottomHome(this, root)
+    }
+
     fun leaveScanList(expected: XScreen): Boolean {
         val root = freshNavigationRoot() ?: return false
         if (root.packageName?.toString() != X_PACKAGE || !AccountScanPolicy.relationshipList(expected)) return false

@@ -24,6 +24,9 @@ class AtmacaRepository(private val db: AtmacaDatabase) {
     val accounts: Flow<List<Account>> = db.accountDao().observeAll().map { rows -> rows.map { it.toDomain() } }
     val tasks: Flow<List<ScheduledTask>> = db.taskDao().observeAll().map { rows -> rows.map { it.toDomain() }.filterNot { it.type.retired } }
     val recentLogs: Flow<List<AutomationLogEntity>> = db.automationLogDao().observeRecent(1_000)
+    fun accountCompletions(username: String): Flow<List<AutomationLogEntity>> =
+        db.automationLogDao().observeAccountCompletions(username.trim().trimStart('@').lowercase())
+
     val targetAccounts: Flow<List<TargetAccount>> = db.targetAccountDao().observeAll().map { rows -> rows.map { it.toDomain() } }
     val accountHealth: Flow<List<AccountHealthSnapshot>> = combine(accounts, tasks, recentLogs) { accountRows, taskRows, logRows -> accountRows.map { AccountHealthCalculator.calculate(it, taskRows, logRows) }.sortedBy { it.score } }
 

@@ -61,6 +61,9 @@ internal fun AccountConceptButton(account: Account, pilot: PilotChatCoordinator,
                 manual -> "Senin seçtiğin konsept: $active"
                 else -> "Gemini’nin seçtiği konsept: $active"
             })
+            remember(account.id, revision) { TweetTextPool.category(context, account.id) }.takeIf { it.isNotBlank() }?.let {
+                Text("Yayın kategorisi · $it", style = MaterialTheme.typography.titleSmall)
+            }
             OutlinedTextField(draft, { draft = it.take(1500); error = "" }, label = { Text("Yeni konsept") },
                 modifier = Modifier.fillMaxWidth(), maxLines = 5)
             Button(enabled = available && draft.isNotBlank(), onClick = {

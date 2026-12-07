@@ -1,3 +1,13 @@
+Atmaca Next 27.95 · Doğrulanan teslim
+
+APK kaynak commit'i 7963c65e6eb76270e0aecaa18ed273eeaf79c0a5. CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47794652739 . 1155 birim testi geçti. Lint 0 hata, 78 uyarı. İki eski SQLite düzeni için geçiş kontrolü geçti. APK SHA-256 1707ba4aa865a5880c9eafaf036e26123dda0023680c20adf5f9669e63d1742c. İmza sertifikası 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765, 27.94 ile aynı; imzalama dışındaki APK girdileri CI ile eşleşti. Fiziksel tablette X ve kullanıcının gerçek Gemini anahtarıyla test yapılmadı. Önceki sürümde GitHub Releases için oturum gerekti; paket ve APK sohbetten verilir. Ana dal aktarımı PR #39.
+
+27.95 ek kapsam · Hesap kartındaki İstatistikler, seçili hesabın takipçi ölçümlerini, dönemlik net değişim ve tweetlerini, ardından en yeni 50 kayıtlı görev tamamlanmasını gösterir. Pilot kayıtlı her hesabı ayrı Gemini isteğiyle analiz eder. Kategori, dil, yayın türü ve detaylı yayın rehberi hesap bazında kaydedilir. Elle seçilmiş konsept toplu analizde korunur. Yetersiz veya hatalı yanıt diğer hesapların geçmiş verisini silmez. Kota veya API hatasında tamamlanan hesaplar kayıtta kalır. Canlı Gemini ve cihaz doğrulaması bekliyor.
+
+Atmaca Next 27.95 · Hesap taramasında Mesajlar ekranından dönüş
+
+7 Aralık 2026 logunda onaylı takip 35/35 tamamlandı. Sonraki bağımsız tarama VERIFIED_FOLLOWERS_LIST ekranından başladı. Kullanıcı X Mesajlar ekranında takıldığını bildirdi; logun devamı kesik. Tarama için Mesajlar ve Sohbetler başlığı veya seçili sekme saptanır. X alt menüsündeki Ana Sayfa etiketi doğrulanır, hesap menüsüne ilerlemeden önce ekran değişimi beklenir. Takip listelerinde sistem geri hareketi korunur. Yerel SQLite geçiş denetimi geçti. CI ve fiziksel cihaz testi bekliyor. Dal: fix/27.95-scan-home.
+
 Atmaca Next 27.94 · Doğrulanan teslim
 
 APK kaynağı c31decb2e09c98cb45ee93b7427d4cce5b59586a. GitHub Actions https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47786236040 . 1.153 birim testi geçti. Lint 0 hata ve 78 uyarı bildirdi. İki eski SQLite düzenindeki geçiş kontrolü geçti. APK imzalama dışındaki girdiler CI ile eşleşti. APK SHA-256 0c1f932b6df936fd923d5495b4c2092ae32ecf8f721dd5991e4cdafe35c1ec28. Yayın sertifikası 0415acb3bd5f8df11c25c5e5dbca28bd98ca2aec8709782ff96656fb6bb98765, 27.93 ile aynı. APK ve tam paket sohbetten teslim edildi. GitHub Releases yüklemesi oturum gerektiriyor. Fiziksel tablet, canlı X ve gece boyunca MIUI bağlantı testi yapılmadı. Ana dal aktarımı PR #37 üzerinden izlenir.

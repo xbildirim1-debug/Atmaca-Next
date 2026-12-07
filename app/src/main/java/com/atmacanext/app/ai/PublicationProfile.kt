@@ -4,7 +4,7 @@ import com.atmacanext.app.domain.model.Account
 import org.json.JSONObject
 import java.util.Locale
 
-internal data class PublicationProfile(val concept: String, val language: String, val news: Boolean) {
+internal data class PublicationProfile(val concept: String, val language: String, val news: Boolean, val category: String = "") {
     fun nextIndex(lines: List<String>, cursor: Int, credits: Map<String, HistoryCredit>, recent: List<String>): Int? {
         for (offset in lines.indices) {
             val index = Math.floorMod(cursor + offset, lines.size)
@@ -59,7 +59,9 @@ internal data class PublicationProfile(val concept: String, val language: String
             val edition = languageCode(obj.optString("dil"))
             val news = obj.opt("haber") as? Boolean
             require(edition != null && news != null) { "Gemini hesap için geçerli yayın dili ve hesap türü döndürmedi." }
-            return resolve(context.account, context.explicitLanguage, edition, news, context.manualConcept.ifBlank { concept }, context.independentPosts)
+            val category = (obj.opt("kategori") as? String)?.let(TweetPoolPolicy::normalized).orEmpty().take(80)
+            return resolve(context.account, context.explicitLanguage, edition, news,
+                context.manualConcept.ifBlank { concept }, context.independentPosts).copy(category = category)
         }
     }
 }

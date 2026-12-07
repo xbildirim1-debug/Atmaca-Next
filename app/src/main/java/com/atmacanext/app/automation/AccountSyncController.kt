@@ -134,9 +134,13 @@ object AccountSyncController {
         service.requestAutomationTick(500L)
     }
 
-    @Synchronized fun onSnapshot(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, popup: PopupType) {
+    @Synchronized fun onSnapshot(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, detected: XScreen, popup: PopupType) {
         if (!isActive || !checkDeadline(service)) return
         val now = SystemClock.elapsedRealtime()
+        val navigationStage = stage in setOf(Stage.HOME, Stage.DRAWER, Stage.SWITCHER, Stage.RETURN_PROFILE)
+        val checkMessages = navigationStage && popup == PopupType.NONE && detected in setOf(XScreen.HOME, XScreen.UNKNOWN, XScreen.EXPLORE)
+        val messages = checkMessages && XUiActions.scanMessagesVisible(root)
+        val screen = if (messages) XScreen.UNKNOWN else detected
         if (target != null && target == timedTarget && now - targetStartedAt > 45_000L && stage !in setOf(Stage.SAVING, Stage.RETURN_PROFILE)) {
             skipTarget(service, "45 saniyede hesap doğrulanamadı")
             return
@@ -194,6 +198,7 @@ object AccountSyncController {
         }
         popupSince = 0L
         popupAttempts = 0
+        if (messages && recoverHomeTab(service, screen, now)) return
         when (stage) {
             Stage.HOME -> when (screen) {
                 XScreen.HOME -> move(Stage.DRAWER, "Hesap menüsü açılıyor")
@@ -380,6 +385,14 @@ object AccountSyncController {
         tick(service, 1_200L)
     }
 
+    private fun recoverHomeTab(service: AtmacaAccessibilityService, screen: XScreen, now: Long): Boolean {
+        if (!service.openHomeTabForScan()) return false
+        navigationGate.issued(screen, now, XScreen.HOME)
+        OperationLog.i("ACCOUNT_SYNC", "X alt menüsünden Ana Sayfa açılıyor; tarama oturumu korunuyor")
+        tick(service, 650L)
+        return true
+    }
+
     private fun recoverNavigation(service: AtmacaAccessibilityService, screen: XScreen) {
         val now = SystemClock.elapsedRealtime()
         if (AccountScanPolicy.relationshipList(screen)) {
@@ -389,6 +402,7 @@ object AccountSyncController {
             tick(service, 650L)
             return
         }
+        if (screen in setOf(XScreen.UNKNOWN, XScreen.EXPLORE) && recoverHomeTab(service, screen, now)) return
         // Leaving a profile flashes an empty window. That is not a dead end.
         if (screen == XScreen.UNKNOWN && now - stageAt < 700L) { tick(service, 250L); return }
         if (++recoveries > 8) {
@@ -397,8 +411,8 @@ object AccountSyncController {
         }
         OperationLog.w("ACCOUNT_SYNC", "Beklenmeyen ekran=$screen stage=$stage; ana ekrana dönüş $recoveries/8")
         if (screen == XScreen.UNKNOWN) {
-            move(Stage.HOME, "Geçiş ekranı kapandı; sıradaki hesaba geçiliyor")
-            service.launchXHome()
+            if (stage != Stage.HOME) move(Stage.HOME, "Hesap menüsü için ana ekrana dönülüyor")
+            service.launchXHomeFresh()
             tick(service, 800L)
             return
         }
