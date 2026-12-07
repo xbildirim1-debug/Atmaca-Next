@@ -1,3 +1,7 @@
+Atmaca Next 28.00 · İmzalı teslim
+
+APK kaynağı 0f2ee90c380c1ed036a6e8f8daadc717363d2251. CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47882162563 . 1160 birim testi geçti, lint 0 hata ve 86 uyarı. APK SHA-256 2988c4a636b85c71e47a8a2c091af11fd81cd0a3dba561e6fae1599e60a17335. 27.99 ile aynı yayın sertifikası kullanıldı. APK içeriği imzalama dışındaki girdiler için CI ile eşleşir. Cihazda yeniden ayar açma ve canlı X kaydırması denenmedi. APK ve ZIP doğrudan sohbetten sunulur. Ana dal PR #44.
+
 Atmaca Next 28.00 · Çalışma ayarları ve onaylı liste kaydırma
 
 Çalışma ayarları DataStore üzerinden tek yazımda kaydedilir. Kaydet işlemi bitene kadar pencere açık kalır, varsayılanlar yüklenmiş gibi gösterilmeden önce kayıt okunur ve hata olursa taslak korunur. Log temizliği kayıt onayından sonra çalışır. Onaylı takipte yatay sekmeler atlanır, dikey kapsayıcı açılma anında yoksa kısa aralıkla yeni kare okunur. Dikey hareket gerektiğinde doğrulanmış kullanıcı satırlarından ikinci yol denenir. Geçici eşleşmeme ve reddedilen kaydırma hemen duraklatmaz. X takip sonucunun kararlılık kontrolü devam eder. Yerel SQLite geçiş kontrolü geçti. Android CI ve fiziksel ekran doğrulaması bekliyor. Dal fix/work-settings-scroll.
