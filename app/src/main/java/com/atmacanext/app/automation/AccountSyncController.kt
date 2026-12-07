@@ -5,6 +5,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import com.atmacanext.app.core.AppServices
+import com.atmacanext.app.data.settings.SharedFollowPool
 import com.atmacanext.app.domain.model.Account
 import com.atmacanext.app.domain.model.AccountAccent
 import kotlinx.coroutines.*
@@ -15,12 +16,13 @@ import java.util.UUID
 
 /** User-started screen navigation only. All state mutations share this object's monitor. */
 object AccountSyncController {
-    enum class Mode { NONE, IMPORT, SWITCH }
-    private enum class Stage { IDLE, HOME, DRAWER, SWITCHER, HARVEST, SELECT, SETTLE, VERIFY_DRAWER, PROFILE_PHOTO, SAVING, RETURN_PROFILE }
+    enum class Mode { NONE, IMPORT, SWITCH, FOLLOWER_POOL }
+    private enum class Stage { IDLE, HOME, DRAWER, SWITCHER, HARVEST, SELECT, SETTLE, VERIFY_DRAWER, PROFILE_PHOTO, FOLLOWER_LIST, SAVING, RETURN_PROFILE }
     data class State(
         val active: Boolean = false, val mode: Mode = Mode.NONE,
         val message: String = "Hazır", val discovered: Int = 0, val processed: Int = 0,
         val skipped: Int = 0, val target: String? = null, val completed: Boolean = false, val failed: Boolean = false,
+        val followerResults: List<String> = emptyList(),
     )
     private val _state = MutableStateFlow(State())
     val state = _state.asStateFlow()
@@ -70,13 +72,25 @@ object AccountSyncController {
         }
     }
 
+    private var followerWindow: FollowerScanWindow? = null
+    private var followerPage = emptyList<String>()
+    private var stableFollowerPage = emptyList<String>()
+    private var followerTabsAttempted = false
+
+    @Synchronized
+    fun scanFollowers(accounts: List<Account>): Boolean {
+        val handles = accounts.mapNotNull { SharedFollowPool.handle(it.username) }.distinct().take(10)
+        if (handles.isEmpty()) return false
+        return start(Mode.FOLLOWER_POOL, handles.first(), handles)
+    }
+
     @Synchronized fun startImport(): Boolean = start(Mode.IMPORT, null)
     @Synchronized fun switchTo(account: Account): Boolean = start(Mode.SWITCH, account.username)
     @Synchronized fun cancel() {
         if (isActive) finish(false, "İşlem durduruldu. Doğrulanan hesaplar korundu.")
     }
 
-    private fun start(mode: Mode, username: String?): Boolean {
+    private fun start(mode: Mode, username: String?, selected: List<String> = emptyList()): Boolean {
         if (isActive || XListTransfer.isActive || automationBusy()) return false
         val service = serviceRef?.get()
         if (service == null || !AppServices.ready) {
@@ -86,6 +100,8 @@ object AccountSyncController {
         }
         saveJob?.cancel(); generation++
         discovered.clear(); processed.clear(); skipped.clear(); lastObserved = ""
+        discovered.addAll(selected)
+        followerWindow = null
         popupAttempts = 0; popupSince = 0L
         target = username?.let(XIdentityDetector::normalizeUsername)
         if (mode == Mode.SWITCH && target?.matches(Regex("[A-Za-z0-9_]{1,15}")) != true) return false
@@ -322,6 +338,25 @@ object AccountSyncController {
                 val nodes = AccessibilityTree.snapshots(root)
                 val ownProfile = AccountProfileReturnPolicy.ownProfile(nodes, target)
                 if (ownProfile && waited >= 280L) {
+                    if (_state.value.mode == Mode.FOLLOWER_POOL) {
+                        val handle = target ?: return
+                        val checkpoint = SharedFollowPool.checkpoint(service, handle)
+                        if (AudienceCount.parse(followers) == 0L) {
+                            skipTarget(service, "Henüz karşılaştırılabilir takipçi listesi yok.")
+                            return
+                        }
+                        if (XUiActions.clickProfileFollowers(service, root)) {
+                            followerWindow = FollowerScanWindow(checkpoint)
+                            followerPage = emptyList()
+                            stableFollowerPage = emptyList()
+                            followerTabsAttempted = false
+                            move(Stage.FOLLOWER_LIST, "@$handle takipçileri okunuyor")
+                            waitForFollowerFrame(service, 850L)
+                            return
+                        }
+                        tick(service, 300L)
+                        return
+                    }
                     val minPx = (64 * metrics.density).toInt()
                     val maxPx = (160 * metrics.density).toInt()
                     val photo = ProfileAvatarEvidence.bounds(nodes, metrics.widthPixels, minPx, maxPx)
@@ -338,8 +373,10 @@ object AccountSyncController {
                 // A transient early frame must not save it without its picture.
                 if (waited < 3_500L) { tick(service, 150L); return }
                 OperationLog.w("ACCOUNT_AVATAR", "@$target profil ${waited}ms içinde açılmadı; fotoğrafsız çıkılıyor")
-                save(service, AccountSwitcherInspector.ProfileStats(followers, following), null, metrics)
+                if (_state.value.mode == Mode.FOLLOWER_POOL) skipTarget(service, "Kendi profil başlığı doğrulanamadı.")
+                else save(service, AccountSwitcherInspector.ProfileStats(followers, following), null, metrics)
             }
+            Stage.FOLLOWER_LIST -> { readFollowers(service, root, screen); return }
             Stage.SAVING -> Unit
             Stage.RETURN_PROFILE -> {
                 val nodes = AccessibilityTree.snapshots(root)
@@ -373,6 +410,68 @@ object AccountSyncController {
             Stage.IDLE -> Unit
         }
         if (isActive) tick(service, 300L)
+    }
+
+    private fun readFollowers(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen) {
+        val handle = target ?: return
+        val tab = RelationshipTabInspector.selectedTab(root)
+        if (screen == XScreen.VERIFIED_FOLLOWERS_LIST && !followerTabsAttempted) {
+            followerTabsAttempted = XUiActions.clickFollowersTab(service, root)
+            waitForFollowerFrame(service, 850L)
+            return
+        }
+        if (screen != XScreen.FOLLOWERS_LIST || tab != RelationshipTabInspector.FOLLOWERS) {
+            waitForFollowerFrame(service, 350L)
+            return
+        }
+        val reading = NonFollowerFollowingInspector.read(root)
+        val rows = reading.rows.filter { it.evidence.visible && it.evidence.treeComplete }
+        val handles = rows.map { it.evidence.handle }
+        if (handles.isEmpty() || handles == followerPage || handles != stableFollowerPage) {
+            stableFollowerPage = handles
+            waitForFollowerFrame(service, 350L)
+            return
+        }
+        val window = followerWindow ?: return
+        when (val result = window.accept(handles)) {
+            is FollowerScanWindow.Result.Invalid -> skipTarget(service, result.reason)
+            is FollowerScanWindow.Result.Finished -> {
+                val old = SharedFollowPool.checkpoint(service, handle)
+                val added = try {
+                    SharedFollowPool.recordScan(service, handle, result.next, result.newFollowers)
+                } catch (_: Exception) {
+                    skipTarget(service, "Havuz yazılamadı; önceki tarama noktası korundu.")
+                    return
+                }
+                processed += handle
+                val note = if (old.isEmpty()) "Başlangıç noktası kaydedildi."
+                    else "${result.newFollowers.size} yeni takipçi görüldü · $added yeni havuz kaydı."
+                addFollowerResult("@$handle · $note")
+                target = AccountScanPolicy.next(discovered, processed, skipped)
+                if (target == null) finish(skipped.isEmpty(), "${processed.size} hesap tarandı · ${skipped.size} hesap doğrulanamadı.")
+                else {
+                    move(Stage.HOME, "Sıradaki hesap açılıyor")
+                    service.leaveScanList(screen)
+                    waitForFollowerFrame(service, 750L)
+                }
+            }
+            FollowerScanWindow.Result.More -> {
+                followerPage = handles
+                val scrolled = NonFollowerFollowingScroller.scroll(service, root, rows, true, reading.snapshots, precision = true)
+                if (!scrolled) skipTarget(service, "Önceki tarama noktası bulunamadı.")
+                else waitForFollowerFrame(service, 850L)
+            }
+        }
+    }
+
+    private fun addFollowerResult(message: String) {
+        _state.value = _state.value.copy(followerResults = _state.value.followerResults + message)
+        OperationLog.i("FOLLOWER_POOL", message)
+    }
+
+    private fun waitForFollowerFrame(service: AtmacaAccessibilityService, delay: Long) {
+        nextActionAt = SystemClock.elapsedRealtime() + delay
+        service.requestAutomationTickExact(delay)
     }
 
     private fun shootRowAvatars(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?) = Unit
@@ -433,10 +532,11 @@ object AccountSyncController {
     }
     private fun skipTarget(service: AtmacaAccessibilityService, reason: String) {
         val failedHandle = target
-        if (_state.value.mode != Mode.IMPORT || failedHandle == null) {
+        if (_state.value.mode !in setOf(Mode.IMPORT, Mode.FOLLOWER_POOL) || failedHandle == null) {
             finish(false, "${failedHandle?.let { "@$it: " }.orEmpty()}$reason"); return
         }
         skipped += failedHandle
+        if (_state.value.mode == Mode.FOLLOWER_POOL) addFollowerResult("@$failedHandle · $reason")
         OperationLog.w("ACCOUNT_SYNC", "@$failedHandle atlandı: $reason")
         target = AccountScanPolicy.next(discovered, processed, skipped)
         if (target == null) {

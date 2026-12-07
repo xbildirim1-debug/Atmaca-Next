@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.atmacanext.app.automation.XListTransfer
+import com.atmacanext.app.automation.AccountSyncController
 import com.atmacanext.app.data.settings.FollowCandidate
 import com.atmacanext.app.data.settings.SharedFollowPool
 import com.atmacanext.app.domain.model.Account
@@ -42,6 +43,16 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier,
     var listUrl by rememberSaveable { mutableStateOf(listPrefs.getString("url", "").orEmpty()) }
     var showTransfer by rememberSaveable { mutableStateOf(false) }
     val transfer by XListTransfer.state.collectAsStateWithLifecycle()
+    val scan by AccountSyncController.state.collectAsStateWithLifecycle()
+    val followerScan = scan.mode == AccountSyncController.Mode.FOLLOWER_POOL
+    var showScan by rememberSaveable { mutableStateOf(false) }
+    var selectedScanIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val scanAccounts = accounts.filter { it.active }
+    val selectedAccounts = scanAccounts.filter { it.id in selectedScanIds }
+
+    LaunchedEffect(scan.active, scan.followerResults) {
+        if (followerScan && !scan.active) rows = withContext(Dispatchers.IO) { SharedFollowPool.read(context) }
+    }
     val listId = Regex("""https://(?:www[.])?(?:x[.]com|twitter[.]com)/i/lists/([0-9]+)(?:[/?#].*)?""")
         .matchEntire(listUrl.trim())?.groupValues?.get(1)
 
@@ -116,8 +127,40 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier,
 
     val own = remember(accounts) { accounts.mapNotNull { SharedFollowPool.handle(it.username) }.toSet() }
     val candidates = remember(rows, actor, own, onlyPending) {
-        rows.filter { it.handle !in own && (!onlyPending || actor == null || actor !in it.reviewedBy) }
+        rows.filter { !onlyPending || (it.handle !in own && (actor == null || actor !in it.reviewedBy)) }
             .sortedWith(compareByDescending<FollowCandidate> { it.returnsTo.isNotEmpty() }.thenBy { it.handle })
+    }
+    if (showScan) {
+        AlertDialog(
+            onDismissRequest = { showScan = false },
+            title = { Text("Takipçileri tara") },
+            text = {
+                Column {
+                    Text("İlk tarama başlangıç noktası alır. Sonraki taramada görülen yeniler ortak havuza yazılır.")
+                    TextButton(onClick = {
+                        selectedScanIds = if (selectedAccounts.size == scanAccounts.size) arrayListOf()
+                            else ArrayList(scanAccounts.map { it.id })
+                    }) { Text(if (selectedAccounts.size == scanAccounts.size) "Seçimi temizle" else "Tümünü seç") }
+                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                        items(scanAccounts, key = { it.id }) { source ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = source.id in selectedScanIds, onCheckedChange = { checked ->
+                                    selectedScanIds = ArrayList(if (checked) selectedScanIds + source.id else selectedScanIds - source.id)
+                                })
+                                Text(source.username)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = selectedAccounts.isNotEmpty() && !scan.active && !transfer.active, onClick = {
+                    if (AccountSyncController.scanFollowers(selectedAccounts)) showScan = false
+                    else message = "Tarama için ekran okuma bağlantısı açık ve görev kuyruğu boş olmalı."
+                }) { Text("Taramayı başlat") }
+            },
+            dismissButton = { TextButton(onClick = { showScan = false }) { Text("Vazgeç") } },
+        )
     }
     if (showTransfer) {
         AlertDialog(
@@ -146,7 +189,19 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier,
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = !busy, onClick = { importFile.launch(arrayOf("text/*", "application/csv", "application/octet-stream")) }) { Text("Dosya ekle") }
+                    Button(enabled = scanAccounts.isNotEmpty() && !busy && !scan.active && !transfer.active,
+                        onClick = {
+                            if (selectedAccounts.isEmpty()) selectedScanIds = ArrayList(listOfNotNull(account?.id))
+                            showScan = true
+                        }) { Text("Tara") }
+                    if (followerScan && scan.active) TextButton(onClick = AccountSyncController::cancel) { Text("Durdur") }
+                }
+                if (followerScan) {
+                    Text(scan.message, style = MaterialTheme.typography.bodySmall)
+                    scan.followerResults.forEach { result -> Text(result, style = MaterialTheme.typography.bodySmall) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = !busy && !scan.active, onClick = { importFile.launch(arrayOf("text/*", "application/csv", "application/octet-stream")) }) { Text("Dosya ekle") }
                     OutlinedButton(enabled = !busy && rows.isNotEmpty(), onClick = { exportFile.launch("Atmaca-Takip-Havuzu.csv") }) { Text("Birleşik CSV indir") }
                 }
                 Text("Bir veya daha fazla TXT ya da CSV seçebilirsin.", style = MaterialTheme.typography.bodySmall)
@@ -166,7 +221,7 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier,
                     enabled = !transfer.active, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        enabled = actor != null && listId != null && listName.isNotBlank() && !busy && !transfer.active && rows.any { it.handle != actor },
+                        enabled = actor != null && listId != null && listName.isNotBlank() && !busy && !scan.active && !transfer.active && rows.any { it.handle != actor },
                         onClick = { showTransfer = true },
                     ) { Text("X listesine aktar") }
                     if (transfer.active) TextButton(onClick = XListTransfer::stop) { Text("Durdur") }
@@ -188,15 +243,18 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier,
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         Text("@${candidate.handle}", style = MaterialTheme.typography.titleMedium)
                         if (candidate.returnsTo.isNotEmpty()) Text("Bildirilen geri takip: " + candidate.returnsTo.sorted().joinToString { "@$it" })
-                        Button(enabled = actor != null && !busy, onClick = {
+                        if (candidate.followsAccounts.isNotEmpty()) {
+                            Text("Yeni takip ettiği hesaplar: " + candidate.followsAccounts.sorted().joinToString { "@$it" })
+                        }
+                        Button(enabled = actor != null && candidate.handle !in own && !busy && !scan.active && !transfer.active, onClick = {
                             val profile = Uri.parse("https://x.com/${candidate.handle}")
                             try { context.startActivity(Intent(Intent.ACTION_VIEW, profile)) }
                             catch (_: android.content.ActivityNotFoundException) { message = "Profil açılamadı." }
                         }) { Text("X profilini aç") }
                         Row {
-                            TextButton(enabled = actor != null && actor !in candidate.reviewedBy && !busy,
+                            TextButton(enabled = actor != null && actor !in candidate.reviewedBy && candidate.handle !in own && !busy && !scan.active && !transfer.active,
                                 onClick = { mark(candidate, false) }) { Text("İşlendi") }
-                            TextButton(enabled = actor != null && actor !in candidate.returnsTo && !busy,
+                            TextButton(enabled = actor != null && actor !in candidate.returnsTo && candidate.handle !in own && !busy && !scan.active && !transfer.active,
                                 onClick = { mark(candidate, true) }) { Text("Geri takip etti") }
                         }
                     }

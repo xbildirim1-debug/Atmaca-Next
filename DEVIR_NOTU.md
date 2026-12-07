@@ -1,3 +1,11 @@
+Atmaca Next 27.99 · İmzalı deneme
+
+APK kaynağı dc04747beab7cc24ce92284fc69cf82ff18ba7fb. CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47873501255 . 1160 birim testi geçti, lint 0 hata ve 86 uyarı. APK SHA-256 d6fdfeea567105ba805389ed1a6248fdcb1a5169d6d4bdd61f420d37ec79b149. 27.98 ile aynı sertifika kullanıldı. Fiziksel tablette canlı X taraması ve profil geçişleri denenmedi. GitHub ana dalı PR #43. APK ve ZIP sohbetten sunulur.
+
+Atmaca Next 27.99 · Ortak Havuz takipçi taraması
+
+Ortak Havuz sekmesinde Tara, seçim penceresinde Tümünü seç ve Taramayı başlat, çalışma sırasında Durdur var. Mevcut AccountSyncController hesap geçişi ve aktif hesap doğrulamasını kullanır. İlk başarılı tarama hesap başına başlangıç noktası saklar. Sonraki taramada sıralı, kesintisiz takipçi sayfaları ve önceki isimler karşılaştırılır. Adaylar ve yeni tarama noktası tek yazımda kaydedilir. Listesi doğrulanamayan hesap atlanır ve önceki noktası korunur. Aday birden fazla hesabı takip ederse tek kayıt ve birden fazla kaynak hesap tutulur. CSV bu alanı da taşır ve eski CSV kabul edilir. X listesine aktarım ayrı düğmedir. Yerel SQLite geçiş kontrolü geçti. Fiziksel X/tablet ve CI sonucu bekliyor. Dal feat/pool-follower-scan.
+
 Atmaca Next 27.98 · İmzalı deneme
 
 APK kaynağı b36bcb79e5eadffed0ff522b2774d2d3d125d15a. CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47867311892 . 1157 birim testi geçti; lint 0 hata, 84 uyarı. APK SHA-256 5aa2b48f85745ce2ce202d4567b81069cb9cb749464222c63d4c2389914e9443. 27.97 ile aynı sertifika; paket girdileri CI ile eşleşti. Fiziksel cihazda X üyelik tiki ve gerçek liste aktarımı henüz denenmedi. APK ve paket sohbetten verilir. Ana dal PR #42.
