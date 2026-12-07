@@ -32,8 +32,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,7 +80,6 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
     val queue by AppServices.orchestrator.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var showFollowPool by rememberSaveable { mutableStateOf(false) }
     var statisticsAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteCandidate by remember { mutableStateOf<Account?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -121,15 +118,6 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
         return
     }
     Column(modifier) {
-        PrimaryTabRow(selectedTabIndex = if (showFollowPool) 1 else 0) {
-            Tab(selected = !showFollowPool, onClick = { showFollowPool = false }, text = { Text("Hesaplar") })
-            Tab(selected = showFollowPool, onClick = { showFollowPool = true }, text = { Text("Ortak Havuz") })
-        }
-        if (showFollowPool) {
-            BackHandler { showFollowPool = false }
-            SharedFollowPoolScreen(accounts, Modifier.weight(1f), onBack = { showFollowPool = false })
-            return@Column
-        }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {

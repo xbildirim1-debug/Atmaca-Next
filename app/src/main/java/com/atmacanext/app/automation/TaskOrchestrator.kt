@@ -424,6 +424,18 @@ class TaskOrchestrator(
                         message = "${item.username} görevi tamamlandı; sonraki görev hazırlanıyor",
                     )
                 }
+                val completedTask = repository.getTaskById(item.taskId)
+                completedTask?.contentPrompt?.takeIf { completedTask.type == TaskType.FOLLOW && it.startsWith("atmaca-pool-follow:") }
+                    ?.removePrefix("atmaca-pool-follow:")?.let { handle ->
+                        try {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.atmacanext.app.data.settings.SharedFollowPool.mark(appContext, handle, item.username, returned = false)
+                            }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (_: Exception) {
+                            repository.log("WARN", "POOL_FOLLOW", item.taskId, item.username, "Havuz durumu kaydedilemedi")
+                        }
+                    }
                 repository.log("INFO", "QUEUE_TASK_DONE", item.taskId, item.username, runtime.message)
                 // The next account starts at once. A saved task gap here looked like
                 // the first account had finished and then stopped.

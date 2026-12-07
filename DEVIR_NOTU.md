@@ -1,3 +1,7 @@
+Atmaca Next 28.03 · Görevlerden listeden takip
+
+Görevler > Listeden takip et ekranı hesap seçimi ve hesap başına limit alır. Ortak Havuzdan hesap bazında işlem görmemiş adaylar mevcut görev kuyruğuna ayrı profil görevleri olarak yazılır. Hesap başına günlük kalan kapasiteyle sınırlandırılır. Profil kimliği doğrulanır ve sonuç kaydedilince aday işlendi olarak işaretlenir. Yerel SQLite geçişi geçti; Android CI ve fiziksel deneme bekliyor. Dal feat/pool-follow-tasks.
+
 Atmaca Next 28.02 · İmzalı teslim
 
 APK kaynağı d8ae08eefb5ae9407c772784d09180de0b8c1d1f. CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/47891804609 . 1160 birim testi geçti, lint 0 hata, 81 uyarı. APK SHA-256 dfb4be58bdb834d343e32e88a94f86460373dffb00e9acef34f379d6d3ee93ff. 28.01 ile aynı yayın sertifikası kullanıldı. APK girdileri imzalama dışında CI ile eşleşti. Fiziksel X ve Android dosya yöneticisi denemesi yapılmadı. Ana dal PR #46. APK ve tam paket sohbetten verilir.
