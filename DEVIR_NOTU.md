@@ -2,7 +2,7 @@ Atmaca Next 28.19 · Hesaplar arası takip
 
 - Görevler > Takip > Hesaplar arası takip. En az iki aktif hesap seçilir. Her hesap sırayla diğer seçili hesapların doğrulanan Takipçiler ekranında takip yapar. Bir kaynak biterse limit dolana kadar diğer kaynağa geçilir.
 - Takip sonucu ve günlük kullanım hesap bazında tutulur. Kaynakların tümü biterse doğrulanmış ilerleme korunur. Ortak Havuz akışında değişiklik yok.
-- Android CI ve fiziksel X doğrulaması bekliyor.
+- CI 48148116531 (a11f359e1b30cb10cde470058afe055a7aa14092): 1175 test geçti, lint 0 hata. 581 kaynak dosyası ana dal 9c52cce36987f16fb26e108f1e3f17c5d35c8eea ile eşleşti. APK SHA-256 `0ac5d9a4563526e27de9fc828592baa26a123c6e6f6a30be9a059a2cde3c18ae`. 28.18 imzasıyla eşleşti. Canlı hesaplar arası takip fiziksel telefonda denenmedi.
 
 Atmaca Next 28.18 · Renk paleti
 
