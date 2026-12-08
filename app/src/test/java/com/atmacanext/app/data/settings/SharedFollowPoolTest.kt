@@ -28,6 +28,19 @@ class SharedFollowPoolTest {
         assertEquals(1, SharedFollowPool.recordScan(context, "owner", listOf("old_member"), listOf("old_member", "fresh")))
         assertEquals(listOf("pending", "fresh"), SharedFollowPool.read(context).map { it.handle })
     }
+    @Test fun oldPickerOnlyTransfersCanBeReimportedButAreExcludedFromVerifiedDownloads() {
+        val context = RuntimeEnvironment.getApplication()
+        SharedFollowPool.recordTransfer(context, "@old")
+        assertEquals(emptySet<String>(), SharedFollowPool.verifiedTransfers(context))
+        assertEquals(FollowPoolImport(1, 0, 0), SharedFollowPool.merge(context,
+            listOf("@old".reader()), recheckOldTransfers = true))
+        SharedFollowPool.recordVerifiedTransfer(context, "@old")
+        assertEquals(setOf("old"), SharedFollowPool.verifiedTransfers(context))
+        assertEquals(emptyList<FollowCandidate>(), SharedFollowPool.read(context))
+        assertEquals(FollowPoolImport(0, 1, 0), SharedFollowPool.merge(context,
+            listOf("@old".reader()), recheckOldTransfers = true))
+    }
+
     @Test fun importsExternalColumnsAndProfileLinksInFileOrder() {
         val context = RuntimeEnvironment.getApplication()
         val files = listOf(

@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal object XListTransfer {
     data class State(val active: Boolean = false, val message: String = "",
                      val completed: Set<String> = emptySet(), val unreachable: Set<String> = emptySet())
-    private enum class Step { VERIFY_OWNER, SEARCH, MENU, PICKER, CONFIRM, BACK, RETURN_SEARCH }
+    private enum class Step { VERIFY_OWNER, SEARCH, MENU, PICKER, CONFIRM, RETURN_SEARCH, AUDIT_HOME, AUDIT_LISTS, AUDIT_DETAIL, AUDIT_MEMBERS, AUDIT_RETURN }
     private val mutable = MutableStateFlow(State())
     val state = mutable.asStateFlow()
     val isActive get() = mutable.value.active
@@ -25,6 +25,9 @@ internal object XListTransfer {
     private var pending = ArrayDeque<String>()
     private var navigationAt = 0L
     private var ownerSelected = false
+    private var auditSignature: List<String> = emptyList()
+    private var auditStationary = 0
+    private var ownSectionSeen = false
     private var searchStep = 0
     private var resultAttempts = 0
     private var searchSubmitted = false
@@ -49,7 +52,7 @@ internal object XListTransfer {
         if (!id.matches(Regex("[0-9]{1,24}"))) return false
         tappedRow = null
         ownerSelected = false
-        val done = runCatching { SharedFollowPool.transferred(service) }.getOrElse {
+        val done = runCatching { SharedFollowPool.verifiedTransfers(service) }.getOrElse {
             mutable.value = State(message = "Aktarım geçmişi okunamadı.")
             return true
         }
@@ -84,9 +87,11 @@ internal object XListTransfer {
                 Step.PICKER -> "Hedef liste satırı veya üyelik durumu okunamadı."
                 Step.CONFIRM -> "Listeye dokunuldu, ancak üyelik tiki doğrulanamadı."
                 Step.VERIFY_OWNER -> "X’te liste sahibinin açık oturumu doğrulanamadı."
+                Step.AUDIT_HOME, Step.AUDIT_LISTS, Step.AUDIT_DETAIL, Step.AUDIT_MEMBERS ->
+                    "Üyeler ekranında üyelik doğrulanamadı. Aktarım durdu; aday havuzda kaldı."
                 else -> "X ekranı doğrulanamadı (${step.name})."
             }
-            finish(if (step in setOf(Step.PICKER, Step.CONFIRM, Step.BACK)) null else service, "$detail Bekleyen aday: ${candidate?.let { "@$it" } ?: "—"}.")
+            finish(if (step in setOf(Step.PICKER, Step.CONFIRM)) null else service, "$detail Bekleyen aday: ${candidate?.let { "@$it" } ?: "—"}.")
             return
         }
         if (root == null || now < readyAt) {
@@ -97,7 +102,7 @@ internal object XListTransfer {
             finish(service, "X işlemi duraklattı. Bekleyen aday havuzda kaldı.")
             return
         }
-        if (popup != PopupType.NONE && step in setOf(Step.VERIFY_OWNER, Step.SEARCH, Step.RETURN_SEARCH)) {
+        if (popup != PopupType.NONE && step !in setOf(Step.MENU, Step.PICKER, Step.CONFIRM)) {
             service.requestAutomationTickExact(350L)
             return
         }
@@ -155,18 +160,15 @@ internal object XListTransfer {
                     val checked = membership(row, title) ?: visualState(service, root, row, candidate, now)
                     reportPickerEvidence("satır=${bounds.toShortString()} üyelik=$checked")
                     if (checked == true) {
-                        if (runCatching { SharedFollowPool.recordTransfer(service, candidate) }.isFailure) {
-                            finish(null, "Üyelik onaylandı. Yerel ilerleme kaydedilemedi.")
-                            return
-                        }
                         mutable.value = mutable.value.copy(
-                            message = "@$candidate için liste tiki doğrulandı.",
-                            completed = mutable.value.completed + candidate,
+                            message = "@$candidate tikli görünüyor; Üyeler ekranında doğrulanıyor.",
                         )
-                        move(service, Step.BACK, 350L)
-                        if (!service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) {
-                            finish(null, "Üyelik kaydedildi. Liste seçicisinden geri çıkılamadı.")
-                        }
+                        auditSignature = emptyList()
+                        auditStationary = 0
+                        ownSectionSeen = false
+                        if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) {
+                            move(service, Step.AUDIT_HOME, 650L)
+                        } else finish(null, "Liste seçicisi kapanmadı. @$candidate havuzda kaldı.")
                     } else if (step == Step.PICKER && checked == false) {
                         val clicked = GestureClick.clickNodeOnly(service, row) ||
                             GestureClick.gestureTap(service, row)
@@ -178,8 +180,8 @@ internal object XListTransfer {
                     }
                 } else reportPickerEvidence("liste satırı eşleşmedi; görünür eşleşme=${matches.size}")
             }
-            Step.BACK -> if (nodes.none { labels(it).any(::pickerText) } && screen == XScreen.PROFILE) {
-                move(service, Step.RETURN_SEARCH, 300L)
+            Step.AUDIT_HOME, Step.AUDIT_LISTS, Step.AUDIT_DETAIL, Step.AUDIT_MEMBERS, Step.AUDIT_RETURN -> {
+                if (candidate != null) audit(service, root, screen, now, candidate)
             }
             Step.RETURN_SEARCH -> {
                 val snapshots = AccessibilityTree.snapshots(root)
@@ -194,6 +196,79 @@ internal object XListTransfer {
             }
         }
         if (isActive) service.requestAutomationTickExact(300L)
+    }
+
+    private fun audit(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo,
+                      screen: XScreen, now: Long, candidate: String) {
+        if (now < navigationAt) return
+        navigationAt = now + 850L
+        val nodes = AccessibilityTree.nodes(root)
+        val snapshots = nodes.map { it.toSnapshot() }
+        when (step) {
+            Step.AUDIT_HOME -> when (screen) {
+                XScreen.HOME -> XUiActions.clickDrawer(service, root)
+                XScreen.EXPLORE -> XNavigator.clickExploreAccountMenu(service, root)
+                XScreen.ACCOUNT_DRAWER -> {
+                    val active = AccountSwitcherInspector.visibleDrawerHandle(snapshots)
+                        ?: AccountSwitcherInspector.readActiveDrawerAccount(root).username
+                    if (active != null && active != owner) {
+                        finish(service, "X oturumu değişti. @$candidate havuzda kaldı.")
+                    } else if (active == owner) {
+                        val entry = XListMembers.drawerEntry(snapshots)
+                        if (entry != null && GestureClick.click(service, nodes[entry]))
+                            move(service, Step.AUDIT_LISTS, 850L)
+                    }
+                }
+                else -> service.openDiscoveryHome()
+            }
+            Step.AUDIT_LISTS -> {
+                val heading = XListMembers.ownHeader(snapshots)
+                val hub = XListMembers.isListHub(snapshots)
+                if (heading != null) ownSectionSeen = true
+                val row = XListMembers.listRow(snapshots, title, heading, ownSectionSeen && hub)
+                if (row != null && GestureClick.click(service, nodes[row])) {
+                    move(service, Step.AUDIT_DETAIL, 850L)
+                } else if (hub || heading != null) {
+                    ListGesture.steady(service, root, true)
+                }
+            }
+            Step.AUDIT_DETAIL -> {
+                val counter = XListMembers.counter(snapshots)
+                if (counter != null && XListMembers.hasTitle(snapshots, title) &&
+                    GestureClick.click(service, nodes[counter])) move(service, Step.AUDIT_MEMBERS, 950L)
+            }
+            Step.AUDIT_MEMBERS -> {
+                val header = XListMembers.header(snapshots) ?: return
+                val frame = VerifiedListFrame.read(NonFollowerFollowingInspector.capture(root), header.bounds.bottom)
+                if (candidate in frame.handles) {
+                    if (runCatching { SharedFollowPool.recordVerifiedTransfer(service, candidate) }.isFailure) {
+                        finish(null, "@$candidate Üyeler ekranında görüldü ancak kayıt yazılamadı.")
+                        return
+                    }
+                    mutable.value = mutable.value.copy(message = "@$candidate Üyeler ekranında doğrulandı.",
+                        completed = mutable.value.completed + candidate)
+                    OperationLog.i("LIST_TRANSFER", "@$candidate hedef listenin Üyeler ekranında doğrulandı.")
+                    if (pending.size == 1) {
+                        pending.removeFirst()
+                        next(service)
+                    } else move(service, Step.AUDIT_RETURN, 350L)
+                } else if (!frame.loading && frame.handles.isNotEmpty()) {
+                    auditStationary = if (frame.handles == auditSignature) auditStationary + 1 else 0
+                    auditSignature = frame.handles
+                    if (auditStationary >= 2) {
+                        finish(service, "@$candidate Üyeler ekranında doğrulanamadı. Aktarım durdu; aday havuzda kaldı.")
+                    } else {
+                        ListGesture.membersForward(service, root, header.bounds.bottom, auditStationary != 0)
+                        navigationAt = now + 1_150L
+                    }
+                }
+            }
+            Step.AUDIT_RETURN -> if (screen in setOf(XScreen.HOME, XScreen.EXPLORE)) {
+                pending.removeFirst()
+                next(service)
+            } else service.openDiscoveryHome()
+            else -> Unit
+        }
     }
 
     private fun visualState(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo,
@@ -332,7 +407,7 @@ internal object XListTransfer {
         val now = SystemClock.elapsedRealtime()
         deadline = now + when (to) {
             Step.SEARCH -> 28_000L
-            Step.VERIFY_OWNER -> 20_000L
+            Step.VERIFY_OWNER, Step.AUDIT_MEMBERS -> 20_000L
             else -> 12_000L
         }
         navigationAt = now + delay
