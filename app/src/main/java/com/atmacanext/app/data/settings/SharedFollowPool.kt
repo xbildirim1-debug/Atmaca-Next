@@ -18,6 +18,7 @@ internal data class PoolFollowStats(val followed: Int, val returned: Int)
 internal object SharedFollowPool {
     private const val LEGACY_HEADER = "username,reviewed_by,reported_follow_back"
     private const val HEADER = "$LEGACY_HEADER,new_follower_of"
+    private const val VERIFIED_TRANSFERS = "verified_members_screen"
     private const val TRANSFERRED = "confirmed_transfers"
     private const val LEGACY_MIGRATED = "confirmed_transfers_migrated"
     private val profile = Regex("""https?://(?:www\.)?(?:x\.com|twitter\.com)/([a-z0-9_]{1,15})/?(?:[?#][^\s]*)?""", RegexOption.IGNORE_CASE)
@@ -77,8 +78,24 @@ internal object SharedFollowPool {
     }
 
     @Synchronized
-    fun merge(context: Context, inputs: Iterable<Reader>): FollowPoolImport {
-        val done = transferred(context)
+    fun verifiedTransfers(context: Context): Set<String> =
+        prefs(context).getStringSet(VERIFIED_TRANSFERS, emptySet()).orEmpty().toSet()
+
+    @Synchronized
+    fun recordVerifiedTransfer(context: Context, rawHandle: String) {
+        val name = requireNotNull(handle(rawHandle))
+        val done = transferred(context) + name
+        val verified = verifiedTransfers(context) + name
+        val remaining = readRows(context).filterNot { it.handle == name }
+        check(prefs(context).edit().putStringSet(TRANSFERRED, done)
+            .putStringSet(VERIFIED_TRANSFERS, verified)
+            .putString("rows", encode(remaining)).commit()) { "Doğrulanan üyelik kaydedilemedi." }
+    }
+
+    @Synchronized
+    fun merge(context: Context, inputs: Iterable<Reader>, recheckOldTransfers: Boolean = false): FollowPoolImport {
+        val historical = transferred(context)
+        val done = if (recheckOldTransfers) verifiedTransfers(context) else historical
         val rows = readRows(context).associateByTo(linkedMapOf()) { it.handle }
         var added = 0
         var duplicates = 0

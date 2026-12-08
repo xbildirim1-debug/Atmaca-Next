@@ -66,7 +66,7 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
         if (!scan.active && !transfer.active) {
             try {
                 val snapshot = withContext(Dispatchers.IO) {
-                    SharedFollowPool.read(context) to SharedFollowPool.transferred(context).size
+                    SharedFollowPool.read(context) to SharedFollowPool.verifiedTransfers(context).size
                 }
                 rows = snapshot.first
                 confirmedCount = snapshot.second
@@ -98,13 +98,31 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                         }
                         bytes.decodeToString(throwOnInvalidSequence = true).reader()
                     }
-                    val receipt = SharedFollowPool.merge(context, inputs)
+                    val receipt = SharedFollowPool.merge(context, inputs, recheckOldTransfers = true)
                     receipt to SharedFollowPool.read(context)
                 }
                 rows = updated
                 message = "${result.added} aday aktarım için hazır · ${result.duplicates} tekrar · ${result.invalid} geçersiz"
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (error: Exception) { message = error.localizedMessage ?: "Dosya okunamadı." }
+            finally { busy = false }
+        }
+    }
+    val downloadVerified = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) scope.launch {
+            busy = true
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    val names = SharedFollowPool.verifiedTransfers(context).sorted()
+                    require(names.isNotEmpty()) { "Henüz Üyeler ekranında doğrulanmış kayıt yok." }
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { output ->
+                        output.write(names.joinToString("\n", postfix = "\n") { "@$it" }.encodeToByteArray())
+                    }
+                    names.size
+                }
+                message = "$count doğrulanmış kullanıcı TXT dosyasına kaydedildi."
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) { message = error.localizedMessage ?: "Doğrulananlar kaydedilemedi." }
             finally { busy = false }
         }
     }
@@ -283,6 +301,11 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                             filesMenu = false
                             importFile.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream"))
                         })
+                        DropdownMenuItem(text = { Text("Doğrulananları indir") },
+                            enabled = !busy && !transfer.active && confirmedCount > 0, onClick = {
+                                filesMenu = false
+                                downloadVerified.launch("Atmaca-Dogrulanan-Liste-Uyeleri.txt")
+                            })
                         DropdownMenuItem(text = { Text("CSV kaydet") }, enabled = !busy && rows.isNotEmpty(), onClick = {
                             filesMenu = false
                             exportFile.launch("Atmaca-Takip-Havuzu.csv")

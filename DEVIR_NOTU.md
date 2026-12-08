@@ -1,3 +1,9 @@
+Atmaca Next 28.15 · Liste üyeliğini doğrula ve doğrulananları indir
+
+- Liste seçicisindeki tikten sonra hedef liste, yetkili hesabın Listelerin bölümünden yeniden açılır. Üyeler ekranında tam kullanıcı adı okununca aday doğrulananlara kaydedilir ve havuzdan çıkarılır. Üyelik doğrulanmazsa aktarım durur; aday havuzda kalır.
+- Havuz dosya menüsünde Doğrulananları indir, yalnızca Üyeler ekranında doğrulanan kullanıcıları TXT olarak verir. Eski tik kayıtları rapora girmez. Orijinal aday dosyası tekrar içe aktarılırsa eski kayıtlar yeniden doğrulanabilir.
+- Android CI ve fiziksel X doğrulaması bekliyor.
+
 Atmaca Next 28.14 · Profil fotoğraflı hesap raporu
 
 - PDF özetinde her hesabın kayıtlı X profil fotoğrafı, görünen adı ve kullanıcı adı yer alır. Hesap ayrıntılarında büyük fotoğraf, hesap durumu ve güncellenen başlık düzeni bulunur.
