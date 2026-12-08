@@ -11,6 +11,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TaskQueuePlanner26_42Test {
+    @Test fun crossAccountFollowEntersTheQueueForEverySelectedAccount() {
+        val a = account("1", "first")
+        val b = account("2", "second")
+        val queue = TaskQueuePlanner.build(listOf(b, a), listOf(
+            task("follow-b", b, TaskType.ACCOUNT_FOLLOW).copy(contentPrompt = a.username),
+            task("follow-a", a, TaskType.ACCOUNT_FOLLOW).copy(contentPrompt = b.username),
+        ))
+        assertEquals(listOf("follow-a", "follow-b"), queue.map { it.taskId })
+        assertEquals(0, TaskQueuePlanner.nextRunnableIndex(queue, -1))
+    }
+
     private fun account(id: String, username: String) = Account(
         id = id,
         username = username,

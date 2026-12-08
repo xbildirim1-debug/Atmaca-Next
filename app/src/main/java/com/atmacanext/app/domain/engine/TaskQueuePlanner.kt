@@ -22,6 +22,7 @@ object TaskQueuePlanner {
         TaskType.TEXT_TWEET,
         TaskType.IMAGE_TWEET,
         TaskType.FOLLOW,
+        TaskType.ACCOUNT_FOLLOW,
         TaskType.LIKE,
         TaskType.RETWEET,
         TaskType.BOOKMARK,
