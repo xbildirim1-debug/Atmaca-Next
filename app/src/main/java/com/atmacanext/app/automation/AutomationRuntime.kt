@@ -2032,7 +2032,9 @@ object AutomationController {
                     verifiedPaging.reset()
                     if (screen == XScreen.UNKNOWN ||
                         RelationshipTabInspector.selectedTab(root) == RelationshipTabInspector.VERIFIED) {
-                        service.requestAutomationTick(400L)
+                        if (++stageAttempts >= 6)
+                            recoverVerifiedTab(service, root, screen, "Onaylı Takipçiler ekranı yeniden doğrulanamadı")
+                        else service.requestAutomationTickExact(350L)
                         return
                     }
                     if (screen == XScreen.FOLLOWERS_LIST || screen == XScreen.FOLLOWING_LIST || screen == XScreen.PROFILE) {
@@ -2079,7 +2081,9 @@ object AutomationController {
                         pause("Onaylı listedeki düğmeler kullanıcı adlarıyla eşleştirilemedi. İlerleme korundu.")
                     }
                     VerifiedListPaging.Action.SCROLL -> {
-                        if (!dispatchListScroll(service, root, forward = true)) {
+                        val accepted = dispatchListScroll(service, root, forward = true)
+                        OperationLog.i("VERIFIED_SCROLL", "görünen=${frame.handles.size} düğme=${frame.rows.size} kabul=$accepted")
+                        if (!accepted) {
                             if (verifiedPaging.failedDispatch(now)) {
                                 pause("Android onaylı listeyi kaydıramadı. İlerleme korundu.")
                             } else service.requestAutomationTickExact(500L)
@@ -4342,7 +4346,8 @@ object AutomationController {
                 else ListViewportController.tryScrollUserRowsBackward(root)
             if (rowContainerResult == ScrollAttemptResult.SCROLLED) return true
             val reading = NonFollowerFollowingInspector.read(root)
-            return NonFollowerFollowingScroller.scroll(service, root, reading.rows, forward, reading.snapshots)
+            return NonFollowerFollowingScroller.scroll(service, root, reading.rows, forward, reading.snapshots) ||
+                ListGesture.steady(service, root, forward)
         }
         val result = if (forward) {
             ListViewportController.tryScrollForward(root)

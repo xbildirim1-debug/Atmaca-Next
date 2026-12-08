@@ -11,7 +11,7 @@ internal data class VerifiedListFrame(
     fun target(own: String, processed: Set<String>, skipped: Set<String>) =
         rows.firstOrNull { it.state == FollowButton.AVAILABLE && it.handle != own && it.handle !in processed && it.handle !in skipped }
 
-    val signature = rows.joinToString("|") { row ->
+    val signature = handles.joinToString(",") + "/" + rows.joinToString("|") { row ->
         val step = ((row.bounds.bottom - row.bounds.top) / 3).coerceAtLeast(1)
         "${row.handle}:${row.state}:${row.bounds.top / step}"
     }
@@ -161,7 +161,7 @@ internal class VerifiedListPaging {
         val sent = scrolledAt
         if (sent != null && now - sent < SETTLE_MS) return Action.WAIT
         if (target != null) { reset(); return Action.TAP }
-        if (frame.unresolved || frame.rows.isEmpty() && !frame.empty) {
+        if (frame.unresolved || frame.handles.isEmpty() && frame.rows.isEmpty() && !frame.empty) {
             emptySince = null
             scrolledAt = null; stationary = 0
             val since = unreadableSince ?: now.also { unreadableSince = it }
