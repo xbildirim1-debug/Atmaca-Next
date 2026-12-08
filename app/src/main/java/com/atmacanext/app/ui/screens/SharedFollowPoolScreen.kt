@@ -228,7 +228,7 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
             title = { Text("X listesine aktar") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("X’te ${account?.username.orEmpty()} liste sahibi açık olmalı. Benzersiz liste adını X’te göründüğü gibi yaz.")
+                    Text("X’te ${account?.username.orEmpty()} liste sahibi açık olmalı. Liste adını X’te göründüğü gibi yaz.")
                     OutlinedTextField(listName, { listName = it }, label = { Text("Liste adı") }, singleLine = true)
                     OutlinedTextField(listUrl, { listUrl = it }, label = { Text("X liste bağlantısı") }, singleLine = true)
                 }

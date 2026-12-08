@@ -1,6 +1,7 @@
 package com.atmacanext.app.automation
 
 import android.accessibilityservice.AccessibilityService
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import com.atmacanext.app.core.AppServices
@@ -12,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal object XListTransfer {
     data class State(val active: Boolean = false, val message: String = "",
                      val completed: Set<String> = emptySet(), val unreachable: Set<String> = emptySet())
-    private enum class Step { VERIFY_OWNER, SEARCH, MENU, PICKER, CONFIRM, BACK, RETURN_SEARCH }
+    private enum class Step { VERIFY_OWNER, VERIFY_LIST, LEAVE_LIST, SEARCH, MENU, PICKER, CONFIRM, BACK, RETURN_SEARCH }
     private val mutable = MutableStateFlow(State())
     val state = mutable.asStateFlow()
     val isActive get() = mutable.value.active
@@ -28,6 +29,10 @@ internal object XListTransfer {
     private var resultAttempts = 0
     private var searchSubmitted = false
     private var resultAt = 0L
+    private var memberCount: Int? = null
+    private var tappedRow: Rect? = null
+    private val countPattern = Regex("""(?:^|[ ·,])(\d+)\s+(?:üye(?:ler)?|members?)(?:$|[ ·,])""")
+    private val editListLabels = setOf("listeyi düzenle", "edit list")
 
     @Synchronized
     fun start(manager: String, listTitle: String, id: String, candidates: List<String>): Boolean {
@@ -36,6 +41,8 @@ internal object XListTransfer {
         owner = SharedFollowPool.handle(manager) ?: return false
         title = XUiVocabulary.normalize(listTitle).takeIf(String::isNotBlank) ?: return false
         listId = id.takeIf { it.matches(Regex("[0-9]{1,24}")) } ?: return false
+        memberCount = null
+        tappedRow = null
         val done = confirmed(service)
         pending = ArrayDeque(candidates.mapNotNull(SharedFollowPool::handle).filter { it != owner && it !in done }.distinct())
         if (pending.isEmpty()) {
@@ -67,10 +74,11 @@ internal object XListTransfer {
             val detail = when (step) {
                 Step.PICKER -> "Hedef liste satırı veya üyelik durumu okunamadı."
                 Step.CONFIRM -> "Listeye dokunuldu, ancak üyelik tiki doğrulanamadı."
+                Step.VERIFY_LIST -> "Bağlantıdaki listenin adı veya düzenleme yetkisi doğrulanamadı."
                 Step.VERIFY_OWNER -> "X’te liste sahibinin açık oturumu doğrulanamadı."
                 else -> "X ekranı doğrulanamadı (${step.name})."
             }
-            finish(service, "$detail Bekleyen aday: ${candidate?.let { "@$it" } ?: "—"}.")
+            finish(if (step in setOf(Step.PICKER, Step.CONFIRM, Step.BACK)) null else service, "$detail Bekleyen aday: ${candidate?.let { "@$it" } ?: "—"}.")
             return
         }
         if (root == null || now < readyAt) {
@@ -94,12 +102,33 @@ internal object XListTransfer {
                         finish(service, "X’te @$owner liste sahibi açık olmalı. Açık hesap: @$active.")
                         return
                     }
-                    if (active == owner && service.dismissOverlay(expectedDrawerActor = owner)) next(service)
+                    if (active == owner && service.dismissOverlay(expectedDrawerActor = owner)) {
+                        move(service, Step.VERIFY_LIST, 700L)
+                        if (!service.launchXWebUrl("https://x.com/i/lists/$listId", "list-transfer"))
+                            finish(service, "Hedef listenin bağlantısı açılamadı.")
+                    }
                 } else if (now >= navigationAt) {
                     navigationAt = now + 1_000L
                     if (screen == XScreen.HOME) XUiActions.clickDrawer(service, root)
                     else if (screen == XScreen.EXPLORE) XNavigator.clickExploreAccountMenu(service, root)
                     else service.openDiscoveryHome()
+                }
+            }
+            Step.VERIFY_LIST -> {
+                val listLabels = nodes.flatMap(::labels)
+                if (title in listLabels && listLabels.any { it in editListLabels }) {
+                    val count = countOf(listLabels)
+                    if (count != null || deadline - now < 7_000L) {
+                        memberCount = count
+                        move(service, Step.LEAVE_LIST, 300L)
+                    }
+                }
+            }
+            Step.LEAVE_LIST -> {
+                if (screen == XScreen.HOME || screen == XScreen.EXPLORE) next(service)
+                else if (now >= navigationAt) {
+                    navigationAt = now + 1_000L
+                    if (!XUiActions.clickBottomHome(service, root)) service.openDiscoveryHome()
                 }
             }
             Step.SEARCH -> if (candidate != null) search(service, root, screen, now, candidate)
@@ -112,19 +141,27 @@ internal object XListTransfer {
                     service.requestAutomationTickExact(300L)
                     return
                 }
-                val matches = nodes.filter { title in labels(it) }
+                val matches = nodes.filter { labels(it).any { label -> matchesTitle(label, title) } }
                     .mapNotNull(::clickableRow).distinct()
-                if (matches.size > 1) {
-                    finish(service, "X’te aynı adlı birden fazla liste var. Liste sahibindeki hedefe benzersiz bir ad ver.")
+                val rowCounts = matches.map { row -> countOf(AccessibilityTree.nodes(row, maxNodes = 24).flatMap(::labels)) }
+                val picked = if (step == Step.CONFIRM) {
+                    matches.indices.singleOrNull { boundsOf(matches[it]) == tappedRow &&
+                        (rowCounts[it] == null || memberCount == null || rowCounts[it] in setOf(memberCount, memberCount?.plus(1))) }
+                } else targetRowIndex(rowCounts, memberCount)
+                if (picked == null && matches.size > 1 && step == Step.PICKER && deadline - now < 9_000L) {
+                    finish(null, "Aynı adlı listeler ayırt edilemedi. X liste seçicisi açık bırakıldı.")
                     return
                 }
-                val row = matches.singleOrNull()
+                val row = picked?.let(matches::get)
                 if (row != null) {
                     val checked = membership(row, title)
                     if (checked == true && candidate != null) {
+                        val rowCount = picked?.let(rowCounts::get)
+                        memberCount = if (step == Step.CONFIRM && rowCount == memberCount) memberCount?.plus(1)
+                            else rowCount ?: memberCount
                         val saved = confirmed(service) + candidate
                         if (!service.getSharedPreferences("x_list_transfer", 0).edit().putStringSet(listId, saved).commit()) {
-                            finish(service, "Üyelik onaylandı. Yerel ilerleme kaydedilemedi.")
+                            finish(null, "Üyelik onaylandı. Yerel ilerleme kaydedilemedi.")
                             return
                         }
                         mutable.value = mutable.value.copy(
@@ -133,10 +170,14 @@ internal object XListTransfer {
                         )
                         move(service, Step.BACK, 350L)
                         if (!service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) {
-                            finish(service, "Üyelik kaydedildi. Liste seçicisinden geri çıkılamadı.")
+                            finish(null, "Üyelik kaydedildi. Liste seçicisinden geri çıkılamadı.")
                         }
                     } else if (step == Step.PICKER && checked == false) {
-                        if (GestureClick.clickNodeOnly(service, row)) move(service, Step.CONFIRM, 400L)
+                        val bounds = boundsOf(row)
+                        if (GestureClick.clickNodeOnly(service, row)) {
+                            tappedRow = bounds
+                            move(service, Step.CONFIRM, 400L)
+                        }
                     }
                 }
             }
@@ -171,6 +212,7 @@ internal object XListTransfer {
         resultAttempts = 0
         searchSubmitted = false
         resultAt = 0L
+        tappedRow = null
         move(service, Step.SEARCH, 500L)
     }
 
@@ -235,11 +277,27 @@ internal object XListTransfer {
         service.getSharedPreferences("x_list_transfer", 0).getStringSet(listId, emptySet()).orEmpty().toSet()
 
     private fun labels(node: AccessibilityNodeInfo): List<String> =
-        listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).map(XUiVocabulary::normalize)
+        listOfNotNull(node.text?.toString(), node.contentDescription?.toString(),
+            if (android.os.Build.VERSION.SDK_INT >= 30) node.stateDescription?.toString() else null)
+            .flatMap { it.lineSequence().map(XUiVocabulary::normalize).toList() }
 
     private fun pickerText(label: String): Boolean = label in setOf(
         "listelere ekle / listelerden kaldır", "add/remove from lists", "add to/remove from lists",
     )
+
+    private fun boundsOf(node: AccessibilityNodeInfo): Rect = Rect().also(node::getBoundsInScreen)
+
+    private fun countOf(labels: List<String>): Int? =
+        labels.flatMap { label -> countPattern.findAll(label).mapNotNull { it.groupValues[1].toIntOrNull() }.toList() }
+            .distinct().singleOrNull()
+
+    internal fun matchesTitle(label: String, expected: String): Boolean =
+        label == expected || (label.startsWith("$expected ·") && countOf(listOf(label.removePrefix(expected))) != null)
+
+    internal fun targetRowIndex(counts: List<Int?>, expected: Int?): Int? {
+        if (counts.size == 1) return 0.takeIf { expected == null || counts[0] == null || counts[0] == expected }
+        return expected?.let { count -> counts.indices.singleOrNull { counts[it] == count } }
+    }
 
     private fun clickableRow(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         var anchor = node
@@ -253,7 +311,7 @@ internal object XListTransfer {
     /** Unknown accessibility state stays pending, since this row also removes members. */
     private fun membership(row: AccessibilityNodeInfo, title: String): Boolean? {
         val controls = AccessibilityTree.nodes(row, maxNodes = 24)
-        if (controls.none { title in labels(it) } || controls.size >= 24) return null
+        if (controls.none { labels(it).any { label -> matchesTitle(label, title) } } || controls.size >= 24) return null
         val visible = controls.filter { it.isVisibleToUser }
         return membershipEvidence(
             visible.any { it.isCheckable },

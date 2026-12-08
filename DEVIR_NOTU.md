@@ -1,3 +1,9 @@
+Atmaca Next 28.06 · Aynı adlı X listeleri
+
+Cihaz videosunda iki X Premium satırı görülüyor. Aktarım hedef bağlantıdan listeyi açar, düzenleme yetkisini ve üye sayısını okur. Aynı adlı satırlarda ancak üye sayısı tek bir satırla eşleşiyorsa işlem yapar. Belirsiz listede veya doğrulanamayan tikte X ekranı açık kalır. Cihazda yeniden doğrulama bekliyor.
+
+Android CI: https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/48024528532. APK kaynak commit’i 316ba302cc5d32c85f5001c22c86f4e60e2307dd. 1164 test geçti, lint 0 hata. APK SHA-256: def782517a1b8acedc94121776483ec3bd044338da6ed76f1db8098068b812e6. 28.05 ile aynı imza doğrulandı. APK ve tam paket sohbetten teslim edilir. Kaynak ve testler PR #49’da.
+
 Atmaca Next 28.05 · Liste sahibi hesabıyla X listesine aktarım
 
 Ortak Havuz > X listesine aktar. Liste sahibi açık oturumdan, aday ise X aramasındaki tam kullanıcı adı ve açılan profil üzerinden doğrulanır. Profil menüsündeki Listelere ekle / listelerden kaldır seçilir. Yalnız benzersiz liste adıyla eşleşen, açıkça işaretsiz satıra dokunulur. Tik doğrulanınca kayıt alınır, seçiciden ve profilden çıkılır ve aramadan sıradaki adaya geçilir. Başarısız aramalar yeniden aktarılabilir. Önceki havuzdan takip görevleri listelenmez ve çalıştırılmaz. SQLite geçiş kontrolü geçti. Fiziksel X testi yapılmadı.
