@@ -27,11 +27,11 @@ internal data class VerifiedListFrame(
             .map { XUiVocabulary.normalize(it).replace('\uFFFC', ' ').trim().replace(ownerPrefix, "").replace(ownerSuffix, "") }
             .filter { it in actions }.toSet()
 
-        fun read(tree: List<NonFollowerFollowingInspector.TreeNode>): VerifiedListFrame {
+        fun read(tree: List<NonFollowerFollowingInspector.TreeNode>, membersHeaderBottom: Int? = null): VerifiedListFrame {
             if (tree.isEmpty() || tree.size >= 2000) return VerifiedListFrame(emptyList(), true, false, emptyList())
             val nodes = tree.map { it.snapshot }
             val viewport = nodes.first().bounds
-            val top = nodes.filter { n -> n.visible && n.bounds.top < viewport.top + (viewport.bottom - viewport.top) / 3 &&
+            val top = membersHeaderBottom ?: nodes.filter { n -> n.visible && n.bounds.top < viewport.top + (viewport.bottom - viewport.top) / 3 &&
                 RelationshipTabInspector.classifySelectedLabels(labels(n)) == RelationshipTabInspector.VERIFIED
             }.maxOfOrNull { it.bounds.bottom } ?: viewport.top
             val middle = viewport.left + (viewport.right - viewport.left) / 2

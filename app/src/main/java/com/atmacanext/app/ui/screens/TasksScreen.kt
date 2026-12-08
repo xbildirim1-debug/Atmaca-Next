@@ -139,6 +139,7 @@ internal val TASK_TYPES_BY_GROUP = mapOf(
         TaskType.UNFOLLOW,
         TaskType.UNFOLLOW_NON_FOLLOWERS,
         TaskType.VERIFIED_FOLLOW,
+        TaskType.FOLLOW,
     ),
     TaskGroup.ENGAGEMENT to listOf(TaskType.LINK_ENGAGEMENT),
     TaskGroup.TWEET to listOf(TaskType.TEXT_TWEET),
@@ -148,6 +149,7 @@ private val savedTaskTypes = TASK_TYPES_BY_GROUP.values.flatten().toSet() +
     setOf(TaskType.FOLLOW, TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK, TaskType.ACCOUNT_ENGAGEMENT)
 
 private val SCALABLE_TYPES = setOf(
+    TaskType.FOLLOW,
     TaskType.UNFOLLOW,
     TaskType.UNFOLLOW_NON_FOLLOWERS,
     TaskType.VERIFIED_FOLLOW,
@@ -739,7 +741,7 @@ private fun TaskCard(
                             Text("ÇALIŞIYOR", color = Success, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text(if (task.contentPrompt?.startsWith("atmaca-pool-follow:") == true) "Listeden takip et" else task.type.title, fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 15.sp)
+                    Text(if (task.type == TaskType.FOLLOW && com.atmacanext.app.automation.XListMembers.url(task.targetUrl) != null) "Listeden takip et" else task.type.title, fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 15.sp)
                     Text(accountLabel, color = TextSecondary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Box {
@@ -909,6 +911,7 @@ private fun TaskEditorDialog(
     val singleLink = editorGroup == TaskGroup.ENGAGEMENT && (original == null || original.type == TaskType.LINK_ENGAGEMENT)
     val post = remember(targetUrl) { PostLink.parse(targetUrl) }
     val needsPostLink = singleLink || selectedTypes.any { it in setOf(TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK) }
+    val listFollow = TaskType.FOLLOW in selectedTypes && (original == null || com.atmacanext.app.automation.XListMembers.url(original.targetUrl) != null)
     val needsLink = selectedTypes.any(TaskType::requiresLink)
     val needsContent = selectedTypes.any(TaskType::supportsGemini)
     val crossAccount = TaskType.ACCOUNT_ENGAGEMENT in selectedTypes
@@ -925,10 +928,15 @@ private fun TaskEditorDialog(
             selectedTypes.none { it.supportsGemini && it != TaskType.TEXT_TWEET && it != TaskType.COMMENT_QUOTE_TARGETS })
     val validLink = when {
         singleLink -> post != null
+        listFollow -> com.atmacanext.app.automation.XListMembers.url(targetUrl) != null
         needsPostLink -> com.atmacanext.app.automation.AccountEngagementTweetPolicy.validTweetUrl(targetUrl)
         else -> validXUrl(targetUrl)
     }
-    val savedLink = if (singleLink) post?.url else targetUrl.takeIf(String::isNotBlank)
+    val savedLink = when {
+        singleLink -> post?.url
+        listFollow -> com.atmacanext.app.automation.XListMembers.url(targetUrl)
+        else -> targetUrl.takeIf(String::isNotBlank)
+    }
     val valid = selectedAccountIds.isNotEmpty() && selectedTypes.isNotEmpty() &&
         limit != null && limit in 1..100 && repeats != null && repeats in 1..100 && interval != null && interval in 1..1_440 &&
         (!crossAccount || (selectedTypes.size == 1 && selectedAccountIds.size >= 2 && availableAccounts.filter { it.id in selectedAccountIds }.all { it.active })) &&
@@ -1057,7 +1065,7 @@ private fun TaskEditorDialog(
                                 )
                                 Icon(taskIcon(type), null, Modifier.size(18.dp), tint = taskColor(type))
                                 Spacer(Modifier.width(8.dp))
-                                Text(type.title, modifier = Modifier.weight(1f), fontWeight = if (checked) FontWeight.Bold else FontWeight.Medium)
+                                Text(if (type == TaskType.FOLLOW && (original == null || listFollow)) "Listeden takip et" else type.title, modifier = Modifier.weight(1f), fontWeight = if (checked) FontWeight.Bold else FontWeight.Medium)
                                 if (checked) Icon(Icons.Filled.CheckCircle, null, Modifier.size(17.dp), tint = taskColor(type))
                             }
                         }
@@ -1089,8 +1097,8 @@ private fun TaskEditorDialog(
                         OutlinedTextField(
                             value = targetUrl,
                             onValueChange = { targetUrl = it.trim() },
-                            label = { Text(if (needsPostLink) "X gönderi bağlantısı" else "X bağlantısı") },
-                            placeholder = { Text("https://x.com/.../status/...") },
+                            label = { Text(if (listFollow) "X liste bağlantısı" else if (needsPostLink) "X gönderi bağlantısı" else "X bağlantısı") },
+                            placeholder = { Text(if (listFollow) "https://x.com/i/lists/…" else "https://x.com/.../status/...") },
                             isError = targetUrl.isNotBlank() && !validLink,
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
@@ -1214,13 +1222,17 @@ private fun TaskEditorDialog(
                         com.atmacanext.app.domain.engine.AccountEngagementPolicy.create(selectedAccounts, repeats!!, interval!!,
                             originals?.firstOrNull()?.time?.takeIf { it.startsWith(LOGICAL_TASK_PREFIX) } ?: "$LOGICAL_TASK_PREFIX${UUID.randomUUID()}:ACCOUNT_ENGAGEMENT", originals.orEmpty())
                     } else if (original != null) {
-                        val perCycle = if (scalable) limit!! else 1
+                        val perCycle = if (scalable && (original.type != TaskType.FOLLOW || listFollow)) limit!! else 1
                         val existingByAccount = originals.orEmpty().associateBy(ScheduledTask::accountId)
                         val groupKey = originals.orEmpty().firstNotNullOfOrNull { it.time.takeIf { value -> value.startsWith(LOGICAL_TASK_PREFIX) } }
                             ?: "$LOGICAL_TASK_PREFIX${UUID.randomUUID()}:${original.type.name}"
                         selectedAccounts.map { account ->
                             val existing = existingByAccount[account.id]
-                            val changedPost = singleLink && PostLink.parse(existing?.targetUrl)?.id != post?.id
+                            val changedLink = when {
+                                listFollow -> com.atmacanext.app.automation.XListMembers.url(existing?.targetUrl) != savedLink
+                                singleLink -> PostLink.parse(existing?.targetUrl)?.id != post?.id
+                                else -> false
+                            }
                             val updated = (existing ?: original.copy(id = UUID.randomUUID().toString(), accountId = account.id, username = account.username, progress = 0)).copy(
                                 accountId = account.id,
                                 username = account.username,
@@ -1233,8 +1245,8 @@ private fun TaskEditorDialog(
                                 contentText = content.takeIf(String::isNotBlank),
                                 mediaUri = mediaUri,
                                 useGemini = useGemini,
-                                progress = if (changedPost) 0 else (existing?.progress ?: 0).coerceAtMost(perCycle * repeats),
-                                status = if (changedPost || existing == null) TaskStatus.QUEUED else existing.status,
+                                progress = if (changedLink) 0 else (existing?.progress ?: 0).coerceAtMost(perCycle * repeats),
+                                status = if (changedLink || existing == null) TaskStatus.QUEUED else existing.status,
                             )
                             updated
                         }

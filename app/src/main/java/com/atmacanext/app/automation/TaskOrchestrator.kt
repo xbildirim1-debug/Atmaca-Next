@@ -251,6 +251,14 @@ class TaskOrchestrator(
                 return failAndAdvance("Seçili etkileşim hesaplarından biri silinmiş veya pasif; görevi düzenle.")
         }
 
+        val memberFollowBudget = if (task.type == TaskType.FOLLOW && XListMembers.url(task.targetUrl) != null) {
+            val used = repository.getTodayVerifiedUsage(account.id, TaskType.FOLLOW) +
+                repository.getTodayVerifiedUsage(account.id, TaskType.VERIFIED_FOLLOW)
+            (dailyFollowLimitPerAccount - used).coerceAtLeast(0).also {
+                if (it == 0) return skipAndAdvance("Bu hesabın günlük takip limiti doldu.")
+            }
+        } else Int.MAX_VALUE
+
         val targets = when {
             task.type == TaskType.COMMENT_QUOTE_TARGETS -> task.quoteTargetHandles
             task.type.isDiscoveryFollow -> repository.getActiveTargets(task.accountId).map { it.handle }
@@ -341,6 +349,7 @@ class TaskOrchestrator(
             initialUnfollowReverts = account.unfollowRevertCount,
             publicationAccount = account,
             delegateCycleWait = true,
+            memberFollowBudget = memberFollowBudget,
         )
         if (!started) failAndAdvance("Yeni görev motoru görevi kabul etmedi; alanları kontrol et")
     }
