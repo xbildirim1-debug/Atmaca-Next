@@ -2,7 +2,7 @@ Atmaca Next 28.16 · Üye sayacı ve TXT indirme
 
 - Liste seçicisinde dokunmadan önce üye sayısı okunur. Aynı satırda tik ve tam bir kişilik artış görülürse aday kaydedilir. 1,5 saniye içinde doğrulama olmazsa Atmaca’ya dönüş yapılır; aday havuzda kalır. Üyeler ekranına gidilmez.
 - Havuzun bekleyen ve doğrulanan TXT dosyaları Android 10 ve üzeri cihazlarda İndirilenler’e yazılır. Doğrudan yazım başarısızsa kaydetme konumu seçilebilir. Doğrulanmış kayıt yoksa düğme bunu bildirir.
-- Android CI ve fiziksel X doğrulaması bekliyor.
+- CI 48077208878 (267381fb489b25b62449f2f50b9c8521003293ac): 1174 test geçti, lint 0 hata. Kaynak arşivindeki 580 dosya ana dal 53027f35ce3c0bfb769a5b25dd7c97c0312254d0 ile eşleşti. APK SHA-256 `7e64bc35c61bd5dbd6d035e323c168ecee56d8dff2eb668763604275dbba6047`. 28.15 ile aynı imza doğrulandı. Sayaç ve TXT kaydı fiziksel cihazda denenmedi.
 
 Atmaca Next 28.15 · Liste üyeliğini doğrula ve doğrulananları indir
 
