@@ -2805,9 +2805,7 @@ object AutomationController {
                 if (screen in setOf(XScreen.PROFILE, XScreen.UNKNOWN) && DiscoveryProfileEvidence.matches(
                         nodes, XIdentityDetector.detectProfileHandle(root), target)) {
                     discoveryReachedTarget = true
-                    if (_state.value.taskType == TaskType.ACCOUNT_FOLLOW) {
-                moveStage(XFlowStage.OPEN_SOURCE_PROFILE, "@$target profilinde Takipçiler açılıyor")
-            } else moveStage(XFlowStage.SCAN_LATEST_TWEETS, "@$target profilindeki en az 2 saatlik gönderiler taranıyor")
+                    moveStage(XFlowStage.SCAN_LATEST_TWEETS, "@$target profilindeki en az 2 saatlik gönderiler taranıyor")
                     service.requestAutomationTick(150L)
                 } else {
                     // twitter://user and x.com links are accepted but this X build stays on HOME.
@@ -3996,12 +3994,16 @@ object AutomationController {
         val nodes = AccessibilityTree.nodes(root)
         val snapshots = nodes.map { it.toSnapshot() }
         val detected = XIdentityDetector.detectProfileHandle(root)
-        val recognized = DiscoveryProfileEvidence.matches(snapshots, detected, target) ||
+        val crossFollow = _state.value.taskType == TaskType.ACCOUNT_FOLLOW
+        val recognized = if (crossFollow) screen == XScreen.PROFILE &&
+            ProfileSurfaceEvidence.read(snapshots)?.handle == target
+        else DiscoveryProfileEvidence.matches(snapshots, detected, target) ||
             (screen == XScreen.PROFILE && discoverySearchStep >= 3 && DiscoveryProfileEvidence.openedTarget(snapshots, detected, target))
         if (screen in setOf(XScreen.PROFILE, XScreen.UNKNOWN) && recognized) {
             discoveryReachedTarget = true
             OperationLog.i("DISCOVERY_SEARCH", "Hedef profil doğrulandı target=@$target")
-            moveStage(XFlowStage.SCAN_LATEST_TWEETS, "@$target profilindeki en az 2 saatlik gönderiler taranıyor")
+            if (crossFollow) moveStage(XFlowStage.OPEN_SOURCE_PROFILE, "@$target profilinde Takipçiler açılıyor")
+            else moveStage(XFlowStage.SCAN_LATEST_TWEETS, "@$target profilindeki en az 2 saatlik gönderiler taranıyor")
             service.requestAutomationTick(150L)
             return
         }
