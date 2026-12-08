@@ -24,6 +24,7 @@ internal object XListTransfer {
     private var title = ""
     private var pending = ArrayDeque<String>()
     private var navigationAt = 0L
+    private var ownerSelected = false
     private var searchStep = 0
     private var resultAttempts = 0
     private var searchSubmitted = false
@@ -47,6 +48,7 @@ internal object XListTransfer {
         title = XUiVocabulary.normalize(listTitle).takeIf(String::isNotBlank) ?: return false
         if (!id.matches(Regex("[0-9]{1,24}"))) return false
         tappedRow = null
+        ownerSelected = false
         val done = runCatching { SharedFollowPool.transferred(service) }.getOrElse {
             mutable.value = State(message = "Aktarım geçmişi okunamadı.")
             return true
@@ -104,19 +106,26 @@ internal object XListTransfer {
             Step.VERIFY_OWNER -> {
                 if (screen == XScreen.ACCOUNT_DRAWER) {
                     val active = AccountSwitcherInspector.visibleDrawerHandle(AccessibilityTree.snapshots(root))
-                    if (active != null && active != owner) {
-                        finish(service, "X’te @$owner liste sahibi açık olmalı. Açık hesap: @$active.")
-                        return
-                    }
+                        ?: AccountSwitcherInspector.readActiveDrawerAccount(root).username
                     if (active == owner && service.dismissOverlay(expectedDrawerActor = owner)) {
                         OperationLog.i("LIST_TRANSFER", "Liste sahibi @$owner doğrulandı; aday aramasına geçiliyor.")
                         next(service)
+                    } else if (active != null && active != owner && now >= navigationAt && !ownerSelected) {
+                        navigationAt = now + 1_000L
+                        XUiActions.clickAccountSwitcher(service, root, owner)
                     }
                 } else if (now >= navigationAt) {
                     navigationAt = now + 1_000L
-                    if (screen == XScreen.HOME) XUiActions.clickDrawer(service, root)
-                    else if (screen == XScreen.EXPLORE) XNavigator.clickExploreAccountMenu(service, root)
-                    else service.openDiscoveryHome()
+                    when (screen) {
+                        XScreen.ACCOUNT_SWITCHER -> if (!ownerSelected && XUiActions.clickExactHandle(service, root, owner)) {
+                            ownerSelected = true
+                            navigationAt = now + 1_200L
+                            mutable.value = mutable.value.copy(message = "@$owner seçildi; açık X hesabı doğrulanıyor.")
+                        } else if (ownerSelected) service.closeAccountSwitcher()
+                        XScreen.HOME -> XUiActions.clickDrawer(service, root)
+                        XScreen.EXPLORE -> XNavigator.clickExploreAccountMenu(service, root)
+                        else -> service.openDiscoveryHome()
+                    }
                 }
             }
             Step.SEARCH -> if (candidate != null) search(service, root, screen, now, candidate)
@@ -321,7 +330,11 @@ internal object XListTransfer {
         captureAfter = 0L
         pickerEvidence = ""
         val now = SystemClock.elapsedRealtime()
-        deadline = now + if (to == Step.SEARCH) 28_000L else 12_000L
+        deadline = now + when (to) {
+            Step.SEARCH -> 28_000L
+            Step.VERIFY_OWNER -> 20_000L
+            else -> 12_000L
+        }
         navigationAt = now + delay
         readyAt = now + delay
         service.requestAutomationTickExact(delay)
