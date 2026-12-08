@@ -348,7 +348,7 @@ internal object XListTransfer {
         deadline = now + when (to) {
             Step.SEARCH -> 28_000L
             Step.VERIFY_OWNER -> 20_000L
-            Step.CONFIRM -> 4_000L
+            Step.CONFIRM -> 1_500L
             else -> 12_000L
         }
         navigationAt = now + delay

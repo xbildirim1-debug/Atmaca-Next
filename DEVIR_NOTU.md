@@ -1,6 +1,6 @@
 Atmaca Next 28.16 · Üye sayacı ve TXT indirme
 
-- Liste seçicisinde dokunmadan önce üye sayısı okunur. Aynı satırda tik ve tam bir kişilik artış görülürse aday kaydedilir. Dört saniye içinde doğrulama olmazsa Atmaca’ya dönüş yapılır; aday havuzda kalır. Üyeler ekranına gidilmez.
+- Liste seçicisinde dokunmadan önce üye sayısı okunur. Aynı satırda tik ve tam bir kişilik artış görülürse aday kaydedilir. 1,5 saniye içinde doğrulama olmazsa Atmaca’ya dönüş yapılır; aday havuzda kalır. Üyeler ekranına gidilmez.
 - Havuzun bekleyen ve doğrulanan TXT dosyaları Android 10 ve üzeri cihazlarda İndirilenler’e yazılır. Doğrudan yazım başarısızsa kaydetme konumu seçilebilir. Doğrulanmış kayıt yoksa düğme bunu bildirir.
 - Android CI ve fiziksel X doğrulaması bekliyor.
 
