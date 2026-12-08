@@ -30,6 +30,12 @@ internal object XListTransfer {
     private var searchSubmitted = false
     private var resultAt = 0L
     private var tappedRow: Rect? = null
+    private data class PickerFrame(val window: Int, val candidate: String, val step: Step, val row: Rect)
+    private var visualFrame: PickerFrame? = null
+    private var visualMembership: Boolean? = null
+    private var capturePending = false
+    private var captureAfter = 0L
+    private var captureGeneration = 0L
     private val countPattern = Regex("""(?:^|[ ·,])(\d+)\s+(?:üye(?:ler)?|members?)(?:$|[ ·,])""")
 
     @Synchronized
@@ -120,7 +126,9 @@ internal object XListTransfer {
                     return
                 }
                 val matches = nodes.filter { labels(it).any { label -> matchesTitle(label, title) } }
-                    .mapNotNull(::clickableRow).distinct()
+                    .map { node ->
+                        clickableRow(node)?.takeIf { ListPickerCheckmark.indicatorArea(boundsOf(root), boundsOf(it)) != null } ?: node
+                    }.distinctBy(::boundsOf)
                 if (matches.size > 1) {
                     if (deadline - now < 9_000L)
                         finish(null, "Aynı adlı listeler görünüyor. X liste seçicisi açık bırakıldı.")
@@ -128,9 +136,10 @@ internal object XListTransfer {
                     return
                 }
                 val row = matches.singleOrNull()?.takeIf { step != Step.CONFIRM || boundsOf(it) == tappedRow }
-                if (row != null) {
-                    val checked = membership(row, title)
-                    if (checked == true && candidate != null) {
+                if (row != null && candidate != null) {
+                    val bounds = boundsOf(row)
+                    val checked = membership(row, title) ?: visualState(service, root, row, candidate, now)
+                    if (checked == true) {
                         val saved = confirmed(service) + candidate
                         if (!service.getSharedPreferences("x_list_transfer", 0).edit().putStringSet(listId, saved).commit()) {
                             finish(null, "Üyelik onaylandı. Yerel ilerleme kaydedilemedi.")
@@ -145,8 +154,10 @@ internal object XListTransfer {
                             finish(null, "Üyelik kaydedildi. Liste seçicisinden geri çıkılamadı.")
                         }
                     } else if (step == Step.PICKER && checked == false) {
-                        val bounds = boundsOf(row)
-                        if (GestureClick.clickNodeOnly(service, row)) {
+                        val clicked = GestureClick.clickNodeOnly(service, row) ||
+                            GestureClick.gestureTap(service, row)
+                        if (clicked) {
+                            OperationLog.i("LIST_TRANSFER", "@$candidate hedef liste satırına dokunuldu; tik bekleniyor.")
                             tappedRow = bounds
                             move(service, Step.CONFIRM, 400L)
                         }
@@ -168,6 +179,39 @@ internal object XListTransfer {
             }
         }
         if (isActive) service.requestAutomationTickExact(300L)
+    }
+
+    private fun visualState(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo,
+                            row: AccessibilityNodeInfo, candidate: String, now: Long): Boolean? {
+        if (android.os.Build.VERSION.SDK_INT < 30) return null
+        val viewport = boundsOf(root)
+        val bounds = boundsOf(row)
+        val area = ListPickerCheckmark.indicatorArea(viewport, bounds) ?: return null
+        val frame = PickerFrame(root.windowId, candidate, step, bounds)
+        if (visualFrame == frame && visualMembership != null && now <= captureAfter) return visualMembership
+        if (capturePending || now < captureAfter) return null
+        capturePending = true
+        val generation = ++captureGeneration
+        service.captureRegion(area) { bitmap ->
+            val result = runCatching {
+                bitmap?.let { image ->
+                    val pixels = IntArray(image.width * image.height)
+                    image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+                    ListPickerCheckmark.read(pixels, image.width, image.height, viewport.width())
+                }
+            }.getOrNull()
+            bitmap?.recycle()
+            synchronized(this) {
+                if (generation != captureGeneration) return@synchronized
+                capturePending = false
+                visualFrame = frame
+                visualMembership = result
+                if (result != null) OperationLog.i("LIST_TRANSFER", "@$candidate görsel liste tiki: ${if (result) "var" else "yok"}.")
+                captureAfter = SystemClock.elapsedRealtime() + 350L
+                if (isActive) service.requestAutomationTickExact(50L)
+            }
+        }
+        return null
     }
 
     private fun next(service: AtmacaAccessibilityService) {
@@ -233,6 +277,11 @@ internal object XListTransfer {
 
     private fun move(service: AtmacaAccessibilityService, to: Step, delay: Long) {
         step = to
+        captureGeneration++
+        capturePending = false
+        visualFrame = null
+        visualMembership = null
+        captureAfter = 0L
         val now = SystemClock.elapsedRealtime()
         deadline = now + if (to == Step.SEARCH) 20_000L else 12_000L
         navigationAt = now + delay
@@ -241,6 +290,8 @@ internal object XListTransfer {
     }
 
     private fun finish(service: AtmacaAccessibilityService?, message: String) {
+        captureGeneration++
+        capturePending = false
         mutable.value = mutable.value.copy(active = false, message = message)
         OperationLog.i("LIST_TRANSFER", message)
         service?.launchAtmaca()

@@ -1,3 +1,9 @@
+Atmaca Next 28.08 · X listesi seçicisinde üyelik tiki
+
+12:32 cihaz kaydında arama ve aday profili geçti; liste seçicisindeki üyelik durumu okunamadı. Aynı satırdaki erişilebilirlik kanıtı önceliklidir. X tik durumunu sunmazsa yalnız doğrulanmış satırın sağındaki tik alanı, güncel X penceresinde okunur. Boş alanla işaretli daire ayırt edilir; dokunma sonrası tik yeniden doğrulanmadan aday ilerlemez. Fiziksel Android/X testi bekliyor.
+
+Android CI: https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/48031039394. APK kaynak commit’i 90bb60a8280cb68f504e9f7850f4e9c002b27c1a. 1165 test geçti, lint 0 hata. APK SHA-256: 764d31b53799d2a58da8fe5dea76351ac536fa9e43c739a6ba64acb9bd73e323. 28.07 ile aynı imza doğrulandı. APK ve tam paket sohbetten teslim edilir. Kaynak ve testler PR #51’de.
+
 Atmaca Next 28.07 · Liste aktarımında doğrudan aday arama
 
 12:07 cihaz günlüğünde hesap doğrulandıktan sonra liste bağlantısı açıldı ve arama başlamadan Atmaca’ya dönüldü. Başlangıçtaki liste sayfası ve üye sayısı kontrolü kaldırıldı. Hesap menüsü kapatılınca aday araması başlar. Tek eşleşen hedef satırı ve üyelik tiki seçicide doğrulanır. Birden çok aynı adlı satır görünürse X açık bırakılır. Canlı cihaz testi bekliyor.
