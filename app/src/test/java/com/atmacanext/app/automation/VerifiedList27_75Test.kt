@@ -152,6 +152,19 @@ class VerifiedList27_75Test {
         assertEquals(Action.WAIT, paging.decide(empty, null, 7500))
         assertEquals(Action.END, paging.decide(empty, null, 9000))
     }
+    @Test fun memberPagingRetriesStationaryViewportAndWaitsForLoading() {
+        val paging = VerifiedListPaging(allowAmbiguousScroll = true)
+        val ambiguous = frame(handle("one", 350), pill("Takip et", 970))
+        assertTrue(ambiguous.unresolved)
+        assertEquals(Action.SCROLL, paging.decide(ambiguous, null, 0))
+        paging.dispatched(ambiguous.signature, 0)
+        assertEquals(Action.SCROLL, paging.decide(ambiguous, null, settled))
+        assertTrue(paging.retryingStationaryPage)
+        paging.dispatched(ambiguous.signature, settled)
+        assertEquals(Action.PAUSE, paging.decide(ambiguous, null, settled * 2))
+        val loading = frame(handle("one", 350), node("Yükleniyor…", 70, 600, 400, 680))
+        assertEquals(Action.WAIT, paging.decide(loading, null, settled * 3))
+    }
     @Test fun readableTargetsAndHealthUseSameOwnerAcrossAccountTasks() {
         val follow = read("same", "Following")
         val available = read("same", "Takip et")

@@ -20,6 +20,18 @@ object ListGesture {
     fun steady(service: AccessibilityService, root: AccessibilityNodeInfo?, forward: Boolean): Boolean =
         swipe(service, root, forward = forward)
 
+    internal fun membersForward(service: AccessibilityService, root: AccessibilityNodeInfo?,
+                                headerBottom: Int, alternate: Boolean): Boolean {
+        val bounds = root?.let { visibleViewport(service, it) } ?: return false
+        val top = maxOf(bounds.top, headerBottom)
+        val height = bounds.bottom - top
+        if (height < 48) return false
+        val x = bounds.left + bounds.width() * if (alternate) .40f else .22f
+        return heldDrag(service, x, top + height * .80f, top + height * .34f, 320L, 90L) { completed ->
+            OperationLog.i("MEMBER_SCROLL", "dikey hareket tamam=$completed alternatif=$alternate")
+        }
+    }
+
     /** Short, slow drag inside the post, clear of the fixed reply composer and bottom navigation. */
     internal fun postStep(service: AccessibilityService, root: AccessibilityNodeInfo?, nodes: List<NodeSnapshot>, backward: Boolean, alternate: Boolean, finished: (Boolean) -> Unit): Boolean {
         if (root == null) return false

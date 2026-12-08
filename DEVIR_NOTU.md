@@ -1,3 +1,9 @@
+Atmaca Next 28.12 · Üye listesi kaydırması ve liste adı
+
+- Liste adındaki boşluklar yazarken korunur. Alan başındaki ve sonundaki boşluklar kayıtta temizlenir.
+- Üyeler ekranında başlığın altında kontrollü dikey hareket uygulanır. Aynı ekran görülürse farklı konumda ikinci dikey hareket denenir; hareket gönderilemezse satır kapsayıcısının kaydırma eylemi kullanılır. Düğmesi eşleştirilemeyen görünür satırlar varsa kontrollü tarama sürer; yükleme sırasında beklenir.
+- CI ve fiziksel cihaz doğrulaması bekliyor.
+
 Atmaca Next 28.11 · Yetkili hesap ve liste adı
 
 - 13:54 videosundaki X yolu: hesap menüsü → Listeler → Listelerin → X Premium → Üyeler. Yeni görev liste adı saklar, aynı adlı görünür birden çok satır varsa işlem yapmaz. 28.10 bağlantılı görevler düzenlenip liste adı girilerek dönüştürülebilir; eski profil takipleri korunur.

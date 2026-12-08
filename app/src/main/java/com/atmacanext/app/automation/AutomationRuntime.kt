@@ -282,6 +282,7 @@ object AutomationController {
     private var verifiedFollowingObservedAt = 0L
     private var verifiedFollowingStableAt = 0L
     private val verifiedPaging = VerifiedListPaging()
+    private val memberPaging = VerifiedListPaging(allowAmbiguousScroll = true)
     private var followHealth = VerifiedFollowHealth()
     private var knownVerifiedFollows: Set<String>? = null
     private var cycleStartProgress = 0
@@ -2389,7 +2390,7 @@ object AutomationController {
         }
         val own = XIdentityDetector.normalizeUsername(current.username.orEmpty())
         val row = frame.target(own, processedHandles, skippedHandles)
-        when (verifiedPaging.decide(frame, row, now)) {
+        when (memberPaging.decide(frame, row, now)) {
             VerifiedListPaging.Action.TAP -> {
                 val target = requireNotNull(row)
                 if (!GestureClick.gestureTapAt(service, target.bounds.exactCenterX(), target.bounds.exactCenterY())) {
@@ -2407,12 +2408,15 @@ object AutomationController {
             VerifiedListPaging.Action.PAUSE -> pause("Üye satırları okunamadı. İlerleme korundu.")
             VerifiedListPaging.Action.END -> finishCycleOrTask(service, "X listesinde takip edilecek üye kalmadı")
             VerifiedListPaging.Action.SCROLL -> {
-                if (ListViewportController.tryScrollUserRowsForward(root) == ScrollAttemptResult.SCROLLED ||
-                    ListGesture.steady(service, root, true)) {
-                    verifiedPaging.dispatched(frame.signature, now)
+                val alternate = memberPaging.retryingStationaryPage
+                val accepted = ListGesture.membersForward(service, root, header.bounds.bottom, alternate) ||
+                    ListViewportController.tryScrollUserRowsForward(root) == ScrollAttemptResult.SCROLLED
+                OperationLog.i("MEMBER_SCROLL", "görünen=${frame.handles.size} kabul=$accepted alternatif=$alternate")
+                if (accepted) {
+                    memberPaging.dispatched(frame.signature, now)
                     nextActionNotBefore = now + VerifiedListPaging.SETTLE_MS
                     service.requestAutomationTickExact(VerifiedListPaging.SETTLE_MS)
-                } else if (verifiedPaging.failedDispatch(now)) {
+                } else if (memberPaging.failedDispatch(now)) {
                     pause("X üye listesi kaydırılamadı. İlerleme korundu.")
                 } else service.requestAutomationTickExact(500L)
             }
@@ -4262,6 +4266,7 @@ object AutomationController {
 
     private fun moveStage(stage: XFlowStage, message: String) {
         verifiedPaging.reset()
+        memberPaging.reset()
         discoveryPageGeneration++; discoveryPagination.reset(); discoveryPageResult = null
         stageStartedAt = System.currentTimeMillis()
         stageAttempts = 0
