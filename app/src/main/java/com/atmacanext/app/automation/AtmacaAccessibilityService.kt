@@ -577,7 +577,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
 
     /** Crops the account photo out of the current screen. Never blocks the scan if it fails. */
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
-    fun captureRegion(bounds: android.graphics.Rect, onDone: (android.graphics.Bitmap?) -> Unit) {
+    fun captureRegion(bounds: android.graphics.Rect, screenCoordinates: Boolean = false, onDone: (android.graphics.Bitmap?) -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             onDone(null)
             return
@@ -586,7 +586,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         val started = runCatching {
             takeScreenshot(android.view.Display.DEFAULT_DISPLAY, executor, object : TakeScreenshotCallback {
                 override fun onSuccess(screenshot: ScreenshotResult) {
-                    val bitmap = runCatching { cropScreenshot(screenshot, bounds) }.getOrNull()
+                    val bitmap = runCatching { cropScreenshot(screenshot, bounds, screenCoordinates) }.getOrNull()
                     mainHandler.post { onDone(bitmap) }
                     executor.shutdown()
                 }
@@ -603,7 +603,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
-    private fun cropScreenshot(screenshot: ScreenshotResult, bounds: android.graphics.Rect): android.graphics.Bitmap? {
+    private fun cropScreenshot(screenshot: ScreenshotResult, bounds: android.graphics.Rect, screenCoordinates: Boolean = false): android.graphics.Bitmap? {
         val buffer = screenshot.hardwareBuffer
         val hardware = android.graphics.Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace) ?: run {
             buffer.close()
@@ -612,7 +612,13 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         val software = hardware.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
         hardware.recycle()
         buffer.close()
-        return cropBitmap(software, bounds)?.also { if (it !== software) software.recycle() }
+        val crop = if (screenCoordinates) {
+            if (android.graphics.Rect(0, 0, software.width, software.height).contains(bounds))
+                android.graphics.Bitmap.createBitmap(software, bounds.left, bounds.top, bounds.width(), bounds.height())
+            else null
+        } else cropBitmap(software, bounds)
+        if (crop !== software) software.recycle()
+        return crop
     }
 
     fun closeAccountScanDetail(): Boolean {
