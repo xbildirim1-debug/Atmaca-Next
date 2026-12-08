@@ -1,12 +1,18 @@
 package com.atmacanext.app.data.report
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Shader
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import com.atmacanext.app.core.AppServices
+import com.atmacanext.app.data.settings.AccountAvatarStore
 import com.atmacanext.app.data.settings.AccountGoals
 import com.atmacanext.app.data.settings.ActivityStats
 import com.atmacanext.app.data.settings.GoalMetric
@@ -25,6 +31,10 @@ internal object AccountPdf {
     private val teal = Color.rgb(0, 109, 101)
     private val soft = Color.rgb(232, 246, 243)
     private val pale = Color.rgb(241, 246, 250)
+    private val mint = Color.rgb(113, 238, 207)
+    private val headerShade = Color.rgb(26, 54, 72)
+    private val rule = Color.rgb(216, 228, 235)
+    private val negative = Color.rgb(162, 50, 49)
     private val muted = Color.rgb(68, 87, 107)
     private val tr = Locale.forLanguageTag("tr-TR")
 
@@ -41,17 +51,26 @@ internal object AccountPdf {
         val goals = accounts.associate { account ->
             account.id to AccountGoals.read(context, account.id, GoalMetric.FOLLOWERS)
         }
+        val avatars = accounts.associate { account ->
+            val file = AccountAvatarStore.file(context, account.username)
+            account.id to BitmapFactory.decodeFile(file.absolutePath)
+        }
         val document = PdfDocument()
         try {
-            fun page(number: Int, title: String, subtitle: String, body: Sheet.() -> Unit) {
+            fun page(number: Int, title: String, subtitle: String, identity: String? = null,
+                     photo: Bitmap? = null, body: Sheet.() -> Unit) {
                 val page = document.startPage(PdfDocument.PageInfo.Builder(WIDTH, HEIGHT, number).create())
                 try {
                     Sheet(page.canvas).apply {
                         box(0f, 0f, WIDTH.toFloat(), 148f, ink, 0f)
-                        text("ATMACA NEXT", 38f, 39f, 12f, Color.WHITE, true)
-                        text(title, 38f, 87f, 30f, Color.WHITE, true)
-                        text(subtitle, 38f, 119f, 11f, Color.WHITE)
+                        box(0f, 148f, WIDTH.toFloat(), 151f, mint, 0f)
+                        text("ATMACA NEXT", 38f, 37f, 11f, mint, true)
+                        if (identity != null) avatar(photo, identity, 74f, 94f, 30f, headerShade, mint)
+                        val headingX = if (identity == null) 38f else 120f
+                        text(title, headingX, 88f, 29f, Color.WHITE, true)
+                        text(subtitle, headingX, 113f, 12f, Color.WHITE)
                         body()
+                        box(38f, 778f, 557f, 779f, rule, 0f)
                         text("Veri kaynağı  ·  Son kayıtlı X taramaları ve Atmaca işlem kayıtları", 38f, 799f, 9f, muted)
                         text("$date  •  $number / ${accounts.size + 1}", 38f, 817f, 9f, muted)
                     }
@@ -63,25 +82,39 @@ internal object AccountPdf {
                 metric("${accounts.size}", "Kayıtlı hesap", 38f, 174f)
                 metric("${accounts.count { it.active }}", "Aktif hesap", 213f, 174f)
                 metric("${history.values.sumOf { it.size }}", "Kayıtlı tamamlanan görev", 388f, 174f)
-                text("Hesap", 48f, 289f, 11f, muted, true)
-                text("Takipçi", 271f, 289f, 11f, muted, true)
-                text("Takip edilen", 366f, 289f, 11f, muted, true)
-                text("Haftalık net", 472f, 289f, 11f, muted, true)
+                text("Hesap karşılaştırması", 38f, 272f, 17f, ink, true)
+                box(38f, 286f, 557f, 313f, ink)
+                text("Hesap", 52f, 304f, 10f, Color.WHITE, true)
+                text("Takipçi", 271f, 304f, 10f, Color.WHITE, true)
+                text("Takip edilen", 366f, 304f, 10f, Color.WHITE, true)
+                text("Haftalık net", 472f, 304f, 10f, Color.WHITE, true)
                 accounts.forEachIndexed { index, account ->
-                    val y = 304f + index * 40
-                    box(38f, y, 557f, y + 33f, if (index % 2 == 0) pale else soft)
-                    text(account.username, 48f, y + 21f, 12f, ink, true)
-                    text(account.followers.ifBlank { "—" }, 271f, y + 21f, 12f)
-                    text(account.following.ifBlank { "—" }, 366f, y + 21f, 12f)
-                    text(progress[account.username]?.get(GoalPeriod.WEEK)?.followers?.toString() ?: "—",
-                        472f, y + 21f, 12f, teal, true)
+                    val y = 320f + index * 44f
+                    box(38f, y, 557f, y + 40f, if (index % 2 == 0) pale else soft)
+                    avatar(avatars[account.id], account.username, 61f, y + 20f, 14f, Color.WHITE, teal)
+                    val name = account.displayName.ifBlank { account.username }
+                    text(name, 84f, y + 17f, 11f, ink, true, 172f)
+                    text(account.username, 84f, y + 31f, 9f, muted, limit = 172f)
+                    text(account.followers.ifBlank { "—" }, 271f, y + 25f, 12f, limit = 86f)
+                    text(account.following.ifBlank { "—" }, 366f, y + 25f, 12f, limit = 96f)
+                    val net = progress[account.username]?.get(GoalPeriod.WEEK)?.followers
+                    val netLabel = when {
+                        net == null -> "—"
+                        net > 0 -> "+$net"
+                        else -> net.toString()
+                    }
+                    text(netLabel, 472f, y + 25f, 12f,
+                        when { net == null || net == 0L -> muted; net > 0 -> teal; else -> negative }, true)
                 }
             }
             accounts.forEachIndexed { index, account ->
                 val list = pool.getValue(account.id)
                 val records = history.getValue(account.id)
                 val targets = goals.getValue(account.id)
-                page(index + 2, account.username, account.displayName.ifBlank { "Hesap ayrıntıları" }) {
+                val name = account.displayName.ifBlank { account.username }
+                val status = if (account.active) "Aktif hesap" else "Pasif hesap"
+                val subtitle = if (name == account.username) status else "${account.username}  ·  $status"
+                page(index + 2, name, subtitle, account.username, avatars[account.id]) {
                     metric(account.followers.ifBlank { "—" }, "Takipçi", 38f, 174f)
                     metric(account.following.ifBlank { "—" }, "Takip edilen", 213f, 174f)
                     metric(records.size.toString(), "Kayıtlı tamamlanan görev", 388f, 174f)
@@ -121,6 +154,7 @@ internal object AccountPdf {
             document.writeTo(output)
         } finally {
             document.close()
+            avatars.values.forEach { it?.recycle() }
         }
     }
 
@@ -140,6 +174,33 @@ internal object AccountPdf {
             val end = paint.breakText(value, true, limit - size, null)
             val fitted = if (end == value.length) value else value.take(end) + "…"
             canvas.drawText(fitted, x, y, paint)
+        }
+
+        fun avatar(bitmap: Bitmap?, handle: String, x: Float, y: Float, radius: Float, fill: Int, accent: Int) {
+            paint.color = accent
+            canvas.drawCircle(x, y, radius + 1.5f, paint)
+            if (bitmap == null) {
+                paint.color = fill
+                canvas.drawCircle(x, y, radius, paint)
+                val initial = handle.removePrefix("@").firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+                paint.textSize = radius * .88f
+                paint.typeface = Typeface.DEFAULT_BOLD
+                text(initial, x - paint.measureText(initial) / 2f, y + radius * .31f, radius * .88f, accent, true)
+                return
+            }
+            val scale = radius * 2 / minOf(bitmap.width, bitmap.height)
+            val matrix = Matrix().apply {
+                setScale(scale, scale)
+                postTranslate(x - bitmap.width * scale / 2, y - bitmap.height * scale / 2)
+            }
+            paint.color = Color.WHITE
+            paint.isFilterBitmap = true
+            paint.shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(matrix) }
+            try {
+                canvas.drawCircle(x, y, radius, paint)
+            } finally {
+                paint.shader = null
+            }
         }
 
         fun metric(value: String, label: String, x: Float, top: Float) {

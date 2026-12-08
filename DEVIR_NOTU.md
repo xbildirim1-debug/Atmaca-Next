@@ -1,3 +1,9 @@
+Atmaca Next 28.14 · Profil fotoğraflı hesap raporu
+
+- PDF özetinde her hesabın kayıtlı X profil fotoğrafı, görünen adı ve kullanıcı adı yer alır. Hesap ayrıntılarında büyük fotoğraf, hesap durumu ve güncellenen başlık düzeni bulunur.
+- Fotoğraf kaydı yoksa hesap baş harfi kullanılır. Rapor hesabın taramada alınmış görselini kullanır. Haftalık net değişim özet tablosunda artı ve eksi olarak renkli gösterilir.
+- Android CI ve fiziksel PDF görüntüleme doğrulaması bekliyor.
+
 Atmaca Next 28.13 · Dosyadan aday ekleme ve hesap PDF raporu
 
 - Havuz, TXT kullanıcı adları ve X profil bağlantıları ile CSV ve TSV dosyalarındaki kullanıcı adı sütunlarını okur. Adaylar dosya sırasıyla bekleyenler listesine eklenir. Tekrarlar ve önceden doğrulanan aktarımlar mevcut kurallarla elenir.
