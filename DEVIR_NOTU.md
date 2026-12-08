@@ -2,6 +2,8 @@ Atmaca Next 28.09 · Bekleyen arama ve mevcut liste tiki
 
 12:45 videosunda hedef X Premium satırı zaten tikliydi. Atmaca, tik alanını tam ekran piksel koordinatlarıyla okur, doğrulanmış üyelikte yeniden tıklamadan aramaya döner. Arama önerilerine yedi saniye tanınır; profil geçişi gecikirse aynı arama sonucuna en fazla bir kez daha dokunulur. Canlı cihaz doğrulaması bekliyor.
 
+Android CI: https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/48033441481. APK kaynak commit’i 4279667507633b56699e1aa409cb2d1d954c127a. 1166 test geçti, lint 0 hata. APK SHA-256: 046671764792435fa6910d324c2ad87b756e9f75d7514f26fc7a25ccb361f79e. 28.08 ile aynı imza doğrulandı. APK ve tam paket sohbetten teslim edilir. Kaynak ve testler PR #52’de.
+
 Atmaca Next 28.08 · X listesi seçicisinde üyelik tiki
 
 12:32 cihaz kaydında arama ve aday profili geçti; liste seçicisindeki üyelik durumu okunamadı. Aynı satırdaki erişilebilirlik kanıtı önceliklidir. X tik durumunu sunmazsa yalnız doğrulanmış satırın sağındaki tik alanı, güncel X penceresinde okunur. Boş alanla işaretli daire ayırt edilir; dokunma sonrası tik yeniden doğrulanmadan aday ilerlemez. Fiziksel Android/X testi bekliyor.
