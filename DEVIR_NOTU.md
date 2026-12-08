@@ -1,3 +1,7 @@
+Atmaca Next 28.09 · Bekleyen arama ve mevcut liste tiki
+
+12:45 videosunda hedef X Premium satırı zaten tikliydi. Atmaca, tik alanını tam ekran piksel koordinatlarıyla okur, doğrulanmış üyelikte yeniden tıklamadan aramaya döner. Arama önerilerine yedi saniye tanınır; profil geçişi gecikirse aynı arama sonucuna en fazla bir kez daha dokunulur. Canlı cihaz doğrulaması bekliyor.
+
 Atmaca Next 28.08 · X listesi seçicisinde üyelik tiki
 
 12:32 cihaz kaydında arama ve aday profili geçti; liste seçicisindeki üyelik durumu okunamadı. Aynı satırdaki erişilebilirlik kanıtı önceliklidir. X tik durumunu sunmazsa yalnız doğrulanmış satırın sağındaki tik alanı, güncel X penceresinde okunur. Boş alanla işaretli daire ayırt edilir; dokunma sonrası tik yeniden doğrulanmadan aday ilerlemez. Fiziksel Android/X testi bekliyor.

@@ -28,6 +28,8 @@ internal object XListTransfer {
     private var searchStep = 0
     private var resultAttempts = 0
     private var searchSubmitted = false
+    private var queryWrittenAt = 0L
+    private var pickerEvidence = ""
     private var resultAt = 0L
     private var tappedRow: Rect? = null
     private data class PickerFrame(val window: Int, val candidate: String, val step: Step, val row: Rect)
@@ -122,6 +124,7 @@ internal object XListTransfer {
             }
             Step.PICKER, Step.CONFIRM -> {
                 if (nodes.none { labels(it).any(::pickerText) }) {
+                    reportPickerEvidence("liste seçicisi başlığı bekleniyor")
                     service.requestAutomationTickExact(300L)
                     return
                 }
@@ -139,6 +142,7 @@ internal object XListTransfer {
                 if (row != null && candidate != null) {
                     val bounds = boundsOf(row)
                     val checked = membership(row, title) ?: visualState(service, root, row, candidate, now)
+                    reportPickerEvidence("satır=${bounds.toShortString()} üyelik=$checked")
                     if (checked == true) {
                         val saved = confirmed(service) + candidate
                         if (!service.getSharedPreferences("x_list_transfer", 0).edit().putStringSet(listId, saved).commit()) {
@@ -162,14 +166,15 @@ internal object XListTransfer {
                             move(service, Step.CONFIRM, 400L)
                         }
                     }
-                }
+                } else reportPickerEvidence("liste satırı eşleşmedi; görünür eşleşme=${matches.size}")
             }
             Step.BACK -> if (nodes.none { labels(it).any(::pickerText) } && screen == XScreen.PROFILE) {
                 move(service, Step.RETURN_SEARCH, 300L)
             }
             Step.RETURN_SEARCH -> {
                 val snapshots = AccessibilityTree.snapshots(root)
-                if (screen in setOf(XScreen.EXPLORE, XScreen.HOME) || DiscoverySearchSelector.searchField(snapshots) != null) {
+                if (screen in setOf(XScreen.EXPLORE, XScreen.HOME) ||
+                    DiscoverySearchSelector.searchField(snapshots) != null || searchResultEntry(snapshots) != null) {
                     pending.removeFirstOrNull()
                     next(service)
                 } else if (screen == XScreen.PROFILE && now >= navigationAt) {
@@ -192,7 +197,7 @@ internal object XListTransfer {
         if (capturePending || now < captureAfter) return null
         capturePending = true
         val generation = ++captureGeneration
-        service.captureRegion(area) { bitmap ->
+        service.captureRegion(area, screenCoordinates = true) { bitmap ->
             val result = runCatching {
                 bitmap?.let { image ->
                     val pixels = IntArray(image.width * image.height)
@@ -206,7 +211,7 @@ internal object XListTransfer {
                 capturePending = false
                 visualFrame = frame
                 visualMembership = result
-                if (result != null) OperationLog.i("LIST_TRANSFER", "@$candidate görsel liste tiki: ${if (result) "var" else "yok"}.")
+                if (result != null) OperationLog.i("LIST_TRANSFER", "@$candidate sağdaki tik=$result")
                 captureAfter = SystemClock.elapsedRealtime() + 350L
                 if (isActive) service.requestAutomationTickExact(50L)
             }
@@ -228,6 +233,7 @@ internal object XListTransfer {
         resultAttempts = 0
         searchSubmitted = false
         resultAt = 0L
+        queryWrittenAt = 0L
         tappedRow = null
         move(service, Step.SEARCH, 500L)
     }
@@ -249,30 +255,60 @@ internal object XListTransfer {
         val query = "@$target"
         val queryMatches = field?.let { snapshots[it].text?.trim().equals(query, ignoreCase = true) } == true
         when (searchStep) {
-            0 -> if (field != null || screen == XScreen.EXPLORE) searchStep = 1
+            0 -> if (field != null || screen == XScreen.EXPLORE || searchResultEntry(snapshots) != null) searchStep = 1
                 else if (screen == XScreen.HOME) DiscoverySearchSelector.searchTab(snapshots)?.let {
                     if (GestureClick.gestureTap(service, nodes[it])) searchStep = 1
                 }
             1 -> if (field != null) {
-                if (service.performPostSearch(nodes[field], LinkedPostSearch.Action.WRITE, query)) searchStep = 2
-            } else DiscoverySearchSelector.searchEntry(snapshots)?.let { GestureClick.gestureTap(service, nodes[it]) }
+                if (service.performPostSearch(nodes[field], LinkedPostSearch.Action.WRITE, query)) {
+                    queryWrittenAt = now
+                    searchStep = 2
+                }
+            } else (searchResultEntry(snapshots) ?: DiscoverySearchSelector.searchEntry(snapshots))
+                ?.let { GestureClick.gestureTap(service, nodes[it]) }
             2 -> if (field != null && queryMatches) {
                 val people = if (searchSubmitted) DiscoverySearchSelector.peopleTab(snapshots) else null
                 if (people != null && !snapshots[people].selected) GestureClick.gestureTap(service, nodes[people])
                 else {
                     val result = DiscoverySearchSelector.result(snapshots, target, field)
+                        ?: snapshots.indices.firstOrNull { index ->
+                            val node = snapshots[index]
+                            node.visible && node.enabled && !node.editable && !node.bounds.isEmpty &&
+                                node.bounds.top >= snapshots[field].bounds.bottom && labels(nodes[index]).any { suggestion ->
+                                    suggestion in setOf("git: $query", "git: ${query.drop(1)}", "go to $query", "go to: $query")
+                                }
+                        }
                     if (result != null && GestureClick.gestureTap(service, nodes[result])) {
                         resultAttempts++
                         resultAt = now
                         searchStep = 3
-                    } else if (!searchSubmitted && deadline - now < 15_000L) {
+                    } else if (!searchSubmitted && now - queryWrittenAt >= 7_000L) {
                         searchSubmitted = service.performPostSearch(nodes[field], LinkedPostSearch.Action.SUBMIT, query)
                     }
                 }
             }
-            3 -> if (DiscoverySearchRecovery.decide(now - resultAt, resultAttempts, queryMatches) == SearchRecovery.RETRY_RESULT) searchStep = 2
+            3 -> if (queryStillWaiting(now, resultAt, resultAttempts, queryMatches)) searchStep = 2
         }
         readyAt = now + 500L
+    }
+
+    private fun searchResultEntry(nodes: List<NodeSnapshot>): Int? {
+        val tab = DiscoverySearchSelector.peopleTab(nodes) ?: return null
+        val queryPattern = Regex("@[a-zA-Z0-9_]{1,15}")
+        return nodes.indices.firstOrNull { index ->
+            val node = nodes[index]
+            node.visible && node.enabled && !node.bounds.isEmpty && node.bounds.bottom <= nodes[tab].bounds.top &&
+                listOfNotNull(node.text, node.contentDescription).any { queryPattern.matches(it.trim()) }
+        }
+    }
+
+    internal fun queryStillWaiting(now: Long, tappedAt: Long, attempts: Int, sameQueryVisible: Boolean): Boolean =
+        sameQueryVisible && attempts == 1 && now - tappedAt >= 5_000L
+
+    private fun reportPickerEvidence(message: String) {
+        if (pickerEvidence == message) return
+        pickerEvidence = message
+        OperationLog.i("LIST_TRANSFER", message)
     }
 
     private fun move(service: AtmacaAccessibilityService, to: Step, delay: Long) {
@@ -282,8 +318,9 @@ internal object XListTransfer {
         visualFrame = null
         visualMembership = null
         captureAfter = 0L
+        pickerEvidence = ""
         val now = SystemClock.elapsedRealtime()
-        deadline = now + if (to == Step.SEARCH) 20_000L else 12_000L
+        deadline = now + if (to == Step.SEARCH) 28_000L else 12_000L
         navigationAt = now + delay
         readyAt = now + delay
         service.requestAutomationTickExact(delay)
@@ -316,7 +353,10 @@ internal object XListTransfer {
             .distinct().singleOrNull()
 
     internal fun matchesTitle(label: String, expected: String): Boolean =
-        label == expected || (label.startsWith("$expected ·") && countOf(listOf(label.removePrefix(expected))) != null)
+        label == expected || label.removePrefix(expected).takeIf { it != label }?.trimStart()?.let { suffix ->
+            suffix.firstOrNull() in setOf('·', '•', ',') &&
+                countOf(listOf(suffix.replace('•', '·'))) != null
+        } == true
 
     private fun clickableRow(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         var anchor = node

@@ -10,9 +10,10 @@ internal object ListPickerCheckmark {
         val fullRow = row.width() >= width * 0.75
         val height = row.height()
         if (fullRow && height !in (width * 0.085).toInt()..(width * 0.24).toInt()) return null
-        if (!fullRow && (row.left > viewport.left + width * 0.5 || height > width * 0.075)) return null
-        val center = if (fullRow) row.centerY() else row.bottom + (width * 0.012).toInt()
-        val padding = (width * 0.041).toInt()
+        if (!fullRow && (row.left > viewport.left + width * 0.5 || height > width * 0.18)) return null
+        val center = if (fullRow || height > width * 0.075) row.centerY()
+            else row.bottom + (width * 0.012).toInt()
+        val padding = (width * 0.057).toInt()
         return Rect(viewport.left + (width * 0.845).toInt(), center - padding,
             viewport.left + (width * 0.97).toInt(), center + padding)
             .takeIf { viewport.contains(it) && !it.isEmpty }
