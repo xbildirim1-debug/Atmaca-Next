@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal object XListTransfer {
     data class State(val active: Boolean = false, val message: String = "",
                      val completed: Set<String> = emptySet(), val unreachable: Set<String> = emptySet())
-    private enum class Step { VERIFY_OWNER, SEARCH, MENU, PICKER, CONFIRM, RETURN_SEARCH, AUDIT_HOME, AUDIT_LISTS, AUDIT_DETAIL, AUDIT_MEMBERS, AUDIT_RETURN }
+    private enum class Step { VERIFY_OWNER, SEARCH, MENU, PICKER, CONFIRM, RETURN_SEARCH, BACK }
     private val mutable = MutableStateFlow(State())
     val state = mutable.asStateFlow()
     val isActive get() = mutable.value.active
@@ -25,9 +25,8 @@ internal object XListTransfer {
     private var pending = ArrayDeque<String>()
     private var navigationAt = 0L
     private var ownerSelected = false
-    private var auditSignature: List<String> = emptyList()
-    private var auditStationary = 0
-    private var ownSectionSeen = false
+    private var countBeforeTap: Int? = null
+    private var lastPickerCount: Int? = null
     private var searchStep = 0
     private var resultAttempts = 0
     private var searchSubmitted = false
@@ -85,13 +84,11 @@ internal object XListTransfer {
             }
             val detail = when (step) {
                 Step.PICKER -> "Hedef liste satırı veya üyelik durumu okunamadı."
-                Step.CONFIRM -> "Listeye dokunuldu, ancak üyelik tiki doğrulanamadı."
+                Step.CONFIRM -> "Üye sayısı artışı doğrulanamadı (${countBeforeTap ?: "—"} → ${lastPickerCount ?: "—"}). Aktarım durdu."
                 Step.VERIFY_OWNER -> "X’te liste sahibinin açık oturumu doğrulanamadı."
-                Step.AUDIT_HOME, Step.AUDIT_LISTS, Step.AUDIT_DETAIL, Step.AUDIT_MEMBERS ->
-                    "Üyeler ekranında üyelik doğrulanamadı. Aktarım durdu; aday havuzda kaldı."
                 else -> "X ekranı doğrulanamadı (${step.name})."
             }
-            finish(if (step in setOf(Step.PICKER, Step.CONFIRM)) null else service, "$detail Bekleyen aday: ${candidate?.let { "@$it" } ?: "—"}.")
+            finish(service, "$detail Bekleyen aday: ${candidate?.let { "@$it" } ?: "—"}.")
             return
         }
         if (root == null || now < readyAt) {
@@ -150,38 +147,52 @@ internal object XListTransfer {
                     }.distinctBy(::boundsOf)
                 if (matches.size > 1) {
                     if (deadline - now < 9_000L)
-                        finish(null, "Aynı adlı listeler görünüyor. X liste seçicisi açık bırakıldı.")
+                        finish(service, "Aynı adlı birden fazla liste görünüyor. Aktarım durdu.")
                     else service.requestAutomationTickExact(300L)
                     return
                 }
                 val row = matches.singleOrNull()?.takeIf { step != Step.CONFIRM || boundsOf(it) == tappedRow }
                 if (row != null && candidate != null) {
                     val bounds = boundsOf(row)
+                    val count = countOf(AccessibilityTree.nodes(row, maxNodes = 24)
+                        .filter { it.isVisibleToUser }.flatMap(::labels))
+                    lastPickerCount = count
+                    if (step == Step.CONFIRM && !singleAddition(countBeforeTap, count)) {
+                        reportPickerEvidence("üye sayısı ${countBeforeTap ?: "—"} → ${count ?: "—"}")
+                        if (count != null && countBeforeTap?.let { count != it } == true) {
+                            finish(service, "Üye sayısı beklenenden farklı değişti ($countBeforeTap → $count). @$candidate havuzda kaldı.")
+                        } else service.requestAutomationTickExact(450L)
+                        return
+                    }
                     val checked = membership(row, title) ?: visualState(service, root, row, candidate, now)
-                    reportPickerEvidence("satır=${bounds.toShortString()} üyelik=$checked")
-                    if (checked == true) {
-                        mutable.value = mutable.value.copy(
-                            message = "@$candidate tikli görünüyor; Üyeler ekranında doğrulanıyor.",
-                        )
-                        auditSignature = emptyList()
-                        auditStationary = 0
-                        ownSectionSeen = false
-                        if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) {
-                            move(service, Step.AUDIT_HOME, 650L)
-                        } else finish(null, "Liste seçicisi kapanmadı. @$candidate havuzda kaldı.")
-                    } else if (step == Step.PICKER && checked == false) {
-                        val clicked = GestureClick.clickNodeOnly(service, row) ||
-                            GestureClick.gestureTap(service, row)
-                        if (clicked) {
-                            OperationLog.i("LIST_TRANSFER", "@$candidate hedef liste satırına dokunuldu; tik bekleniyor.")
+                    reportPickerEvidence("satır=${bounds.toShortString()} üyelik=$checked üye=$count")
+                    if (step == Step.PICKER && checked == true) {
+                        finish(service, "@$candidate zaten tikli görünüyor. Bu denemede üye artışı doğrulanmadı; aday havuzda kaldı.")
+                    } else if (step == Step.PICKER && checked == false && count != null) {
+                        if (GestureClick.clickNodeOnly(service, row)) {
+                            countBeforeTap = count
                             tappedRow = bounds
-                            move(service, Step.CONFIRM, 400L)
+                            OperationLog.i("LIST_TRANSFER", "@$candidate için ekleme gönderildi. Başlangıç üye sayısı: $count.")
+                            move(service, Step.CONFIRM, 450L)
                         }
+                    } else if (step == Step.CONFIRM && checked == true) {
+                        if (runCatching { SharedFollowPool.recordVerifiedTransfer(service, candidate) }.isFailure) {
+                            finish(service, "Üye sayısı arttı ancak @$candidate kaydedilemedi.")
+                            return
+                        }
+                        mutable.value = mutable.value.copy(
+                            message = "@$candidate doğrulandı: $countBeforeTap → $count üye.",
+                            completed = mutable.value.completed + candidate,
+                        )
+                        OperationLog.i("LIST_TRANSFER", "@$candidate doğrulandı: $countBeforeTap → $count üye.")
+                        move(service, Step.BACK, 350L)
+                        if (!service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
+                            finish(service, "Üyelik doğrulandı. Liste seçicisinden geri çıkılamadı.")
                     }
                 } else reportPickerEvidence("liste satırı eşleşmedi; görünür eşleşme=${matches.size}")
             }
-            Step.AUDIT_HOME, Step.AUDIT_LISTS, Step.AUDIT_DETAIL, Step.AUDIT_MEMBERS, Step.AUDIT_RETURN -> {
-                if (candidate != null) audit(service, root, screen, now, candidate)
+            Step.BACK -> if (nodes.none { labels(it).any(::pickerText) } && screen == XScreen.PROFILE) {
+                move(service, Step.RETURN_SEARCH, 300L)
             }
             Step.RETURN_SEARCH -> {
                 val snapshots = AccessibilityTree.snapshots(root)
@@ -196,79 +207,6 @@ internal object XListTransfer {
             }
         }
         if (isActive) service.requestAutomationTickExact(300L)
-    }
-
-    private fun audit(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo,
-                      screen: XScreen, now: Long, candidate: String) {
-        if (now < navigationAt) return
-        navigationAt = now + 850L
-        val nodes = AccessibilityTree.nodes(root)
-        val snapshots = nodes.map { it.toSnapshot() }
-        when (step) {
-            Step.AUDIT_HOME -> when (screen) {
-                XScreen.HOME -> XUiActions.clickDrawer(service, root)
-                XScreen.EXPLORE -> XNavigator.clickExploreAccountMenu(service, root)
-                XScreen.ACCOUNT_DRAWER -> {
-                    val active = AccountSwitcherInspector.visibleDrawerHandle(snapshots)
-                        ?: AccountSwitcherInspector.readActiveDrawerAccount(root).username
-                    if (active != null && active != owner) {
-                        finish(service, "X oturumu değişti. @$candidate havuzda kaldı.")
-                    } else if (active == owner) {
-                        val entry = XListMembers.drawerEntry(snapshots)
-                        if (entry != null && GestureClick.click(service, nodes[entry]))
-                            move(service, Step.AUDIT_LISTS, 850L)
-                    }
-                }
-                else -> service.openDiscoveryHome()
-            }
-            Step.AUDIT_LISTS -> {
-                val heading = XListMembers.ownHeader(snapshots)
-                val hub = XListMembers.isListHub(snapshots)
-                if (heading != null) ownSectionSeen = true
-                val row = XListMembers.listRow(snapshots, title, heading, ownSectionSeen && hub)
-                if (row != null && GestureClick.click(service, nodes[row])) {
-                    move(service, Step.AUDIT_DETAIL, 850L)
-                } else if (hub || heading != null) {
-                    ListGesture.steady(service, root, true)
-                }
-            }
-            Step.AUDIT_DETAIL -> {
-                val counter = XListMembers.counter(snapshots)
-                if (counter != null && XListMembers.hasTitle(snapshots, title) &&
-                    GestureClick.click(service, nodes[counter])) move(service, Step.AUDIT_MEMBERS, 950L)
-            }
-            Step.AUDIT_MEMBERS -> {
-                val header = XListMembers.header(snapshots) ?: return
-                val frame = VerifiedListFrame.read(NonFollowerFollowingInspector.capture(root), header.bounds.bottom)
-                if (candidate in frame.handles) {
-                    if (runCatching { SharedFollowPool.recordVerifiedTransfer(service, candidate) }.isFailure) {
-                        finish(null, "@$candidate Üyeler ekranında görüldü ancak kayıt yazılamadı.")
-                        return
-                    }
-                    mutable.value = mutable.value.copy(message = "@$candidate Üyeler ekranında doğrulandı.",
-                        completed = mutable.value.completed + candidate)
-                    OperationLog.i("LIST_TRANSFER", "@$candidate hedef listenin Üyeler ekranında doğrulandı.")
-                    if (pending.size == 1) {
-                        pending.removeFirst()
-                        next(service)
-                    } else move(service, Step.AUDIT_RETURN, 350L)
-                } else if (!frame.loading && frame.handles.isNotEmpty()) {
-                    auditStationary = if (frame.handles == auditSignature) auditStationary + 1 else 0
-                    auditSignature = frame.handles
-                    if (auditStationary >= 2) {
-                        finish(service, "@$candidate Üyeler ekranında doğrulanamadı. Aktarım durdu; aday havuzda kaldı.")
-                    } else {
-                        ListGesture.membersForward(service, root, header.bounds.bottom, auditStationary != 0)
-                        navigationAt = now + 1_150L
-                    }
-                }
-            }
-            Step.AUDIT_RETURN -> if (screen in setOf(XScreen.HOME, XScreen.EXPLORE)) {
-                pending.removeFirst()
-                next(service)
-            } else service.openDiscoveryHome()
-            else -> Unit
-        }
     }
 
     private fun visualState(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo,
@@ -320,6 +258,8 @@ internal object XListTransfer {
         resultAt = 0L
         queryWrittenAt = 0L
         tappedRow = null
+        countBeforeTap = null
+        lastPickerCount = null
         move(service, Step.SEARCH, 500L)
     }
 
@@ -407,7 +347,8 @@ internal object XListTransfer {
         val now = SystemClock.elapsedRealtime()
         deadline = now + when (to) {
             Step.SEARCH -> 28_000L
-            Step.VERIFY_OWNER, Step.AUDIT_MEMBERS -> 20_000L
+            Step.VERIFY_OWNER -> 20_000L
+            Step.CONFIRM -> 4_000L
             else -> 12_000L
         }
         navigationAt = now + delay
@@ -434,8 +375,11 @@ internal object XListTransfer {
 
     private fun boundsOf(node: AccessibilityNodeInfo): Rect = Rect().also(node::getBoundsInScreen)
 
-    private fun countOf(labels: List<String>): Int? =
-        labels.flatMap { label -> countPattern.findAll(label).mapNotNull { it.groupValues[1].toIntOrNull() }.toList() }
+    internal fun singleAddition(before: Int?, after: Int?): Boolean =
+        before != null && after != null && after.toLong() - before.toLong() == 1L
+
+    internal fun countOf(labels: List<String>): Int? =
+        labels.flatMap { label -> countPattern.findAll(label.replace('•', '·')).mapNotNull { it.groupValues[1].toIntOrNull() }.toList() }
             .distinct().singleOrNull()
 
     internal fun matchesTitle(label: String, expected: String): Boolean =

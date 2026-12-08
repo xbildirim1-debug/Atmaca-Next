@@ -108,24 +108,6 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
             finally { busy = false }
         }
     }
-    val downloadVerified = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) scope.launch {
-            busy = true
-            try {
-                val count = withContext(Dispatchers.IO) {
-                    val names = SharedFollowPool.verifiedTransfers(context).sorted()
-                    require(names.isNotEmpty()) { "Henüz Üyeler ekranında doğrulanmış kayıt yok." }
-                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { output ->
-                        output.write(names.joinToString("\n", postfix = "\n") { "@$it" }.encodeToByteArray())
-                    }
-                    names.size
-                }
-                message = "$count doğrulanmış kullanıcı TXT dosyasına kaydedildi."
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (error: Exception) { message = error.localizedMessage ?: "Doğrulananlar kaydedilemedi." }
-            finally { busy = false }
-        }
-    }
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) scope.launch {
             busy = true
@@ -142,32 +124,49 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
         }
     }
 
+    var saveVerifiedTxt by rememberSaveable { mutableStateOf(false) }
+    fun textExport(verified: Boolean): ByteArray {
+        val names = if (verified) SharedFollowPool.verifiedTransfers(context).sorted()
+            else SharedFollowPool.read(context).map { it.handle }
+        require(names.isNotEmpty()) {
+            if (verified) "Henüz doğrulanmış üyelik yok." else "Havuzda indirilecek aday yok."
+        }
+        return names.joinToString("\n", postfix = "\n") { "@$it" }.encodeToByteArray()
+    }
+
     val txtFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) scope.launch {
             busy = true
+            val verified = saveVerifiedTxt
             try {
                 withContext(Dispatchers.IO) {
-                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use {
-                        it.write(SharedFollowPool.read(context).joinToString("\n") { row -> "@${row.handle}" }.encodeToByteArray())
-                    }
+                    val data = textExport(verified)
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(data) }
                 }
                 message = "TXT dosyası kaydedildi."
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (_: Exception) { message = "TXT dosyası kaydedilemedi." }
+            catch (error: Exception) { message = error.localizedMessage ?: "TXT dosyası kaydedilemedi." }
             finally { busy = false }
         }
     }
 
-    fun downloadTxt() {
+    fun downloadTxt(verified: Boolean = false) {
+        if ((verified && confirmedCount == 0) || (!verified && rows.isEmpty())) {
+            message = if (verified) "Henüz doğrulanmış üyelik yok." else "Havuzda indirilecek aday yok."
+            return
+        }
+        saveVerifiedTxt = verified
+        val prefix = if (verified) "Atmaca-Dogrulanan-Liste-Uyeleri" else "Atmaca-Takip-Havuzu"
         if (Build.VERSION.SDK_INT < 29) {
-            txtFile.launch("Atmaca-Takip-Havuzu.txt")
+            txtFile.launch("$prefix.txt")
             return
         }
         busy = true
         scope.launch {
             try {
                 val name = withContext(Dispatchers.IO) {
-                    val fileName = "Atmaca-Takip-Havuzu-${System.currentTimeMillis()}.txt"
+                    val data = textExport(verified)
+                    val fileName = "$prefix-${System.currentTimeMillis()}.txt"
                     val resolver = context.contentResolver
                     val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
                         put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
@@ -176,20 +175,20 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                         put(MediaStore.MediaColumns.IS_PENDING, 1)
                     }))
                     try {
-                        requireNotNull(resolver.openOutputStream(uri, "w")).use {
-                            it.write(SharedFollowPool.read(context).joinToString("\n") { row -> "@${row.handle}" }.encodeToByteArray())
-                        }
+                        requireNotNull(resolver.openOutputStream(uri, "w")).use { it.write(data) }
                         check(resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) == 1)
                     } catch (error: Exception) {
-                        resolver.delete(uri, null, null)
+                        runCatching { resolver.delete(uri, null, null) }
                         throw error
                     }
                     fileName
                 }
                 message = "İndirilenler / $name"
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (_: Exception) { message = "İndirilenler’e yazılamadı. Dosya konumunu seçebilirsin."; txtFile.launch("Atmaca-Takip-Havuzu.txt") }
-            finally { busy = false }
+            catch (_: Exception) {
+                message = "İndirilenler’e yazılamadı. Kaydetme konumunu seçebilirsin."
+                txtFile.launch("$prefix.txt")
+            } finally { busy = false }
         }
     }
 
@@ -302,9 +301,9 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                             importFile.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream"))
                         })
                         DropdownMenuItem(text = { Text("Doğrulananları indir") },
-                            enabled = !busy && !transfer.active && confirmedCount > 0, onClick = {
+                            enabled = !busy && !transfer.active, onClick = {
                                 filesMenu = false
-                                downloadVerified.launch("Atmaca-Dogrulanan-Liste-Uyeleri.txt")
+                                downloadTxt(verified = true)
                             })
                         DropdownMenuItem(text = { Text("CSV kaydet") }, enabled = !busy && rows.isNotEmpty(), onClick = {
                             filesMenu = false
