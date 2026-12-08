@@ -1,3 +1,7 @@
+Atmaca Next 28.06 · Aynı adlı X listeleri
+
+Cihaz videosunda iki X Premium satırı görülüyor. Aktarım hedef bağlantıdan listeyi açar, düzenleme yetkisini ve üye sayısını okur. Aynı adlı satırlarda ancak üye sayısı tek bir satırla eşleşiyorsa işlem yapar. Belirsiz listede veya doğrulanamayan tikte X ekranı açık kalır. Cihazda yeniden doğrulama bekliyor.
+
 Atmaca Next 28.05 · Liste sahibi hesabıyla X listesine aktarım
 
 Ortak Havuz > X listesine aktar. Liste sahibi açık oturumdan, aday ise X aramasındaki tam kullanıcı adı ve açılan profil üzerinden doğrulanır. Profil menüsündeki Listelere ekle / listelerden kaldır seçilir. Yalnız benzersiz liste adıyla eşleşen, açıkça işaretsiz satıra dokunulur. Tik doğrulanınca kayıt alınır, seçiciden ve profilden çıkılır ve aramadan sıradaki adaya geçilir. Başarısız aramalar yeniden aktarılabilir. Önceki havuzdan takip görevleri listelenmez ve çalıştırılmaz. SQLite geçiş kontrolü geçti. Fiziksel X testi yapılmadı.
