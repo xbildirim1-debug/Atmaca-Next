@@ -1,3 +1,9 @@
+Atmaca Next 28.17 · Hesap taramasında profil fotoğrafı kırpması
+
+- X erişilebilirlik ağacından alınan fotoğraf sınırları ekran koordinatlarıdır. Profil yakalaması, bu sınırları ekran çubuğu farkıyla yeniden ölçeklemeden kullanır.
+- Fotoğraf düğümü bulunamazsa profil başlığında görsel arama devam eder. Kaydedilen fotoğrafın kenarları beyaz alan aramasıyla ikinci kez kırpılmaz.
+- CI ve fiziksel X doğrulaması bekliyor.
+
 Atmaca Next 28.16 · Üye sayacı ve TXT indirme
 
 - Liste seçicisinde dokunmadan önce üye sayısı okunur. Aynı satırda tik ve tam bir kişilik artış görülürse aday kaydedilir. 1,5 saniye içinde doğrulama olmazsa Atmaca’ya dönüş yapılır; aday havuzda kalır. Üyeler ekranına gidilmez.

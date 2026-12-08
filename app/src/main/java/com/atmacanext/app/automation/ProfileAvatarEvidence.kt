@@ -7,7 +7,7 @@ internal object ProfileAvatarEvidence {
     fun bounds(nodes: List<NodeSnapshot>, screenWidth: Int, minPx: Int, maxPx: Int): Rect? {
         val statsTop = nodes.filter { it.visible }.mapNotNull { node ->
             val label = listOfNotNull(node.text, node.contentDescription).joinToString(" ").lowercase()
-            if (label.contains("takipçi") || label.contains("takipçi") || label.contains("follower")) node.bounds.top else null
+            if (label.contains("takipçi") || label.contains("follower")) node.bounds.top else null
         }.minOrNull() ?: Int.MAX_VALUE
         val squares = nodes.filter { node ->
             val width = node.bounds.width()
@@ -22,7 +22,11 @@ internal object ProfileAvatarEvidence {
             val label = listOfNotNull(node.text, node.contentDescription).joinToString(" ").lowercase()
             label.contains("profil foto") || label.contains("profile photo") || label.contains("profile picture") || label.contains("profile image")
         }
-        val chosen = labeled ?: squares.maxByOrNull { it.bounds.width() } ?: return null
+        val chosen = labeled ?: squares.filter { node ->
+            val id = node.viewId.orEmpty().substringAfterLast('/').lowercase()
+            id.contains("avatar") || id.contains("profile_image") ||
+                id.contains("profileimage") || node.className.orEmpty().endsWith("ImageView")
+        }.maxByOrNull { it.bounds.width() } ?: return null
         return Rect(chosen.bounds)
     }
 }

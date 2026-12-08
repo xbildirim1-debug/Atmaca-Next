@@ -74,61 +74,30 @@ object AccountAvatarStore {
             name.startsWith("hash:") && name != "hash:$handle" && value == mark
         }?.key?.removePrefix("hash:")
         if (owner != null) {
-            fitted.recycle()
+            if (fitted !== bitmap) fitted.recycle()
             file(context, username).delete()
             return false
         }
-        file(context, username).outputStream().use { fitted.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-        fitted.recycle()
+        try {
+            file(context, username).outputStream().use { fitted.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        } finally {
+            if (fitted !== bitmap) fitted.recycle()
+        }
         prefs.edit().putLong("hash:$handle", mark).apply()
         return true
     }
 
-    /** Drops the white margin around a round photo, then fills a square so the circle clip sits flush. */
+    /** The captured square already frames the profile image. Preserve its edges. */
     internal fun fit(bitmap: Bitmap): Bitmap {
-        val square = centerSquare(bitmap)
-        val box = contentBounds(square)
-        val wide = box != null && box[2] > square.width * 0.72 && box[3] > square.height * 0.72
-        val tight = if (!wide || box == null) square else Bitmap.createBitmap(square, box[0], box[1], box[2], box[3])
-        val filled = if (tight.width == tight.height) tight else centerSquare(tight)
-        val scaled = if (filled.width == 256) filled else Bitmap.createScaledBitmap(filled, 256, 256, true)
-        if (square !== bitmap && square !== tight && square !== filled && square !== scaled) square.recycle()
-        if (tight !== square && tight !== filled && tight !== scaled) tight.recycle()
-        if (filled !== scaled) filled.recycle()
-        return scaled
-    }
-
-    private fun centerSquare(bitmap: Bitmap): Bitmap {
-        val side = bitmap.width.coerceAtMost(bitmap.height)
-        if (bitmap.width == side && bitmap.height == side) return bitmap
-        val left = (bitmap.width - side) / 2
-        val top = (bitmap.height - side) / 2
-        return Bitmap.createBitmap(bitmap, left, top, side, side)
-    }
-
-    private fun contentBounds(bitmap: Bitmap): IntArray? {
-        fun blank(pixel: Int): Boolean {
-            val alpha = pixel ushr 24
-            val red = (pixel shr 16) and 0xFF
-            val green = (pixel shr 8) and 0xFF
-            val blue = pixel and 0xFF
-            return alpha < 16 || (red > 245 && green > 245 && blue > 245)
+        val side = minOf(bitmap.width, bitmap.height)
+        val square = if (bitmap.width == side && bitmap.height == side) bitmap
+            else Bitmap.createBitmap(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side)
+        if (side == 256) return square
+        return try {
+            Bitmap.createScaledBitmap(square, 256, 256, true)
+        } finally {
+            if (square !== bitmap) square.recycle()
         }
-        fun rowBlank(y: Int) = (0 until bitmap.width step 2.coerceAtLeast(1)).all { blank(bitmap.getPixel(it, y)) }
-        fun colBlank(x: Int) = (0 until bitmap.height step 2.coerceAtLeast(1)).all { blank(bitmap.getPixel(x, it)) }
-        var top = 0
-        var bottom = bitmap.height - 1
-        var left = 0
-        var right = bitmap.width - 1
-        while (top < bottom && rowBlank(top)) top++
-        while (bottom > top && rowBlank(bottom)) bottom--
-        while (left < right && colBlank(left)) left++
-        while (right > left && colBlank(right)) right--
-        if (left == 0 && top == 0 && right == bitmap.width - 1 && bottom == bitmap.height - 1) return null
-        val width = (right - left + 1).coerceAtLeast(1)
-        val height = (bottom - top + 1).coerceAtLeast(1)
-        if (width < bitmap.width / 3 || height < bitmap.height / 3) return null
-        return intArrayOf(left, top, width, height)
     }
 
     internal fun fingerprint(bitmap: Bitmap): Long {
