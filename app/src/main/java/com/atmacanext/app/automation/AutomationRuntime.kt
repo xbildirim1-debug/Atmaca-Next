@@ -261,6 +261,7 @@ object AutomationController {
     private var discoveryTargets: List<String> = emptyList()
     private var activeSessionToken: String? = null
     private var pendingAction: PendingAction? = null
+    private var memberFollowStopAt = Int.MAX_VALUE
     private var stageStartedAt = 0L
     private var stageAttempts = 0
     private var linkedPost: LinkedPostEngagement? = null
@@ -426,6 +427,7 @@ object AutomationController {
         initialUnfollowReverts: Int = 0,
         delegateCycleWait: Boolean = false,
         publicationAccount: Account? = null,
+        memberFollowBudget: Int = Int.MAX_VALUE,
     ): Boolean {
         val current = _state.value
         if (current.taskId != null && current.status !in terminalStatuses()) return false
@@ -450,6 +452,7 @@ object AutomationController {
         val session = UUID.randomUUID().toString()
         activeSessionToken = session
         activeTask = task
+        memberFollowStopAt = (task.progress.toLong() + memberFollowBudget).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         publicationProfile = if (task.type == TaskType.TEXT_TWEET && task.contentText.isNullOrBlank()) {
             publicationAccount?.takeIf { it.id == task.accountId }?.let { account ->
                 serviceRef?.get()?.let { TweetTextPool.publication(it, account) }
@@ -834,6 +837,11 @@ object AutomationController {
                 return
             }
             if (loadingSince == 0L) loadingSince = now
+            if (current.accountVerified && memberListUrl() != null) {
+                if (now - loadingSince >= 12_000L) pause("X listesi yüklenemedi. İlerleme korundu.")
+                else service.requestAutomationTickExact(450L)
+                return
+            }
             if (current.taskType == TaskType.VERIFIED_FOLLOW && current.flowStage == XFlowStage.PROCESS_VERIFIED_FOLLOW) {
                 verifiedPaging.reset()
                 if (now - loadingSince >= 8_000L) pause("X onaylı listesini yükleyemedi. Kaynak ve ilerleme korundu.")
@@ -965,6 +973,11 @@ object AutomationController {
             }
         }
 
+        if (current.accountVerified && memberListUrl() != null) {
+            handleMemberListFollow(service, root, now, pending)
+            return
+        }
+
         if (pending != null) {
             verifyPendingAction(service, root, screen, now, pending)
             return
@@ -1065,13 +1078,14 @@ object AutomationController {
                 } else waitForAccountNavigation(service, now, XScreen.ACCOUNT_DRAWER)
             }
             XScreen.ACCOUNT_DRAWER -> {
-                val linkedActor = if (current.taskType == TaskType.LINK_ENGAGEMENT || poolFollowTarget() != null)
+                val linkedActor = if (current.taskType == TaskType.LINK_ENGAGEMENT || poolFollowTarget() != null || memberListUrl() != null)
                     AccountSwitcherInspector.visibleDrawerHandle(AccessibilityTree.snapshots(root)) else null
                 val activeDrawerAccount = linkedActor ?: AccountSwitcherInspector.readActiveDrawerAccount(root).username
                 val targetConfirmed = activeDrawerAccount == target
                 if (targetConfirmed) {
                     // The account switcher's rows are candidates. This is the active account in the drawer.
                     if (linkedActor == target) {
+                        if (memberListUrl() != null) service.dismissOverlay(expectedDrawerActor = target)
                         OperationLog.i("LINK_OPEN", "Hesap menüsünde doğrulandı @$target")
                         markAccountVerified(service, target)
                         return
@@ -1293,7 +1307,7 @@ object AutomationController {
             }
             TaskType.FOLLOW, TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK, TaskType.COMMENT, TaskType.QUOTE -> {
                 moveStage(XFlowStage.OPEN_TARGET_LINK, "Görev bağlantısı X içinde açılıyor")
-                if (poolFollowTarget() == null && !service.launchXWebUrl(activeTask?.targetUrl.orEmpty(), "task")) {
+                if (poolFollowTarget() == null && !service.launchXWebUrl(memberListUrl() ?: activeTask?.targetUrl.orEmpty(), "task")) {
                     fail("Görev bağlantısı geçersiz veya X içinde açılamadı")
                 }
             }
@@ -2018,7 +2032,9 @@ object AutomationController {
                     verifiedPaging.reset()
                     if (screen == XScreen.UNKNOWN ||
                         RelationshipTabInspector.selectedTab(root) == RelationshipTabInspector.VERIFIED) {
-                        service.requestAutomationTick(400L)
+                        if (++stageAttempts >= 6)
+                            recoverVerifiedTab(service, root, screen, "Onaylı Takipçiler ekranı yeniden doğrulanamadı")
+                        else service.requestAutomationTickExact(350L)
                         return
                     }
                     if (screen == XScreen.FOLLOWERS_LIST || screen == XScreen.FOLLOWING_LIST || screen == XScreen.PROFILE) {
@@ -2065,7 +2081,9 @@ object AutomationController {
                         pause("Onaylı listedeki düğmeler kullanıcı adlarıyla eşleştirilemedi. İlerleme korundu.")
                     }
                     VerifiedListPaging.Action.SCROLL -> {
-                        if (!dispatchListScroll(service, root, forward = true)) {
+                        val accepted = dispatchListScroll(service, root, forward = true)
+                        OperationLog.i("VERIFIED_SCROLL", "görünen=${frame.handles.size} düğme=${frame.rows.size} kabul=$accepted")
+                        if (!accepted) {
                             if (verifiedPaging.failedDispatch(now)) {
                                 pause("Android onaylı listeyi kaydıramadı. İlerleme korundu.")
                             } else service.requestAutomationTickExact(500L)
@@ -2262,6 +2280,86 @@ object AutomationController {
                 else service.requestAutomationTick(300L)
             }
             else -> openPeerProfile(service)
+        }
+    }
+
+    private fun memberListUrl(): String? = activeTask?.takeIf { it.type == TaskType.FOLLOW }
+        ?.let { XListMembers.url(it.targetUrl) }
+
+    private fun handleMemberListFollow(
+        service: AtmacaAccessibilityService,
+        root: AccessibilityNodeInfo?,
+        now: Long,
+        pending: PendingAction?,
+    ) {
+        val current = _state.value
+        if (current.verifiedCount >= memberFollowStopAt && pending == null) {
+            pause("Günlük takip limiti doldu. Doğrulanan takipler kaydedildi.")
+            return
+        }
+        if (current.flowStage == XFlowStage.OPEN_TARGET_LINK) {
+            val nodes = AccessibilityTree.nodes(root)
+            val counter = XListMembers.counter(nodes.map { it.toSnapshot() })
+            if (counter != null && GestureClick.click(service, nodes[counter])) {
+                moveStage(XFlowStage.PERFORM_LINK_ACTION, "X listesinin Üyeler ekranı açılıyor")
+            } else if (stageTimedOut(now)) {
+                pause("Bağlantıdaki X listesinin Üyeler düğmesi doğrulanamadı.")
+                return
+            }
+            service.requestAutomationTickExact(400L)
+            return
+        }
+        val tree = NonFollowerFollowingInspector.capture(root)
+        val header = XListMembers.header(tree.map { it.snapshot })
+        if (header == null) {
+            if (stageTimedOut(now) || pending != null && now - pending.startedAt >= 7_000L) {
+                pause("X liste üyeleri doğrulanamadı. İlerleme korundu.")
+            } else service.requestAutomationTickExact(350L)
+            return
+        }
+        val frame = VerifiedListFrame.read(tree, header.bounds.bottom)
+        if (pending?.kind == PendingKind.FOLLOW) {
+            val target = pending.target.orEmpty()
+            val state = frame.rows.firstOrNull { it.handle == target }?.state ?: FollowButton.UNKNOWN
+            if (state == FollowButton.REQUESTED) {
+                pendingAction = null
+                skippedHandles += target
+                service.requestAutomationTickExact(350L)
+            } else if (state == FollowButton.AVAILABLE && verifiedFollowingObservedAt != 0L) {
+                pendingAction = null
+                pause("X @$target için takip durumunu geri aldı. İşlem sayılmadı.")
+            } else verifyVerifiedFollow(service, now, pending, target, state)
+            return
+        }
+        val own = XIdentityDetector.normalizeUsername(current.username.orEmpty())
+        val row = frame.target(own, processedHandles, skippedHandles)
+        when (verifiedPaging.decide(frame, row, now)) {
+            VerifiedListPaging.Action.TAP -> {
+                val target = requireNotNull(row)
+                if (!GestureClick.gestureTapAt(service, target.bounds.exactCenterX(), target.bounds.exactCenterY())) {
+                    pause("@${target.handle} takip düğmesine dokunulamadı.")
+                    return
+                }
+                verifiedFollowingObservedAt = 0L
+                verifiedFollowingStableAt = 0L
+                pendingAction = PendingAction(PendingKind.FOLLOW, target.handle, poolAlreadyFollower = !target.plain)
+                _state.value = current.copy(status = RuntimeStatus.VERIFYING, lastActionAt = now,
+                    message = "@${target.handle} takip sonucu doğrulanıyor")
+                service.requestAutomationTickExact(300L)
+            }
+            VerifiedListPaging.Action.WAIT -> service.requestAutomationTickExact(350L)
+            VerifiedListPaging.Action.PAUSE -> pause("Üye satırları okunamadı. İlerleme korundu.")
+            VerifiedListPaging.Action.END -> finishCycleOrTask(service, "X listesinde takip edilecek üye kalmadı")
+            VerifiedListPaging.Action.SCROLL -> {
+                if (ListViewportController.tryScrollUserRowsForward(root) == ScrollAttemptResult.SCROLLED ||
+                    ListGesture.steady(service, root, true)) {
+                    verifiedPaging.dispatched(frame.signature, now)
+                    nextActionNotBefore = now + VerifiedListPaging.SETTLE_MS
+                    service.requestAutomationTickExact(VerifiedListPaging.SETTLE_MS)
+                } else if (verifiedPaging.failedDispatch(now)) {
+                    pause("X üye listesi kaydırılamadı. İlerleme korundu.")
+                } else service.requestAutomationTickExact(500L)
+            }
         }
     }
 
@@ -3270,6 +3368,10 @@ object AutomationController {
                 if (following) {
                     ConfirmedVerifiedFollows.update(service, _state.value.username.orEmpty(), handle, following = true)
                     knownVerifiedFollows = null
+                    if (memberListUrl() != null) {
+                        runCatching { SharedFollowPool.recordVerifiedFollow(service, _state.value.username.orEmpty(), handle, alreadyFollower = pending.poolAlreadyFollower) }
+                            .onFailure { OperationLog.w("FOLLOWER_POOL", "Listeden takip istatistiği kaydedilemedi @$handle") }
+                    }
                 }
                 recordSuccess(service, "@$handle")
             }
@@ -4244,7 +4346,8 @@ object AutomationController {
                 else ListViewportController.tryScrollUserRowsBackward(root)
             if (rowContainerResult == ScrollAttemptResult.SCROLLED) return true
             val reading = NonFollowerFollowingInspector.read(root)
-            return NonFollowerFollowingScroller.scroll(service, root, reading.rows, forward, reading.snapshots)
+            return NonFollowerFollowingScroller.scroll(service, root, reading.rows, forward, reading.snapshots) ||
+                ListGesture.steady(service, root, forward)
         }
         val result = if (forward) {
             ListViewportController.tryScrollForward(root)

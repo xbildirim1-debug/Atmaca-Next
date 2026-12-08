@@ -128,6 +128,18 @@ class VerifiedList27_75Test {
         paging.reset()
         assertEquals(Action.SCROLL, paging.decide(next, null, 4000))
     }
+    @Test fun rowsWithoutFollowButtonsScrollAndNewHandlesProveMovement() {
+        val paging = VerifiedListPaging()
+        val first = frame(handle("one", 350), handle("two", 580))
+        val next = frame(handle("three", 350), handle("four", 580))
+        assertNull(target(first))
+        assertEquals(Action.SCROLL, paging.decide(first, null, 0))
+        paging.dispatched(first.signature, 0)
+        assertEquals(Action.WAIT, paging.decide(next, null, settled - 1))
+        assertNotEquals(first.signature, next.signature)
+        assertEquals(Action.SCROLL, paging.decide(next, null, settled))
+    }
+
     @Test fun unreadableRowsAndLoadingCannotTriggerSourceNavigation() {
         val paging = VerifiedListPaging()
         val noOwner = frame(pill("Takip et", 300))

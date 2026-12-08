@@ -11,6 +11,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], manifest = Config.NONE, application = Application::class)
 class SharedFollowPoolTest {
+    @Test fun confirmedTransfersAreRemovedAndDoNotReturnThroughScansOrImports() {
+        val context = RuntimeEnvironment.getApplication()
+        SharedFollowPool.merge(context, listOf("@old_member\n@new_member\n@pending".reader()))
+        // Model a pre-upgrade pool: the legacy list stored confirmations separately.
+        context.getSharedPreferences("shared_follow_pool_v1", 0).edit()
+            .remove("confirmed_transfers_migrated").commit()
+        context.getSharedPreferences("x_list_transfer", 0).edit()
+            .putStringSet("123", setOf("@Old_Member")).commit()
+        assertEquals(listOf("new_member", "pending"), SharedFollowPool.read(context).map { it.handle })
+        SharedFollowPool.recordTransfer(context, "@New_Member")
+        SharedFollowPool.recordTransfer(context, "@New_Member")
+        assertEquals(setOf("old_member", "new_member"), SharedFollowPool.transferred(context))
+        assertEquals(FollowPoolImport(0, 2, 0), SharedFollowPool.merge(context,
+            listOf("@old_member\n@new_member".reader())))
+        assertEquals(1, SharedFollowPool.recordScan(context, "owner", listOf("old_member"), listOf("old_member", "fresh")))
+        assertEquals(listOf("pending", "fresh"), SharedFollowPool.read(context).map { it.handle })
+    }
     @Test fun importsNormalizeDuplicatesAndPreserveAccountHistory() {
         val context = RuntimeEnvironment.getApplication()
         val files = listOf("username\n@Ornek\n", "\uFEFFusername\n ORNEK \ninvalid name\n@diger\n")

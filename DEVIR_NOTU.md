@@ -1,3 +1,10 @@
+Atmaca Next 28.10 · Sade Ortak Havuz ve liste takibi
+
+- Görevler > Takip > Listeden takip et: X liste bağlantısı, seçili hesap ve limit ile Üyeler ekranından doğrulanmış takipleri kaydeder. Fiziksel X testi bekliyor.
+- Onaylı takipte görünür kullanıcı adları düğmesiz de sayfa ilerlemesini kanıtlar. Satır tabanlı kaydırma gönderilemezse dikey hareket kullanılır. Ekran doğrulaması kaybolduğunda denemeler sınırlıdır. Fiziksel X testi bekliyor.
+
+X üyelik tiki doğrulanan kullanıcı artık ortak havuzdan atomik şekilde çıkarılır. Önceki sürümlerde kaydedilmiş liste üyelikleri ilk okumada taşınır. Doğrulanan kullanıcılar tarama ve içe aktarmada tekrar kuyruğa girmez. Havuz ekranı bekleyen aday sayısı, doğrulanan üyelik, liste sahibi, aktarım, tarama ve aday aramasına odaklanır. Cihaz testi bekliyor.
+
 Atmaca Next 28.09 · Bekleyen arama ve mevcut liste tiki
 
 12:45 videosunda hedef X Premium satırı zaten tikliydi. Atmaca, tik alanını tam ekran piksel koordinatlarıyla okur, doğrulanmış üyelikte yeniden tıklamadan aramaya döner. Arama önerilerine yedi saniye tanınır; profil geçişi gecikirse aynı arama sonucuna en fazla bir kez daha dokunulur. Canlı cihaz doğrulaması bekliyor.

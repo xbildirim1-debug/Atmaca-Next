@@ -22,7 +22,6 @@ internal object XListTransfer {
     private var readyAt = 0L
     private var owner = ""
     private var title = ""
-    private var listId = ""
     private var pending = ArrayDeque<String>()
     private var navigationAt = 0L
     private var searchStep = 0
@@ -46,9 +45,12 @@ internal object XListTransfer {
         if (isActive || AccountSyncController.isActive || AppServices.orchestrator.state.value.isActive) return false
         owner = SharedFollowPool.handle(manager) ?: return false
         title = XUiVocabulary.normalize(listTitle).takeIf(String::isNotBlank) ?: return false
-        listId = id.takeIf { it.matches(Regex("[0-9]{1,24}")) } ?: return false
+        if (!id.matches(Regex("[0-9]{1,24}"))) return false
         tappedRow = null
-        val done = confirmed(service)
+        val done = runCatching { SharedFollowPool.transferred(service) }.getOrElse {
+            mutable.value = State(message = "Aktarım geçmişi okunamadı.")
+            return true
+        }
         pending = ArrayDeque(candidates.mapNotNull(SharedFollowPool::handle).filter { it != owner && it !in done }.distinct())
         if (pending.isEmpty()) {
             mutable.value = State(message = "Bu listeye aktarılacak aday kalmadı.")
@@ -144,8 +146,7 @@ internal object XListTransfer {
                     val checked = membership(row, title) ?: visualState(service, root, row, candidate, now)
                     reportPickerEvidence("satır=${bounds.toShortString()} üyelik=$checked")
                     if (checked == true) {
-                        val saved = confirmed(service) + candidate
-                        if (!service.getSharedPreferences("x_list_transfer", 0).edit().putStringSet(listId, saved).commit()) {
+                        if (runCatching { SharedFollowPool.recordTransfer(service, candidate) }.isFailure) {
                             finish(null, "Üyelik onaylandı. Yerel ilerleme kaydedilemedi.")
                             return
                         }
@@ -333,9 +334,6 @@ internal object XListTransfer {
         OperationLog.i("LIST_TRANSFER", message)
         service?.launchAtmaca()
     }
-
-    private fun confirmed(service: AtmacaAccessibilityService): Set<String> =
-        service.getSharedPreferences("x_list_transfer", 0).getStringSet(listId, emptySet()).orEmpty().toSet()
 
     private fun labels(node: AccessibilityNodeInfo): List<String> =
         listOfNotNull(node.text?.toString(), node.contentDescription?.toString(),
