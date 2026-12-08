@@ -251,9 +251,13 @@ class TaskOrchestrator(
                 return failAndAdvance("Seçili etkileşim hesaplarından biri silinmiş veya pasif; görevi düzenle.")
         }
 
-        val memberFollowBudget = if (task.type == TaskType.FOLLOW && XListMembers.isTarget(task.targetUrl)) {
+        if (task.type == TaskType.ACCOUNT_FOLLOW && com.atmacanext.app.domain.engine.AccountEngagementPolicy.peers(task).isEmpty())
+            return failAndAdvance("Takip kaynakları geçersiz; görevi düzenle.")
+        val memberFollowBudget = if (task.type == TaskType.ACCOUNT_FOLLOW ||
+            task.type == TaskType.FOLLOW && XListMembers.isTarget(task.targetUrl)) {
             val used = repository.getTodayVerifiedUsage(account.id, TaskType.FOLLOW) +
-                repository.getTodayVerifiedUsage(account.id, TaskType.VERIFIED_FOLLOW)
+                repository.getTodayVerifiedUsage(account.id, TaskType.VERIFIED_FOLLOW) +
+                repository.getTodayVerifiedUsage(account.id, TaskType.ACCOUNT_FOLLOW)
             (dailyFollowLimitPerAccount - used).coerceAtLeast(0).also {
                 if (it == 0) return skipAndAdvance("Bu hesabın günlük takip limiti doldu.")
             }

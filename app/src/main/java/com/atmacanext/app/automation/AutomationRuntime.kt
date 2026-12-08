@@ -264,6 +264,8 @@ object AutomationController {
     private var activeSessionToken: String? = null
     private var pendingAction: PendingAction? = null
     private var ownListSectionSeen = false
+    private var crossFollowSources: List<String> = emptyList()
+    private var crossFollowSource = 0
     private var memberFollowStopAt = Int.MAX_VALUE
     private var stageStartedAt = 0L
     private var stageAttempts = 0
@@ -442,6 +444,7 @@ object AutomationController {
         } else if (task.type.requiresLink && !validXUrl(task.targetUrl) &&
             !(task.type == TaskType.FOLLOW && XListMembers.name(task.targetUrl) != null)) return false
         if (task.type in setOf(TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK) && !AccountEngagementTweetPolicy.validTweetUrl(task.targetUrl)) return false
+        if (task.type == TaskType.ACCOUNT_FOLLOW && com.atmacanext.app.domain.engine.AccountEngagementPolicy.peers(task).isEmpty()) return false
         if (task.type == TaskType.ACCOUNT_ENGAGEMENT && !com.atmacanext.app.domain.engine.AccountEngagementPolicy.valid(task)) return false
         val requestedTargets = if (task.type == TaskType.COMMENT_QUOTE_TARGETS && task.quoteTargetHandles.isNotEmpty()) task.quoteTargetHandles else targets
         if ((task.type.isDiscoveryFollow || task.type == TaskType.COMMENT_QUOTE_TARGETS) && requestedTargets.isEmpty()) return false
@@ -653,7 +656,7 @@ object AutomationController {
         return service.runOnAutomationThread {
             val current = _state.value
             if (current.taskId == taskId && current.sessionId == sessionId && !unfollowRecoveryReturning && AutomationStallPolicy.shouldWatch(current)) {
-                if (linkedPost != null || current.accountVerified && memberListName() != null) {
+                if (linkedPost != null || current.accountVerified && (memberListName() != null || current.taskType == TaskType.ACCOUNT_FOLLOW)) {
                     service.requestAutomationTickExact(0L)
                     return@runOnAutomationThread
                 }
@@ -842,6 +845,17 @@ object AutomationController {
                 return
             }
             if (loadingSince == 0L) loadingSince = now
+            if (current.accountVerified && current.taskType == TaskType.ACCOUNT_FOLLOW) {
+                if (now - loadingSince >= 12_000L) {
+                    if (pendingAction != null) pause("X takip sonucu yüklenemedi. İlerleme korundu.")
+                    else {
+                        loadingSince = 0L
+                        crossFollowSource++
+                        openCrossFollowSource(service)
+                    }
+                } else service.requestAutomationTickExact(450L)
+                return
+            }
             if (current.accountVerified && isMemberListTask()) {
                 if (now - loadingSince >= 12_000L) pause("X listesi yüklenemedi. İlerleme korundu.")
                 else service.requestAutomationTickExact(450L)
@@ -978,7 +992,7 @@ object AutomationController {
             }
         }
 
-        if (current.accountVerified && isMemberListTask()) {
+        if (current.accountVerified && (isMemberListTask() || current.taskType == TaskType.ACCOUNT_FOLLOW)) {
             handleMemberListFollow(service, root, screen, now, pending)
             return
         }
@@ -1083,14 +1097,15 @@ object AutomationController {
                 } else waitForAccountNavigation(service, now, XScreen.ACCOUNT_DRAWER)
             }
             XScreen.ACCOUNT_DRAWER -> {
-                val linkedActor = if (current.taskType == TaskType.LINK_ENGAGEMENT || poolFollowTarget() != null || isMemberListTask())
+                val linkedActor = if (current.taskType == TaskType.LINK_ENGAGEMENT || poolFollowTarget() != null || isMemberListTask() || current.taskType == TaskType.ACCOUNT_FOLLOW)
                     AccountSwitcherInspector.visibleDrawerHandle(AccessibilityTree.snapshots(root)) else null
                 val activeDrawerAccount = linkedActor ?: AccountSwitcherInspector.readActiveDrawerAccount(root).username
                 val targetConfirmed = activeDrawerAccount == target
                 if (targetConfirmed) {
                     // The account switcher's rows are candidates. This is the active account in the drawer.
                     if (linkedActor == target) {
-                        if (isMemberListTask() && memberListName() == null) service.dismissOverlay(expectedDrawerActor = target)
+                        if (isMemberListTask() && memberListName() == null || current.taskType == TaskType.ACCOUNT_FOLLOW)
+                            service.dismissOverlay(expectedDrawerActor = target)
                         OperationLog.i("LINK_OPEN", "Hesap menüsünde doğrulandı @$target")
                         markAccountVerified(service, target)
                         return
@@ -1297,6 +1312,11 @@ object AutomationController {
                 val actor = XIdentityDetector.normalizeUsername(current.username.orEmpty())
                 linkedPost = LinkedPostEngagement(link, actor, System.currentTimeMillis())
                 moveStage(XFlowStage.OPEN_TARGET_LINK, "Gönderi ${link.id} açılmadan önce X ekranı doğrulanıyor")
+            }
+            TaskType.ACCOUNT_FOLLOW -> {
+                crossFollowSources = activeTask?.let(com.atmacanext.app.domain.engine.AccountEngagementPolicy::peers).orEmpty()
+                crossFollowSource = 0
+                openCrossFollowSource(service)
             }
             TaskType.ACCOUNT_ENGAGEMENT -> openPeerProfile(service)
             TaskType.TEXT_TWEET -> {
@@ -2302,6 +2322,64 @@ object AutomationController {
 
     private fun isMemberListTask() = memberListName() != null || memberListUrl() != null
 
+    private fun openCrossFollowSource(service: AtmacaAccessibilityService) {
+        val target = crossFollowSources.getOrNull(crossFollowSource)
+        if (target == null) {
+            releaseCrossFollow("Seçili kaynaklarda takip edilecek kişi kalmadı")
+            return
+        }
+        moveStage(XFlowStage.OPEN_SOURCE_PROFILE, "@$target takipçi kaynağı açılıyor")
+        service.requestAutomationTickExact(300L)
+    }
+
+    private fun releaseCrossFollow(reason: String) {
+        val current = _state.value
+        if (!queueOwnsCycleWait) {
+            pause("$reason. ${current.verifiedCount}/${current.limit} doğrulandı.")
+            return
+        }
+        _state.value = current.copy(status = RuntimeStatus.PAUSED, discoveryReleased = true,
+            message = "$reason. ${current.verifiedCount}/${current.limit} doğrulandı; sıradaki hesaba geçiliyor.")
+    }
+
+    private fun prepareCrossFollow(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?,
+                                   screen: XScreen, now: Long): Boolean {
+        val target = crossFollowSources.getOrNull(crossFollowSource) ?: return false
+        val snapshots = AccessibilityTree.snapshots(root)
+        when (_state.value.flowStage) {
+            XFlowStage.OPEN_SOURCE_PROFILE, XFlowStage.SEARCH_DISCOVERY_TARGET -> {
+                if (screen == XScreen.PROFILE && ProfileSurfaceEvidence.read(snapshots)?.handle == target) {
+                    if (XUiActions.clickProfileFollowers(service, root))
+                        moveStage(XFlowStage.OPEN_SOURCE_FOLLOWERS, "@$target Takipçiler listesi açılıyor")
+                    else if (stageTimedOut(now)) {
+                        crossFollowSource++
+                        openCrossFollowSource(service)
+                    }
+                } else if (_state.value.flowStage == XFlowStage.SEARCH_DISCOVERY_TARGET) {
+                    handleDiscoverySearch(service, root, screen, now, target)
+                    return false
+                } else if (now - stageStartedAt >= 8_000L) {
+                    beginDiscoverySearch(service, target)
+                    return false
+                } else if (stageAttempts < 3 && now - stageStartedAt >= stageAttempts * 2_000L) {
+                    service.launchDiscoveryProfile(target, ++stageAttempts)
+                }
+            }
+            XFlowStage.OPEN_SOURCE_FOLLOWERS -> {
+                if (screen == XScreen.FOLLOWERS_LIST)
+                    moveStage(XFlowStage.PERFORM_LINK_ACTION, "@$target Takipçiler listesi doğrulandı")
+                else if (stageTimedOut(now)) {
+                    crossFollowSource++
+                    openCrossFollowSource(service)
+                }
+            }
+            XFlowStage.PERFORM_LINK_ACTION -> return screen == XScreen.FOLLOWERS_LIST
+            else -> return false
+        }
+        service.requestAutomationTickExact(450L)
+        return false
+    }
+
     private fun handleMemberListFollow(
         service: AtmacaAccessibilityService,
         root: AccessibilityNodeInfo?,
@@ -2310,8 +2388,18 @@ object AutomationController {
         pending: PendingAction?,
     ) {
         val current = _state.value
+        val crossFollow = current.taskType == TaskType.ACCOUNT_FOLLOW
         if (current.verifiedCount >= memberFollowStopAt && pending == null) {
-            pause("Günlük takip limiti doldu. Doğrulanan takipler kaydedildi.")
+            if (crossFollow) releaseCrossFollow("Günlük takip limiti doldu")
+            else pause("Günlük takip limiti doldu. Doğrulanan takipler kaydedildi.")
+            return
+        }
+        if (crossFollow && !prepareCrossFollow(service, root, screen, now)) {
+            if (current.flowStage == XFlowStage.PERFORM_LINK_ACTION) {
+                if (pending != null && now - pending.startedAt >= 7_000L || pending == null && stageTimedOut(now))
+                    pause("Takipçiler listesi doğrulanamadı. İlerleme korundu.")
+                else service.requestAutomationTickExact(450L)
+            }
             return
         }
         val listName = memberListName()
@@ -2367,14 +2455,18 @@ object AutomationController {
             return
         }
         val tree = NonFollowerFollowingInspector.capture(root)
-        val header = XListMembers.header(tree.map { it.snapshot })
-        if (header == null) {
+        val headerBottom = if (crossFollow) tree.map { it.snapshot }.filter { node ->
+            node.visible && RelationshipTabInspector.classifySelectedLabels(
+                listOfNotNull(node.text, node.contentDescription)) == RelationshipTabInspector.FOLLOWERS
+        }.minOfOrNull { it.bounds.bottom } ?: tree.firstOrNull()?.snapshot?.bounds?.top
+        else XListMembers.header(tree.map { it.snapshot })?.bounds?.bottom
+        if (headerBottom == null) {
             if (stageTimedOut(now) || pending != null && now - pending.startedAt >= 7_000L) {
                 pause("X liste üyeleri doğrulanamadı. İlerleme korundu.")
             } else service.requestAutomationTickExact(350L)
             return
         }
-        val frame = VerifiedListFrame.read(tree, header.bounds.bottom)
+        val frame = VerifiedListFrame.read(tree, headerBottom)
         if (pending?.kind == PendingKind.FOLLOW) {
             val target = pending.target.orEmpty()
             val state = frame.rows.firstOrNull { it.handle == target }?.state ?: FollowButton.UNKNOWN
@@ -2406,10 +2498,13 @@ object AutomationController {
             }
             VerifiedListPaging.Action.WAIT -> service.requestAutomationTickExact(350L)
             VerifiedListPaging.Action.PAUSE -> pause("Üye satırları okunamadı. İlerleme korundu.")
-            VerifiedListPaging.Action.END -> finishCycleOrTask(service, "X listesinde takip edilecek üye kalmadı")
+            VerifiedListPaging.Action.END -> if (crossFollow) {
+                crossFollowSource++
+                openCrossFollowSource(service)
+            } else finishCycleOrTask(service, "X listesinde takip edilecek üye kalmadı")
             VerifiedListPaging.Action.SCROLL -> {
                 val alternate = memberPaging.retryingStationaryPage
-                val accepted = ListGesture.membersForward(service, root, header.bounds.bottom, alternate) ||
+                val accepted = ListGesture.membersForward(service, root, headerBottom, alternate) ||
                     ListViewportController.tryScrollUserRowsForward(root) == ScrollAttemptResult.SCROLLED
                 OperationLog.i("MEMBER_SCROLL", "görünen=${frame.handles.size} kabul=$accepted alternatif=$alternate")
                 if (accepted) {
@@ -2706,7 +2801,9 @@ object AutomationController {
                 if (screen in setOf(XScreen.PROFILE, XScreen.UNKNOWN) && DiscoveryProfileEvidence.matches(
                         nodes, XIdentityDetector.detectProfileHandle(root), target)) {
                     discoveryReachedTarget = true
-                    moveStage(XFlowStage.SCAN_LATEST_TWEETS, "@$target profilindeki en az 2 saatlik gönderiler taranıyor")
+                    if (_state.value.taskType == TaskType.ACCOUNT_FOLLOW) {
+                moveStage(XFlowStage.OPEN_SOURCE_PROFILE, "@$target profilinde Takipçiler açılıyor")
+            } else moveStage(XFlowStage.SCAN_LATEST_TWEETS, "@$target profilindeki en az 2 saatlik gönderiler taranıyor")
                     service.requestAutomationTick(150L)
                 } else {
                     // twitter://user and x.com links are accepted but this X build stays on HOME.
@@ -3905,6 +4002,11 @@ object AutomationController {
             return
         }
         if (now - stageStartedAt >= 45_000L) {
+            if (_state.value.taskType == TaskType.ACCOUNT_FOLLOW) {
+                crossFollowSource++
+                openCrossFollowSource(service)
+                return
+            }
             retryNavigationWithDeadline(service, "@$target X içi aramada açılamadı; hedef doğrulanmadığı için görev tamamlanmadı", System.currentTimeMillis())
             return
         }
@@ -4644,7 +4746,7 @@ object AutomationController {
     private fun TaskType.toAction(): AutomationAction? = when (this) {
         TaskType.TEXT_TWEET -> AutomationAction.POST_TEXT
         TaskType.IMAGE_TWEET -> AutomationAction.POST_IMAGE
-        TaskType.FOLLOW -> AutomationAction.FOLLOW
+        TaskType.FOLLOW, TaskType.ACCOUNT_FOLLOW -> AutomationAction.FOLLOW
         TaskType.ACCOUNT_ENGAGEMENT, TaskType.LINK_ENGAGEMENT -> AutomationAction.LIKE
         TaskType.LIKE -> AutomationAction.LIKE
         TaskType.RETWEET -> AutomationAction.RETWEET
