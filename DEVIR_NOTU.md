@@ -2,7 +2,7 @@ Atmaca Next 28.15 · Liste üyeliğini doğrula ve doğrulananları indir
 
 - Liste seçicisindeki tikten sonra hedef liste, yetkili hesabın Listelerin bölümünden yeniden açılır. Üyeler ekranında tam kullanıcı adı okununca aday doğrulananlara kaydedilir ve havuzdan çıkarılır. Üyelik doğrulanmazsa aktarım durur; aday havuzda kalır.
 - Havuz dosya menüsünde Doğrulananları indir, yalnızca Üyeler ekranında doğrulanan kullanıcıları TXT olarak verir. Eski tik kayıtları rapora girmez. Orijinal aday dosyası tekrar içe aktarılırsa eski kayıtlar yeniden doğrulanabilir.
-- Android CI ve fiziksel X doğrulaması bekliyor.
+- CI 48073214354 (288b8f5164e4d25a069d25445736a66737d70dc3): 1173 test geçti, lint 0 hata. Kaynak arşivindeki 580 dosya ana dal 538776ab738ae87dffa1fccf9c1c01b51520255d ile eşleşti. APK SHA-256 `6817fff75ce2662628bb492903fe9d39a0bb59446c44ba76910d9d754e2e357e`. 28.14 ile aynı imza doğrulandı. Üyeler ekranı ve TXT kaydı fiziksel cihazda denenmedi.
 
 Atmaca Next 28.14 · Profil fotoğraflı hesap raporu
 
