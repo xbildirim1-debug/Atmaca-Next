@@ -1,3 +1,9 @@
+Atmaca Next 28.20 · Hesaplar arası takip başlatma düzeltmesi
+
+- 28.19 görev türü kuyruk planlayıcısının desteklenen türler listesine eklenmediği için Başlat düğmesi boş kuyruk alıyordu. Tür listeye eklendi ve iki hesapla kuyruk giriş testi yazıldı.
+- Profil bağlantısı açılmaz ve X araması devreye girerse, doğrulanan sonuç Takipçiler adımına döner.
+- Android CI bekliyor.
+
 Atmaca Next 28.19 · Hesaplar arası takip
 
 - Görevler > Takip > Hesaplar arası takip. En az iki aktif hesap seçilir. Her hesap sırayla diğer seçili hesapların doğrulanan Takipçiler ekranında takip yapar. Bir kaynak biterse limit dolana kadar diğer kaynağa geçilir.
