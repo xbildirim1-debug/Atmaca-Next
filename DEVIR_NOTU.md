@@ -1,7 +1,7 @@
 Atmaca Next 28.18 · Renk paleti
 
 - Ayarlar > Sistem > Görünüm altında varsayılan görünüm ve yedi vurgu rengi bulunur. Renk ayarı açık, koyu ve gri temadan ayrı saklanır ve anında uygulanır.
-- Android CI bekliyor.
+- CI 48144110517 (71deb1cefe916b98780eb0a7eaf9717991f0f637): 1175 test geçti, lint 0 hata. 581 kaynak dosyası ana dal 99010e01cd1c0deb16a730b0412da377be83ff41 ile eşleşti. APK SHA-256 `ce46e785c2c28b55c85f00fce704c85e08b38395fc1a4ef38ad35cb368cdbde1`. 28.17 imzasıyla eşleşti. Renk seçici fiziksel telefonda denenmedi.
 
 Atmaca Next 28.17 · Hesap taramasında profil fotoğrafı kırpması
 
