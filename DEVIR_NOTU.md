@@ -1,7 +1,7 @@
 Atmaca Next 28.21 · Normal Takipçiler sekmesi
 
 - Cihaz videosunda 25. saniyeden önce X, Onaylanmış takipçiler sekmesinde kaldı. Hesaplar arası takip artık normal Takipçiler sekmesini açar. Görünmüyorsa üst sekme şeridini sola kaydırarak görünür hâle getirir ve seçimi doğrular.
-- Yanlış sekmede takip düğmesine dokunulmaz. Android CI ve fiziksel X testi bekliyor.
+- Yanlış sekmede takip düğmesine dokunulmaz. CI 48153176266 (e492088cb288ca495fbb07fc1609768a53008588): 1177 test geçti, lint 0 hata. 582 kaynak dosyası ana dal 9c7a207ed3bbb156702afe3a377f522d62e2bd5f ile eşleşti. APK SHA-256 `081362d102753f083ae7edda88f7a3b714a3f277428a1507219b32ee45e932a9`. 28.20 imzasıyla eşleşti. Canlı X akışı fiziksel cihazda denenmedi.
 
 Atmaca Next 28.20 · Hesaplar arası takip başlatma düzeltmesi
 
