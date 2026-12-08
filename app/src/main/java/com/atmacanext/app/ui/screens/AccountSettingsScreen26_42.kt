@@ -4,6 +4,11 @@ import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -57,6 +62,7 @@ import com.atmacanext.app.data.settings.ActivityStats
 import com.atmacanext.app.data.settings.AppSettings
 import com.atmacanext.app.data.settings.ReplyTextPool
 import com.atmacanext.app.data.settings.TweetTextPool
+import com.atmacanext.app.ui.theme.AppAccent
 import com.atmacanext.app.ui.theme.AppThemeMode
 import com.atmacanext.app.ui.theme.AppThemeStore
 import com.atmacanext.app.ui.theme.AtmacaThemeState
@@ -233,6 +239,24 @@ fun AccountSettingsScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0)
                                             onClick = { AppThemeStore.select(context, item) },
                                             label = { Text(item.title) },
                                         )
+                                    }
+                                }
+                                Text("Renk paleti", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                AppAccent.entries.chunked(2).forEach { accents ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        accents.forEach { accent ->
+                                            FilterChip(
+                                                selected = AtmacaThemeState.accent == accent,
+                                                onClick = { AppThemeStore.selectAccent(context, accent) },
+                                                modifier = Modifier.weight(1f),
+                                                label = { Text(accent.title) },
+                                                leadingIcon = {
+                                                    Box(Modifier.size(14.dp)
+                                                        .background(accent.swatch(AtmacaThemeState.basePalette), CircleShape)
+                                                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }

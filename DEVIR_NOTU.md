@@ -1,3 +1,8 @@
+Atmaca Next 28.18 · Renk paleti
+
+- Ayarlar > Sistem > Görünüm altında varsayılan görünüm ve yedi vurgu rengi bulunur. Renk ayarı açık, koyu ve gri temadan ayrı saklanır ve anında uygulanır.
+- Android CI bekliyor.
+
 Atmaca Next 28.17 · Hesap taramasında profil fotoğrafı kırpması
 
 - X erişilebilirlik ağacından alınan fotoğraf sınırları ekran koordinatlarıdır. Profil yakalaması, bu sınırları ekran çubuğu farkıyla yeniden ölçeklemeden kullanır.

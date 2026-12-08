@@ -56,7 +56,7 @@ fun AtmacaNextApp() {
                             },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Box(Modifier.width(18.dp).height(2.dp).background(if (on) BrandGreen else Color.Transparent))
+                            Box(Modifier.width(18.dp).height(2.dp).background(if (on) AtmacaBlue else Color.Transparent))
                             Spacer(Modifier.height(6.dp))
                             Icon(item.icon, item.title, Modifier.size(20.dp), tint = if (on) TextPrimary else TextSecondary)
                             Text(item.title, fontSize = 11.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) TextPrimary else TextSecondary)
