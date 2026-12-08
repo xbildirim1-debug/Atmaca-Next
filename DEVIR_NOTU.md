@@ -2,7 +2,7 @@ Atmaca Next 28.11 · Yetkili hesap ve liste adı
 
 - 13:54 videosundaki X yolu: hesap menüsü → Listeler → Listelerin → X Premium → Üyeler. Yeni görev liste adı saklar, aynı adlı görünür birden çok satır varsa işlem yapmaz. 28.10 bağlantılı görevler düzenlenip liste adı girilerek dönüştürülebilir; eski profil takipleri korunur.
 - Havuz aktarımında yetkili hesap doğrudan aktarım penceresinden seçilir. X hesabı değiştirdikten sonra erişilebilirlik ağacında yeni etkin kullanıcı adı doğrulanır.
-- Android CI ve fiziksel X testi bekliyor.
+- CI 48045290368 (a1e9d4016dc2c90e5cd466422f5e112b1ec7d73c): 1170 test geçti, lint 0 hata. APK kaynak arşivindeki 579 dosya ana dal c96926f52288cd44333c2838306df70621aa12ea ile eşleşti. APK SHA-256 `9a4fa0f1b8499fa830ba57c6e9823993f036e52af437d7caf1d43df3b916154e`. 28.10 ile aynı APK imzası doğrulandı. Fiziksel Android/X testi yapılmadı.
 
 Atmaca Next 28.10 · Sade Ortak Havuz ve liste takibi
 
