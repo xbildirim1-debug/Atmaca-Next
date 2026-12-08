@@ -2497,7 +2497,11 @@ object AutomationController {
                 service.requestAutomationTickExact(300L)
             }
             VerifiedListPaging.Action.WAIT -> service.requestAutomationTickExact(350L)
-            VerifiedListPaging.Action.PAUSE -> pause("Üye satırları okunamadı. İlerleme korundu.")
+            VerifiedListPaging.Action.PAUSE -> if (crossFollow) {
+                OperationLog.w("ACCOUNT_FOLLOW", "Takipçi satırları okunamadı: @${crossFollowSources.getOrNull(crossFollowSource)}")
+                crossFollowSource++
+                openCrossFollowSource(service)
+            } else pause("Üye satırları okunamadı. İlerleme korundu.")
             VerifiedListPaging.Action.END -> if (crossFollow) {
                 crossFollowSource++
                 openCrossFollowSource(service)
