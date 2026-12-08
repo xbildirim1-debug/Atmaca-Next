@@ -17,6 +17,16 @@ class XListTransferTest {
         assertEquals(true, XListTransfer.matchesTitle("x premium • 2 üye", "x premium"))
         assertEquals(false, XListTransfer.matchesTitle("x premium plus · 1 üye", "x premium"))
     }
+    @Test fun confirmsOnlyOneMoreMemberFromTheSameCounter() {
+        val before = XListTransfer.countOf(listOf("x premium · 101 üye"))
+        assertEquals(101, before)
+        assertEquals(true, XListTransfer.singleAddition(before, XListTransfer.countOf(listOf("x premium • 102 üye"))))
+        assertEquals(false, XListTransfer.singleAddition(before, 101))
+        assertEquals(false, XListTransfer.singleAddition(before, 103))
+        assertEquals(false, XListTransfer.singleAddition(before, null))
+        assertNull(XListTransfer.countOf(listOf("101 üye", "102 üye")))
+    }
+
     @Test fun onlyExplicitUncheckedEvidenceAllowsAddingMembership() {
         assertNull(XListTransfer.membershipEvidence(false, false, false, emptyList()))
         assertEquals(false, XListTransfer.membershipEvidence(true, false, false, emptyList()))
