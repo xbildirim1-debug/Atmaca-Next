@@ -30,6 +30,16 @@ object RelationshipTabInspector {
         return types.singleOrNull() ?: NONE
     }
 
+    /** Relationship tabs occupy the header band, above all candidate rows. */
+    internal fun followerTabInHeader(nodes: List<NodeSnapshot>, viewport: android.graphics.Rect): Int? =
+        nodes.indices.filter { index ->
+            val item = nodes[index]
+            val y = (item.bounds.top + item.bounds.bottom) / 2
+            item.visible && item.enabled && !item.editable && item.bounds.right > item.bounds.left &&
+                item.bounds.bottom > item.bounds.top && y in viewport.top until (viewport.top + (viewport.bottom - viewport.top) / 4) &&
+                classifySelectedLabels(listOfNotNull(item.text, item.contentDescription)) == FOLLOWERS
+        }.minByOrNull { nodes[it].bounds.run { (right - left).toLong() * (bottom - top) } }
+
     fun selectedTab(root: AccessibilityNodeInfo?): Int {
         if (root == null) return NONE
         for (node in AccessibilityTree.nodes(root, maxNodes = 900)) {

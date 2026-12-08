@@ -2366,14 +2366,33 @@ object AutomationController {
                 }
             }
             XFlowStage.OPEN_SOURCE_FOLLOWERS -> {
-                if (screen == XScreen.FOLLOWERS_LIST)
+                val selectedTab = RelationshipTabInspector.selectedTab(root)
+                if (screen == XScreen.FOLLOWERS_LIST && selectedTab == RelationshipTabInspector.FOLLOWERS) {
                     moveStage(XFlowStage.PERFORM_LINK_ACTION, "@$target Takipçiler listesi doğrulandı")
-                else if (stageTimedOut(now)) {
+                } else if (stageTimedOut(now)) {
                     crossFollowSource++
                     openCrossFollowSource(service)
+                } else if (root != null && (screen == XScreen.VERIFIED_FOLLOWERS_LIST ||
+                        selectedTab in setOf(RelationshipTabInspector.VERIFIED, RelationshipTabInspector.OTHER, RelationshipTabInspector.FOLLOWING))) {
+                    val live = AccessibilityTree.nodes(root)
+                    val frame = live.map { it.toSnapshot() }
+                    val viewport = frame.firstOrNull()?.bounds
+                    val index = viewport?.let { RelationshipTabInspector.followerTabInHeader(frame, it) }
+                    val clicked = index?.let { GestureClick.clickNodeOnly(service, live[it]) } == true
+                    val referenceTab = if (screen == XScreen.VERIFIED_FOLLOWERS_LIST) RelationshipTabInspector.VERIFIED else selectedTab
+                    val reference = frame.firstOrNull { item ->
+                        item.visible && viewport != null && item.bounds.top in viewport.top until (viewport.top + viewport.height() / 4) &&
+                            RelationshipTabInspector.classifySelectedLabels(listOfNotNull(item.text, item.contentDescription))
+                                .let { it != RelationshipTabInspector.NONE && it == referenceTab }
+                    }
+                    val revealed = !clicked && reference != null &&
+                        ListGesture.revealFollowerTabs(service, root, reference.bounds.exactCenterY())
+                    OperationLog.i("ACCOUNT_FOLLOW_TAB", "@$target selected=$selectedTab click=$clicked reveal=$revealed")
+                    nextActionNotBefore = now + 550L
                 }
             }
-            XFlowStage.PERFORM_LINK_ACTION -> return screen == XScreen.FOLLOWERS_LIST
+            XFlowStage.PERFORM_LINK_ACTION -> return screen == XScreen.FOLLOWERS_LIST &&
+                RelationshipTabInspector.selectedTab(root) == RelationshipTabInspector.FOLLOWERS
             else -> return false
         }
         service.requestAutomationTickExact(450L)
@@ -2396,6 +2415,13 @@ object AutomationController {
         }
         if (crossFollow && !prepareCrossFollow(service, root, screen, now)) {
             if (current.flowStage == XFlowStage.PERFORM_LINK_ACTION) {
+                val selectedTab = RelationshipTabInspector.selectedTab(root)
+                if (pending == null && (screen == XScreen.VERIFIED_FOLLOWERS_LIST ||
+                        selectedTab in setOf(RelationshipTabInspector.VERIFIED, RelationshipTabInspector.OTHER, RelationshipTabInspector.FOLLOWING))) {
+                    moveStage(XFlowStage.OPEN_SOURCE_FOLLOWERS, "Normal Takipçiler sekmesi yeniden açılıyor")
+                    service.requestAutomationTickExact(250L)
+                    return
+                }
                 if (pending != null && now - pending.startedAt >= 7_000L || pending == null && stageTimedOut(now))
                     pause("Takipçiler listesi doğrulanamadı. İlerleme korundu.")
                 else service.requestAutomationTickExact(450L)

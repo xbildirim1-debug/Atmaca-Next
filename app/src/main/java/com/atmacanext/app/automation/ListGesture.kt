@@ -52,6 +52,13 @@ object ListGesture {
                       recoveryAttempt: Int, finished: (Boolean) -> Unit): Boolean =
         discoverySwipe(service, root, forward, recoveryAttempt, finished)
 
+    internal fun revealFollowerTabs(service: AccessibilityService, root: AccessibilityNodeInfo, y: Float): Boolean {
+        val viewport = visibleViewport(service, root) ?: return false
+        if (y <= viewport.top || y >= viewport.top + viewport.height() / 4f) return false
+        return dispatchSwipe(service, viewport.left + viewport.width() * .84f, y,
+            viewport.left + viewport.width() * .23f, y, durationMs = 900L)
+    }
+
     fun left(service: AccessibilityService, root: AccessibilityNodeInfo?): Boolean =
         swipe(service, root, forward = true, horizontal = true)
 

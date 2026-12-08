@@ -1,3 +1,8 @@
+Atmaca Next 28.21 · Normal Takipçiler sekmesi
+
+- Cihaz videosunda 25. saniyeden önce X, Onaylanmış takipçiler sekmesinde kaldı. Hesaplar arası takip artık normal Takipçiler sekmesini açar. Görünmüyorsa üst sekme şeridini sola kaydırarak görünür hâle getirir ve seçimi doğrular.
+- Yanlış sekmede takip düğmesine dokunulmaz. Android CI ve fiziksel X testi bekliyor.
+
 Atmaca Next 28.20 · Hesaplar arası takip başlatma düzeltmesi
 
 - 28.19 görev türü kuyruk planlayıcısının desteklenen türler listesine eklenmediği için Başlat düğmesi boş kuyruk alıyordu. Tür listeye eklendi ve iki hesapla kuyruk giriş testi yazıldı.
