@@ -2,7 +2,7 @@ Atmaca Next 28.20 · Hesaplar arası takip başlatma düzeltmesi
 
 - 28.19 görev türü kuyruk planlayıcısının desteklenen türler listesine eklenmediği için Başlat düğmesi boş kuyruk alıyordu. Tür listeye eklendi ve iki hesapla kuyruk giriş testi yazıldı.
 - Profil bağlantısı açılmaz ve X araması devreye girerse, doğrulanan sonuç Takipçiler adımına döner.
-- Android CI bekliyor.
+- CI 48150415443 (84ce21cb866053670e3f6c0d644340a958333bde): 1176 test geçti, lint 0 hata. 581 kaynak dosyası ana dal 1ebb77ef4eb1e177791cd0e8b08ce2f40237c800 ile eşleşti. APK SHA-256 `283766ef1c61bd3187dc79302cecd7a8dffa93cfe5f9629cc4d93a9e37fccec7`. 28.19 imzasıyla eşleşti. Canlı X akışı fiziksel cihazda denenmedi.
 
 Atmaca Next 28.19 · Hesaplar arası takip
 
