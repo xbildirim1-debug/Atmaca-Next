@@ -2,7 +2,7 @@ Atmaca Next 28.14 · Profil fotoğraflı hesap raporu
 
 - PDF özetinde her hesabın kayıtlı X profil fotoğrafı, görünen adı ve kullanıcı adı yer alır. Hesap ayrıntılarında büyük fotoğraf, hesap durumu ve güncellenen başlık düzeni bulunur.
 - Fotoğraf kaydı yoksa hesap baş harfi kullanılır. Rapor hesabın taramada alınmış görselini kullanır. Haftalık net değişim özet tablosunda artı ve eksi olarak renkli gösterilir.
-- Android CI ve fiziksel PDF görüntüleme doğrulaması bekliyor.
+- CI 48065843815 (111fef86fedc6bbdbe5e0aefa8663782a19887d5): 1172 test geçti, lint 0 hata. Kaynak arşivindeki 580 dosya ana dal 14739ac16219d81ddfe375452233b6db7c598cdf ile eşleşti. APK SHA-256 `68d1ca269b3d8538a49f29e21e0548b4ce1926c724cf4efc6562514a36243f58`. 28.13 ile aynı imza doğrulandı. PDF görünümü fiziksel cihazda denenmedi.
 
 Atmaca Next 28.13 · Dosyadan aday ekleme ve hesap PDF raporu
 
