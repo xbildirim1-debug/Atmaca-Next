@@ -20,6 +20,8 @@ internal object SharedFollowPool {
     private const val HEADER = "$LEGACY_HEADER,new_follower_of"
     private const val TRANSFERRED = "confirmed_transfers"
     private const val LEGACY_MIGRATED = "confirmed_transfers_migrated"
+    private val profile = Regex("""https?://(?:www\.)?(?:x\.com|twitter\.com)/([a-z0-9_]{1,15})/?(?:[?#][^\s]*)?""", RegexOption.IGNORE_CASE)
+    private val headers = setOf("username", "user_name", "screen_name", "handle", "kullanıcı adı", "kullanici_adi", "profile_url")
     private val handlePattern = Regex("[a-z0-9_]{1,15}")
 
     fun handle(raw: String): String? =
@@ -84,16 +86,24 @@ internal object SharedFollowPool {
         for (input in inputs) {
             var nativeCsv = false
             var firstRow = true
+            var column = 0
+            var delimiter: Char? = null
             input.buffered().lineSequence().forEach { raw ->
                 val line = raw.trim().removePrefix("\uFEFF")
                 if (line.isBlank()) return@forEach
                 if (firstRow) {
                     firstRow = false
                     nativeCsv = line.equals(HEADER, true) || line.equals(LEGACY_HEADER, true)
-                    if (nativeCsv || line.equals("username", true) || line.equals("kullanıcı adı", true)) return@forEach
+                    delimiter = listOf('\t', ';', ',').firstOrNull { separator -> line.contains(separator) }
+                    val header = cells(line, delimiter).indexOfFirst { it.lowercase(Locale.ROOT) in headers }
+                    if (nativeCsv || header >= 0) {
+                        column = header.coerceAtLeast(0)
+                        return@forEach
+                    }
                 }
-                val cells = line.split(',', limit = 4)
-                val name = handle(cells.first().trim().removeSurrounding("\""))
+                val cells = if (nativeCsv) line.split(',', limit = 4) else cells(line, delimiter)
+                val value = cells.getOrNull(column).orEmpty().trim().removeSurrounding("\"")
+                val name = handle(value) ?: profile.matchEntire(value)?.groupValues?.get(1)?.let(::handle)
                 if (name == null) {
                     invalid++
                     return@forEach
@@ -114,6 +124,25 @@ internal object SharedFollowPool {
         }
         save(context, rows.values)
         return FollowPoolImport(added, duplicates, invalid)
+    }
+
+    private fun cells(line: String, delimiter: Char?): List<String> {
+        if (delimiter == null) return listOf(line.removeSurrounding("\""))
+        val values = mutableListOf<String>()
+        val cell = StringBuilder()
+        var quoted = false
+        line.forEach { char ->
+            when {
+                char == '"' -> quoted = !quoted
+                char == delimiter && !quoted -> {
+                    values += cell.toString().trim()
+                    cell.clear()
+                }
+                else -> cell.append(char)
+            }
+        }
+        values += cell.toString().trim()
+        return values
     }
 
     @Synchronized

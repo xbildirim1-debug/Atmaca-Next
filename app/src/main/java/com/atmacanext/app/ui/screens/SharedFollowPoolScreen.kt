@@ -102,7 +102,7 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                     receipt to SharedFollowPool.read(context)
                 }
                 rows = updated
-                message = "${uris.distinct().size} dosya birleşti · ${result.added} eklendi · ${result.duplicates} tekrar birleştirildi · ${result.invalid} geçersiz"
+                message = "${result.added} aday aktarım için hazır · ${result.duplicates} tekrar · ${result.invalid} geçersiz"
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (error: Exception) { message = error.localizedMessage ?: "Dosya okunamadı." }
             finally { busy = false }
@@ -194,7 +194,7 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
     val pending = remember(rows, own) { rows.filterNot { it.handle in own } }
     val candidates = remember(pending, query) {
         val term = query.trim().removePrefix("@")
-        pending.filter { it.handle.contains(term, ignoreCase = true) }.sortedBy { it.handle }
+        pending.filter { it.handle.contains(term, ignoreCase = true) }
     }
     if (showScan) {
         AlertDialog(
@@ -279,9 +279,9 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                 Box {
                     IconButton(onClick = { filesMenu = true }) { Icon(Icons.Filled.MoreVert, "Dosya işlemleri") }
                     DropdownMenu(expanded = filesMenu, onDismissRequest = { filesMenu = false }) {
-                        DropdownMenuItem(text = { Text("Dosya ekle") }, enabled = !busy && !scan.active && !transfer.active, onClick = {
+                        DropdownMenuItem(text = { Text("Aday dosyası ekle") }, enabled = !busy && !scan.active && !transfer.active, onClick = {
                             filesMenu = false
-                            importFile.launch(arrayOf("text/*", "application/csv", "application/octet-stream"))
+                            importFile.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream"))
                         })
                         DropdownMenuItem(text = { Text("CSV kaydet") }, enabled = !busy && rows.isNotEmpty(), onClick = {
                             filesMenu = false
