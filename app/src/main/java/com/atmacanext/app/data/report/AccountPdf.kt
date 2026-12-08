@@ -41,7 +41,8 @@ internal object AccountPdf {
         val goals = accounts.associate { account ->
             account.id to AccountGoals.read(context, account.id, GoalMetric.FOLLOWERS)
         }
-        PdfDocument().use { document ->
+        val document = PdfDocument()
+        try {
             fun page(number: Int, title: String, subtitle: String, body: Sheet.() -> Unit) {
                 val page = document.startPage(PdfDocument.PageInfo.Builder(WIDTH, HEIGHT, number).create())
                 try {
@@ -118,6 +119,8 @@ internal object AccountPdf {
                 }
             }
             document.writeTo(output)
+        } finally {
+            document.close()
         }
     }
 
