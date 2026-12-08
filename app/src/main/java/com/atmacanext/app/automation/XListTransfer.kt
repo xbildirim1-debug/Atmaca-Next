@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal object XListTransfer {
     data class State(val active: Boolean = false, val message: String = "",
                      val completed: Set<String> = emptySet(), val unreachable: Set<String> = emptySet())
-    private enum class Step { VERIFY_OWNER, VERIFY_LIST, LEAVE_LIST, SEARCH, MENU, PICKER, CONFIRM, BACK, RETURN_SEARCH }
+    private enum class Step { VERIFY_OWNER, SEARCH, MENU, PICKER, CONFIRM, BACK, RETURN_SEARCH }
     private val mutable = MutableStateFlow(State())
     val state = mutable.asStateFlow()
     val isActive get() = mutable.value.active
@@ -29,10 +29,8 @@ internal object XListTransfer {
     private var resultAttempts = 0
     private var searchSubmitted = false
     private var resultAt = 0L
-    private var memberCount: Int? = null
     private var tappedRow: Rect? = null
     private val countPattern = Regex("""(?:^|[ ·,])(\d+)\s+(?:üye(?:ler)?|members?)(?:$|[ ·,])""")
-    private val editListLabels = setOf("listeyi düzenle", "edit list")
 
     @Synchronized
     fun start(manager: String, listTitle: String, id: String, candidates: List<String>): Boolean {
@@ -41,7 +39,6 @@ internal object XListTransfer {
         owner = SharedFollowPool.handle(manager) ?: return false
         title = XUiVocabulary.normalize(listTitle).takeIf(String::isNotBlank) ?: return false
         listId = id.takeIf { it.matches(Regex("[0-9]{1,24}")) } ?: return false
-        memberCount = null
         tappedRow = null
         val done = confirmed(service)
         pending = ArrayDeque(candidates.mapNotNull(SharedFollowPool::handle).filter { it != owner && it !in done }.distinct())
@@ -74,7 +71,6 @@ internal object XListTransfer {
             val detail = when (step) {
                 Step.PICKER -> "Hedef liste satırı veya üyelik durumu okunamadı."
                 Step.CONFIRM -> "Listeye dokunuldu, ancak üyelik tiki doğrulanamadı."
-                Step.VERIFY_LIST -> "Bağlantıdaki listenin adı veya düzenleme yetkisi doğrulanamadı."
                 Step.VERIFY_OWNER -> "X’te liste sahibinin açık oturumu doğrulanamadı."
                 else -> "X ekranı doğrulanamadı (${step.name})."
             }
@@ -103,32 +99,14 @@ internal object XListTransfer {
                         return
                     }
                     if (active == owner && service.dismissOverlay(expectedDrawerActor = owner)) {
-                        move(service, Step.VERIFY_LIST, 700L)
-                        if (!service.launchXWebUrl("https://x.com/i/lists/$listId", "list-transfer"))
-                            finish(service, "Hedef listenin bağlantısı açılamadı.")
+                        OperationLog.i("LIST_TRANSFER", "Liste sahibi @$owner doğrulandı; aday aramasına geçiliyor.")
+                        next(service)
                     }
                 } else if (now >= navigationAt) {
                     navigationAt = now + 1_000L
                     if (screen == XScreen.HOME) XUiActions.clickDrawer(service, root)
                     else if (screen == XScreen.EXPLORE) XNavigator.clickExploreAccountMenu(service, root)
                     else service.openDiscoveryHome()
-                }
-            }
-            Step.VERIFY_LIST -> {
-                val listLabels = nodes.flatMap(::labels)
-                if (title in listLabels && listLabels.any { it in editListLabels }) {
-                    val count = countOf(listLabels)
-                    if (count != null || deadline - now < 7_000L) {
-                        memberCount = count
-                        move(service, Step.LEAVE_LIST, 300L)
-                    }
-                }
-            }
-            Step.LEAVE_LIST -> {
-                if (screen == XScreen.HOME || screen == XScreen.EXPLORE) next(service)
-                else if (now >= navigationAt) {
-                    navigationAt = now + 1_000L
-                    if (!XUiActions.clickBottomHome(service, root)) service.openDiscoveryHome()
                 }
             }
             Step.SEARCH -> if (candidate != null) search(service, root, screen, now, candidate)
@@ -143,22 +121,16 @@ internal object XListTransfer {
                 }
                 val matches = nodes.filter { labels(it).any { label -> matchesTitle(label, title) } }
                     .mapNotNull(::clickableRow).distinct()
-                val rowCounts = matches.map { row -> countOf(AccessibilityTree.nodes(row, maxNodes = 24).flatMap(::labels)) }
-                val picked = if (step == Step.CONFIRM) {
-                    matches.indices.singleOrNull { boundsOf(matches[it]) == tappedRow &&
-                        (rowCounts[it] == null || memberCount == null || rowCounts[it] in setOf(memberCount, memberCount?.plus(1))) }
-                } else targetRowIndex(rowCounts, memberCount)
-                if (picked == null && matches.size > 1 && step == Step.PICKER && deadline - now < 9_000L) {
-                    finish(null, "Aynı adlı listeler ayırt edilemedi. X liste seçicisi açık bırakıldı.")
+                if (matches.size > 1) {
+                    if (deadline - now < 9_000L)
+                        finish(null, "Aynı adlı listeler görünüyor. X liste seçicisi açık bırakıldı.")
+                    else service.requestAutomationTickExact(300L)
                     return
                 }
-                val row = picked?.let(matches::get)
+                val row = matches.singleOrNull()?.takeIf { step != Step.CONFIRM || boundsOf(it) == tappedRow }
                 if (row != null) {
                     val checked = membership(row, title)
                     if (checked == true && candidate != null) {
-                        val rowCount = picked?.let(rowCounts::get)
-                        memberCount = if (step == Step.CONFIRM && rowCount == memberCount) memberCount?.plus(1)
-                            else rowCount ?: memberCount
                         val saved = confirmed(service) + candidate
                         if (!service.getSharedPreferences("x_list_transfer", 0).edit().putStringSet(listId, saved).commit()) {
                             finish(null, "Üyelik onaylandı. Yerel ilerleme kaydedilemedi.")
@@ -270,6 +242,7 @@ internal object XListTransfer {
 
     private fun finish(service: AtmacaAccessibilityService?, message: String) {
         mutable.value = mutable.value.copy(active = false, message = message)
+        OperationLog.i("LIST_TRANSFER", message)
         service?.launchAtmaca()
     }
 
@@ -293,11 +266,6 @@ internal object XListTransfer {
 
     internal fun matchesTitle(label: String, expected: String): Boolean =
         label == expected || (label.startsWith("$expected ·") && countOf(listOf(label.removePrefix(expected))) != null)
-
-    internal fun targetRowIndex(counts: List<Int?>, expected: Int?): Int? {
-        if (counts.size == 1) return 0.takeIf { expected == null || counts[0] == null || counts[0] == expected }
-        return expected?.let { count -> counts.indices.singleOrNull { counts[it] == count } }
-    }
 
     private fun clickableRow(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         var anchor = node
