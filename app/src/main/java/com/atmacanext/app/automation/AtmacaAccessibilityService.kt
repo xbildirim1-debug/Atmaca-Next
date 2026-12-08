@@ -640,7 +640,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
                 AccountProfileReturnPolicy.ownProfile(AccessibilityTree.snapshots(root), expectedHandle)
         }
         if (!matches()) { onDone(null); return }
-        captureRegion(bounds) { bitmap ->
+        captureRegion(bounds, screenCoordinates = true) { bitmap ->
             if (bitmap != null && !matches()) {
                 bitmap.recycle()
                 OperationLog.w("ACCOUNT_AVATAR", "@$expectedHandle profil kimliği değişti; başka ekranın resmi kaydedilmedi")
