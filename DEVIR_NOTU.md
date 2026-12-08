@@ -2,7 +2,7 @@ Atmaca Next 28.17 · Hesap taramasında profil fotoğrafı kırpması
 
 - X erişilebilirlik ağacından alınan fotoğraf sınırları ekran koordinatlarıdır. Profil yakalaması, bu sınırları ekran çubuğu farkıyla yeniden ölçeklemeden kullanır.
 - Fotoğraf düğümü bulunamazsa profil başlığında görsel arama devam eder. Kaydedilen fotoğrafın kenarları beyaz alan aramasıyla ikinci kez kırpılmaz.
-- CI ve fiziksel X doğrulaması bekliyor.
+- CI 48139713596 (b62a280e23aa5f222f2bd7aa324be1b7727145a4): 1175 test geçti, lint 0 hata. 581 kaynak dosyası ana dal 46481e5691c920f2aad3376dbb922ab649520ea9 ile eşleşti. APK SHA-256 `cef827beddfc071e114e27dbcc4fde65692e50121336045c74a629e181ee4cfb`. 28.16 imzasıyla eşleşti. Canlı X fotoğraf taraması fiziksel cihazda denenmedi.
 
 Atmaca Next 28.16 · Üye sayacı ve TXT indirme
 
