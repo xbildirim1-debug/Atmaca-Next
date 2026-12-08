@@ -8,6 +8,30 @@ import androidx.compose.ui.graphics.Color
 
 enum class AppThemeMode(val title: String) { LIGHT("Açık"), DARK("Koyu"), GRAY("Gri") }
 
+enum class AppAccent(val title: String, private val light: Color, private val dark: Color) {
+    DEFAULT("Varsayılan", Color(0xFF1A1D23), Color(0xFFC6F369)),
+    LIME("Limon", Color(0xFF486000), Color(0xFFC6F369)),
+    BLUE("Mavi", Color(0xFF164EAD), Color(0xFF91B9FF)),
+    PURPLE("Mor", Color(0xFF62389B), Color(0xFFC9A6FF)),
+    PINK("Pembe", Color(0xFF9B245A), Color(0xFFF9A9CD)),
+    ORANGE("Turuncu", Color(0xFF8D3F0C), Color(0xFFFFBA83)),
+    MINT("Nane", Color(0xFF006758), Color(0xFF7ADDC3)),
+    TEAL("Turkuaz", Color(0xFF075D73), Color(0xFF83DDF5));
+
+    fun swatch(base: AtmacaPalette): Color =
+        if (this == DEFAULT) base.accent else if (base.lightBars) light else dark
+
+    fun applyTo(base: AtmacaPalette): AtmacaPalette {
+        if (this == DEFAULT) return base
+        val accent = swatch(base)
+        return base.copy(
+            accent = accent,
+            onAccent = if (base.lightBars) Color.White else Color(0xFF121822),
+            sky = androidx.compose.ui.graphics.lerp(base.card, accent, if (base.lightBars) .11f else .17f),
+        )
+    }
+}
+
 data class AtmacaPalette(
     val background: Color,
     val card: Color,
@@ -29,8 +53,15 @@ object AtmacaThemeState {
     var mode by mutableStateOf(AppThemeMode.LIGHT)
         private set
 
-    val palette: AtmacaPalette
-        get() = palettes.getValue(mode)
+    var accent by mutableStateOf(AppAccent.DEFAULT)
+        private set
+
+    val basePalette: AtmacaPalette get() = palettes.getValue(mode)
+    val palette: AtmacaPalette get() = accent.applyTo(basePalette)
+
+    fun applyAccent(next: AppAccent) {
+        accent = next
+    }
 
     fun apply(next: AppThemeMode) {
         mode = next
@@ -64,11 +95,20 @@ object AtmacaThemeState {
 object AppThemeStore {
     private const val PREFS = "atmaca_theme_v1"
     private const val KEY = "mode"
+    private const val ACCENT = "accent"
 
     fun load(context: Context) {
-        val stored = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY, AppThemeMode.LIGHT.name)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val stored = prefs.getString(KEY, null)
+        val selectedAccent = prefs.getString(ACCENT, null)
         AtmacaThemeState.apply(AppThemeMode.entries.firstOrNull { it.name == stored } ?: AppThemeMode.LIGHT)
+        AtmacaThemeState.applyAccent(AppAccent.entries.firstOrNull { it.name == selectedAccent } ?: AppAccent.DEFAULT)
+    }
+
+    fun selectAccent(context: Context, accent: AppAccent) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(ACCENT, accent.name).apply()
+        AtmacaThemeState.applyAccent(accent)
     }
 
     fun select(context: Context, mode: AppThemeMode) {
