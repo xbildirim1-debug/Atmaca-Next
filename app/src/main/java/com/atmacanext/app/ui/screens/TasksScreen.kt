@@ -1097,7 +1097,7 @@ private fun TaskEditorDialog(
                     item(key = "target-link") {
                         OutlinedTextField(
                             value = targetUrl,
-                            onValueChange = { targetUrl = it.trim() },
+                            onValueChange = { targetUrl = if (listFollow) it else it.trim() },
                             label = { Text(if (listFollow) "X liste adı" else if (needsPostLink) "X gönderi bağlantısı" else "X bağlantısı") },
                             placeholder = { Text(if (listFollow) "Örnek: X Premium" else "https://x.com/.../status/...") },
                             isError = targetUrl.isNotBlank() && !validLink,

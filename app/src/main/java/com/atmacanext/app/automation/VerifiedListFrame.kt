@@ -7,6 +7,7 @@ internal data class VerifiedListRow(val handle: String, val state: FollowButton,
 
 internal data class VerifiedListFrame(
     val rows: List<VerifiedListRow>, val unresolved: Boolean, val empty: Boolean, val handles: List<String>,
+    val loading: Boolean = false,
 ) {
     fun target(own: String, processed: Set<String>, skipped: Set<String>) =
         rows.firstOrNull { it.state == FollowButton.AVAILABLE && it.handle != own && it.handle !in processed && it.handle !in skipped }
@@ -53,11 +54,15 @@ internal data class VerifiedListFrame(
             val conflicting = mutableSetOf<String>()
             var unresolved = false
             var explicitEmpty = false
+            var loading = false
             for ((i, n) in nodes.withIndex()) {
                 if (!inList(n)) continue
                 if (labels(n).any { XUiVocabulary.normalize(it) in XUiVocabulary.emptyListSignals }) explicitEmpty = true
                 if (n.className.orEmpty().endsWith("ProgressBar") ||
-                    labels(n).any { XUiVocabulary.normalize(it).trimEnd('.', '…') in setOf("loading", "yükleniyor") }) unresolved = true
+                    labels(n).any { XUiVocabulary.normalize(it).trimEnd('.', '…') in setOf("loading", "yükleniyor") }) {
+                    loading = true
+                    unresolved = true
+                }
                 val id = n.viewId.orEmpty().substringAfterLast('/').lowercase()
                 if (id in setOf("bio", "user_bio", "user_description")) continue
                 val parts = actionParts(n).ifEmpty {
@@ -136,13 +141,13 @@ internal data class VerifiedListFrame(
             val announcedFollows = merged.filterValues { parts -> parts.any { it in XUiVocabulary.followActions } }
             if (!rows.filter { it.state == FollowButton.AVAILABLE }.map { it.handle }.containsAll(announcedFollows.keys)) unresolved = true
             return VerifiedListFrame(rows, unresolved, explicitEmpty && rows.isEmpty() && anchors.isEmpty(),
-                (anchors.values + rows.map { it.handle }).distinct())
+                (anchors.values + rows.map { it.handle }).distinct(), loading)
         }
     }
 }
 
 /** Count settled, accepted movements rather than accessibility events during a swipe. */
-internal class VerifiedListPaging {
+internal class VerifiedListPaging(private val allowAmbiguousScroll: Boolean = false) {
     companion object { const val SETTLE_MS = 750L }
     private var emptySince: Long? = null
     private var scrolledAt: Long? = null
@@ -155,13 +160,16 @@ internal class VerifiedListPaging {
         val since = dispatchFailedSince ?: now.also { dispatchFailedSince = it }
         return now - since >= 4_000L
     }
+    val retryingStationaryPage: Boolean get() = stationary > 0
+
     enum class Action { WAIT, TAP, SCROLL, END, PAUSE }
 
     fun decide(frame: VerifiedListFrame, target: VerifiedListRow?, now: Long): Action {
         val sent = scrolledAt
         if (sent != null && now - sent < SETTLE_MS) return Action.WAIT
         if (target != null) { reset(); return Action.TAP }
-        if (frame.unresolved || frame.handles.isEmpty() && frame.rows.isEmpty() && !frame.empty) {
+        val canScrollAmbiguous = allowAmbiguousScroll && !frame.loading && frame.handles.isNotEmpty()
+        if (frame.unresolved && !canScrollAmbiguous || frame.handles.isEmpty() && frame.rows.isEmpty() && !frame.empty) {
             emptySince = null
             scrolledAt = null; stationary = 0
             val since = unreadableSince ?: now.also { unreadableSince = it }
@@ -179,7 +187,8 @@ internal class VerifiedListPaging {
             stationary = if (frame.signature == before) stationary + 1 else 0
             scrolledAt = null
         }
-        return if (stationary >= 2) Action.END else Action.SCROLL
+        if (stationary < 2) return Action.SCROLL
+        return if (frame.unresolved) Action.PAUSE else Action.END
     }
 
     fun dispatched(signature: String, now: Long) { before = signature; scrolledAt = now; dispatchFailedSince = null }
