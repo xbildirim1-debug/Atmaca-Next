@@ -11,6 +11,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,7 +44,8 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
     var menu by remember { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(true) }
-    var onlyPending by rememberSaveable { mutableStateOf(true) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var confirmedCount by remember { mutableStateOf(0) }
     val transfer by XListTransfer.state.collectAsStateWithLifecycle()
     val listPrefs = remember { context.getSharedPreferences("x_list_settings", 0) }
     var listName by rememberSaveable { mutableStateOf(listPrefs.getString("title", "").orEmpty()) }
@@ -58,17 +62,18 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
     val scanAccounts = accounts.filter { it.active }
     val selectedAccounts = scanAccounts.filter { it.id in selectedScanIds }
 
-    LaunchedEffect(scan.active, scan.followerResults) {
-        if (followerScan && !scan.active) rows = withContext(Dispatchers.IO) { SharedFollowPool.read(context) }
-    }
-    LaunchedEffect(transfer.active, transfer.message) {
-        if (!transfer.active && transfer.message.isNotBlank()) rows = withContext(Dispatchers.IO) { SharedFollowPool.read(context) }
-    }
-
-    LaunchedEffect(Unit) {
-        try {
-            rows = withContext(Dispatchers.IO) { SharedFollowPool.read(context) }
-        } finally { busy = false }
+    LaunchedEffect(scan.active, transfer.active) {
+        if (!scan.active && !transfer.active) {
+            try {
+                val snapshot = withContext(Dispatchers.IO) {
+                    SharedFollowPool.read(context) to SharedFollowPool.transferred(context).size
+                }
+                rows = snapshot.first
+                confirmedCount = snapshot.second
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) { message = error.localizedMessage ?: "Havuz okunamadı." }
+            finally { busy = false }
+        }
     }
 
     val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -186,9 +191,10 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
     }
 
     val own = remember(accounts) { accounts.mapNotNull { SharedFollowPool.handle(it.username) }.toSet() }
-    val candidates = remember(rows, actor, own, onlyPending) {
-        rows.filter { !onlyPending || (it.handle !in own && (actor == null || actor !in it.reviewedBy)) }
-            .sortedWith(compareByDescending<FollowCandidate> { it.returnsTo.isNotEmpty() }.thenBy { it.handle })
+    val pending = remember(rows, own) { rows.filterNot { it.handle in own } }
+    val candidates = remember(pending, query) {
+        val term = query.trim().removePrefix("@")
+        pending.filter { it.handle.contains(term, ignoreCase = true) }.sortedBy { it.handle }
     }
     if (showScan) {
         AlertDialog(
@@ -239,7 +245,7 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                         val owner = actor ?: return@TextButton
                         val id = listId ?: return@TextButton
                         listPrefs.edit().putString("title", listName.trim()).putString("url", listUrl.trim()).apply()
-                        if (XListTransfer.start(owner, listName.trim(), id, rows.map { it.handle })) showTransfer = false
+                        if (XListTransfer.start(owner, listName.trim(), id, pending.map { it.handle })) showTransfer = false
                         else {
                             showTransfer = false
                             message = "Aktarım için ekran okuma bağlantısı açık ve görev kuyruğu boş olmalı."
@@ -257,12 +263,11 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Ortak Havuz", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("${rows.size} kayıt", style = MaterialTheme.typography.bodySmall)
                 }
                 Box {
                     IconButton(onClick = { filesMenu = true }) { Icon(Icons.Filled.MoreVert, "Dosya işlemleri") }
                     DropdownMenu(expanded = filesMenu, onDismissRequest = { filesMenu = false }) {
-                        DropdownMenuItem(text = { Text("Dosya ekle") }, enabled = !busy && !scan.active, onClick = {
+                        DropdownMenuItem(text = { Text("Dosya ekle") }, enabled = !busy && !scan.active && !transfer.active, onClick = {
                             filesMenu = false
                             importFile.launch(arrayOf("text/*", "application/csv", "application/octet-stream"))
                         })
@@ -278,53 +283,119 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                 }
             }
         }
-        item(key = "pool-tools") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = scanAccounts.isNotEmpty() && !busy && !scan.active && !transfer.active,
+        item(key = "pool-overview") {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(pending.size.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Text("Bekleyen aday", style = MaterialTheme.typography.labelMedium)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(confirmedCount.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary)
+                            Text("Üyeliği doğrulanan", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Liste sahibi", style = MaterialTheme.typography.labelMedium)
+                            Text(account?.username ?: "Hesap seç", style = MaterialTheme.typography.titleSmall)
+                        }
+                        Box {
+                            TextButton(enabled = accounts.isNotEmpty() && !transfer.active && !scan.active,
+                                onClick = { menu = true }) { Text("Değiştir") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                accounts.forEach { item ->
+                                    DropdownMenuItem(text = { Text(item.username) }, onClick = { accountId = item.id; menu = false })
+                                }
+                            }
+                        }
+                    }
+                    if (listName.isNotBlank()) {
+                        Text(listName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = actor != null && !busy && !scan.active && !transfer.active && pending.isNotEmpty(),
+                        onClick = { showTransfer = true },
+                    ) { Text("X listesine aktar") }
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = scanAccounts.isNotEmpty() && !busy && !scan.active && !transfer.active,
                         onClick = {
                             if (selectedAccounts.isEmpty()) selectedScanIds = ArrayList(listOfNotNull(account?.id))
                             showScan = true
-                        }) { Text("Takipçileri tara") }
-                    if (followerScan && scan.active) TextButton(onClick = AccountSyncController::cancel) { Text("Durdur") }
+                        },
+                    ) { Text("Takipçileri tara") }
                 }
-                if (followerScan) {
-                    Text(scan.message, style = MaterialTheme.typography.bodySmall)
-                    if (scan.skipped > 0) scan.followerResults.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                }
-                if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
-                Box {
-                    OutlinedButton(enabled = accounts.isNotEmpty() && !transfer.active, onClick = { menu = true }) { Text(account?.username ?: "Liste sahibini seç") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        accounts.forEach { item ->
-                            DropdownMenuItem(text = { Text(item.username) }, onClick = { accountId = item.id; menu = false })
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = actor != null && !busy && !scan.active && !transfer.active && rows.any { it.handle != actor },
-                        onClick = { showTransfer = true }) { Text("X listesine aktar") }
-                    if (transfer.active) TextButton(onClick = XListTransfer::stop) { Text("Durdur") }
-                }
-                if (transfer.message.isNotBlank()) Text(transfer.message, style = MaterialTheme.typography.bodySmall)
-                FilterChip(selected = onlyPending, onClick = { onlyPending = !onlyPending }, label = { Text("İşlenmeyenler") })
-                Text("${candidates.size} aday", style = MaterialTheme.typography.bodySmall)
             }
         }
-        if (candidates.isEmpty() && !busy) item { Text("Görüntülenecek aday yok.") }
+        if (transfer.message.isNotBlank() || followerScan || message.isNotBlank()) item(key = "pool-status") {
+            val status = when {
+                transfer.active -> transfer.message
+                followerScan && scan.active -> scan.message
+                message.isNotBlank() -> message
+                transfer.message.isNotBlank() -> transfer.message
+                else -> scan.message
+            }
+            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(status, style = MaterialTheme.typography.bodySmall)
+                    if (transfer.active) TextButton(onClick = XListTransfer::stop) { Text("Aktarımı durdur") }
+                    if (followerScan && scan.active)
+                        TextButton(onClick = AccountSyncController::cancel) { Text("Taramayı durdur") }
+                    if (followerScan && !scan.active && scan.skipped > 0 && status == scan.message)
+                        scan.followerResults.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+        }
+        item(key = "pool-candidates") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Bekleyen adaylar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (pending.isNotEmpty()) OutlinedTextField(
+                    query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    placeholder = { Text("Kullanıcı adı ara") }, leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+        }
+        if (candidates.isEmpty() && !busy) item {
+            Text(if (pending.isEmpty()) "Havuzda bekleyen aday yok." else "Aramaya uyan aday yok.",
+                style = MaterialTheme.typography.bodyMedium)
+        }
         items(candidates, key = { it.handle }) { candidate ->
-            ElevatedCard {
-                Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                    Text("@${candidate.handle}", style = MaterialTheme.typography.titleMedium)
-                    if (candidate.returnsTo.isNotEmpty()) Text("Bildirilen geri takip: " + candidate.returnsTo.sorted().joinToString { "@$it" })
-                    if (candidate.followsAccounts.isNotEmpty()) {
-                        Text("Yeni takip ettiği hesaplar: " + candidate.followsAccounts.sorted().joinToString { "@$it" })
+            var actions by remember { mutableStateOf(false) }
+            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Person, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
+                        Text("@${candidate.handle}", style = MaterialTheme.typography.titleSmall)
+                        if (candidate.followsAccounts.isNotEmpty()) Text(
+                            candidate.followsAccounts.sorted().joinToString { "@$it" },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (candidate.returnsTo.isNotEmpty()) Text(
+                            "Geri takip: " + candidate.returnsTo.sorted().joinToString { "@$it" },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
-                    Row {
-                        TextButton(enabled = actor != null && actor !in candidate.reviewedBy && candidate.handle !in own && !busy && !scan.active && !transfer.active,
-                            onClick = { mark(candidate, false) }) { Text("İşlendi") }
-                        TextButton(enabled = actor != null && actor !in candidate.returnsTo && candidate.handle !in own && !busy && !scan.active && !transfer.active,
-                            onClick = { mark(candidate, true) }) { Text("Geri takip etti") }
+                    Box {
+                        IconButton(onClick = { actions = true }, enabled = actor != null && !busy && !scan.active && !transfer.active) {
+                            Icon(Icons.Filled.MoreVert, "Aday işlemleri")
+                        }
+                        DropdownMenu(expanded = actions, onDismissRequest = { actions = false }) {
+                            DropdownMenuItem(text = { Text("İşlendi") }, enabled = actor != null && actor !in candidate.reviewedBy,
+                                onClick = { actions = false; mark(candidate, false) })
+                            DropdownMenuItem(text = { Text("Geri takip etti") }, enabled = actor != null && actor !in candidate.returnsTo,
+                                onClick = { actions = false; mark(candidate, true) })
+                        }
                     }
                 }
             }

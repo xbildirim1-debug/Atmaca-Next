@@ -1,3 +1,7 @@
+Atmaca Next 28.10 · Sade Ortak Havuz ve aktarım temizliği
+
+X üyelik tiki doğrulanan kullanıcı artık ortak havuzdan atomik şekilde çıkarılır. Önceki sürümlerde kaydedilmiş liste üyelikleri ilk okumada taşınır. Doğrulanan kullanıcılar tarama ve içe aktarmada tekrar kuyruğa girmez. Havuz ekranı bekleyen aday sayısı, doğrulanan üyelik, liste sahibi, aktarım, tarama ve aday aramasına odaklanır. Cihaz testi bekliyor.
+
 Atmaca Next 28.09 · Bekleyen arama ve mevcut liste tiki
 
 12:45 videosunda hedef X Premium satırı zaten tikliydi. Atmaca, tik alanını tam ekran piksel koordinatlarıyla okur, doğrulanmış üyelikte yeniden tıklamadan aramaya döner. Arama önerilerine yedi saniye tanınır; profil geçişi gecikirse aynı arama sonucuna en fazla bir kez daha dokunulur. Canlı cihaz doğrulaması bekliyor.

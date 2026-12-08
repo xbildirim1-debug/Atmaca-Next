@@ -18,6 +18,8 @@ internal data class PoolFollowStats(val followed: Int, val returned: Int)
 internal object SharedFollowPool {
     private const val LEGACY_HEADER = "username,reviewed_by,reported_follow_back"
     private const val HEADER = "$LEGACY_HEADER,new_follower_of"
+    private const val TRANSFERRED = "confirmed_transfers"
+    private const val LEGACY_MIGRATED = "confirmed_transfers_migrated"
     private val handlePattern = Regex("[a-z0-9_]{1,15}")
 
     fun handle(raw: String): String? =
@@ -28,6 +30,11 @@ internal object SharedFollowPool {
 
     @Synchronized
     fun read(context: Context): List<FollowCandidate> {
+        transferred(context)
+        return readRows(context)
+    }
+
+    private fun readRows(context: Context): List<FollowCandidate> {
         val rows = linkedMapOf<String, FollowCandidate>()
         prefs(context).getString("rows", "").orEmpty().lineSequence().forEach { line ->
             val cells = line.split(',')
@@ -41,8 +48,36 @@ internal object SharedFollowPool {
     }
 
     @Synchronized
+    fun transferred(context: Context): Set<String> {
+        val store = prefs(context)
+        val current = store.getStringSet(TRANSFERRED, emptySet()).orEmpty().toSet()
+        if (store.getBoolean(LEGACY_MIGRATED, false)) return current
+        val old = context.applicationContext.getSharedPreferences("x_list_transfer", Context.MODE_PRIVATE)
+        val migrated = current + old.all.entries.asSequence()
+            .filter { (key, _) -> key.matches(Regex("[0-9]{1,24}")) }
+            .flatMap { (_, value) -> (value as? Set<*>)?.asSequence().orEmpty() }
+            .mapNotNull { (it as? String)?.let(::handle) }.toSet()
+        val remaining = readRows(context).filterNot { it.handle in migrated }
+        check(store.edit().putStringSet(TRANSFERRED, migrated)
+            .putString("rows", encode(remaining)).putBoolean(LEGACY_MIGRATED, true).commit()) {
+            "Doğrulanmış aktarım kayıtları taşınamadı."
+        }
+        return migrated
+    }
+
+    @Synchronized
+    fun recordTransfer(context: Context, rawHandle: String) {
+        val name = requireNotNull(handle(rawHandle))
+        val done = transferred(context) + name
+        val remaining = readRows(context).filterNot { it.handle == name }
+        check(prefs(context).edit().putStringSet(TRANSFERRED, done)
+            .putString("rows", encode(remaining)).commit()) { "Aktarım sonucu havuza kaydedilemedi." }
+    }
+
+    @Synchronized
     fun merge(context: Context, inputs: Iterable<Reader>): FollowPoolImport {
-        val rows = read(context).associateByTo(linkedMapOf()) { it.handle }
+        val done = transferred(context)
+        val rows = readRows(context).associateByTo(linkedMapOf()) { it.handle }
         var added = 0
         var duplicates = 0
         var invalid = 0
@@ -61,6 +96,10 @@ internal object SharedFollowPool {
                 val name = handle(cells.first().trim().removeSurrounding("\""))
                 if (name == null) {
                     invalid++
+                    return@forEach
+                }
+                if (name in done) {
+                    duplicates++
                     return@forEach
                 }
                 val previous = rows[name]
@@ -120,9 +159,11 @@ internal object SharedFollowPool {
 
     @Synchronized
     fun recordScan(context: Context, account: String, checkpoint: List<String>, newFollowers: List<String>): Int {
-        val rows = read(context).associateByTo(linkedMapOf()) { it.handle }
+        val done = transferred(context)
+        val rows = readRows(context).associateByTo(linkedMapOf()) { it.handle }
         var added = 0
         for (name in newFollowers) {
+            if (name in done) continue
             val previous = rows[name]
             if (previous == null) added++
             val value = previous ?: FollowCandidate(name)
