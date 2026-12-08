@@ -251,7 +251,7 @@ class TaskOrchestrator(
                 return failAndAdvance("Seçili etkileşim hesaplarından biri silinmiş veya pasif; görevi düzenle.")
         }
 
-        val memberFollowBudget = if (task.type == TaskType.FOLLOW && XListMembers.url(task.targetUrl) != null) {
+        val memberFollowBudget = if (task.type == TaskType.FOLLOW && XListMembers.isTarget(task.targetUrl)) {
             val used = repository.getTodayVerifiedUsage(account.id, TaskType.FOLLOW) +
                 repository.getTodayVerifiedUsage(account.id, TaskType.VERIFIED_FOLLOW)
             (dailyFollowLimitPerAccount - used).coerceAtLeast(0).also {

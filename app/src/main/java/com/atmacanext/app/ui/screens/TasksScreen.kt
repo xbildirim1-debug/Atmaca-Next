@@ -741,7 +741,7 @@ private fun TaskCard(
                             Text("ÇALIŞIYOR", color = Success, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text(if (task.type == TaskType.FOLLOW && com.atmacanext.app.automation.XListMembers.url(task.targetUrl) != null) "Listeden takip et" else task.type.title, fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 15.sp)
+                    Text(if (task.type == TaskType.FOLLOW && com.atmacanext.app.automation.XListMembers.isTarget(task.targetUrl)) "Listeden takip et" else task.type.title, fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 15.sp)
                     Text(accountLabel, color = TextSecondary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Box {
@@ -788,7 +788,7 @@ private fun TaskCard(
                         Icon(Icons.Filled.Link, null, Modifier.size(14.dp), tint = TextSecondary)
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            task.targetUrl.orEmpty(),
+                            com.atmacanext.app.automation.XListMembers.name(task.targetUrl) ?: task.targetUrl.orEmpty(),
                             color = TextSecondary,
                             fontSize = 9.sp,
                             maxLines = 1,
@@ -896,7 +896,8 @@ private fun TaskEditorDialog(
     }
     var repeatText by remember(original) { mutableStateOf((original?.repeatCount ?: 1).toString()) }
     var intervalText by remember(original) { mutableStateOf((original?.intervalMinutes ?: 5).toString()) }
-    var targetUrl by remember(original) { mutableStateOf(original?.targetUrl.orEmpty()) }
+    var targetUrl by remember(original) { mutableStateOf(com.atmacanext.app.automation.XListMembers.name(original?.targetUrl)
+        ?: original?.targetUrl?.takeUnless { original.type == TaskType.FOLLOW && com.atmacanext.app.automation.XListMembers.url(it) != null }.orEmpty()) }
     var prompt by remember(original) { mutableStateOf(original?.contentPrompt.orEmpty()) }
     var content by remember(original) { mutableStateOf(original?.contentText.orEmpty()) }
     var mediaUri by remember(original) { mutableStateOf(original?.mediaUri) }
@@ -911,7 +912,7 @@ private fun TaskEditorDialog(
     val singleLink = editorGroup == TaskGroup.ENGAGEMENT && (original == null || original.type == TaskType.LINK_ENGAGEMENT)
     val post = remember(targetUrl) { PostLink.parse(targetUrl) }
     val needsPostLink = singleLink || selectedTypes.any { it in setOf(TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK) }
-    val listFollow = TaskType.FOLLOW in selectedTypes && (original == null || com.atmacanext.app.automation.XListMembers.url(original.targetUrl) != null)
+    val listFollow = TaskType.FOLLOW in selectedTypes && (original == null || com.atmacanext.app.automation.XListMembers.isTarget(original.targetUrl))
     val needsLink = selectedTypes.any(TaskType::requiresLink)
     val needsContent = selectedTypes.any(TaskType::supportsGemini)
     val crossAccount = TaskType.ACCOUNT_ENGAGEMENT in selectedTypes
@@ -928,13 +929,13 @@ private fun TaskEditorDialog(
             selectedTypes.none { it.supportsGemini && it != TaskType.TEXT_TWEET && it != TaskType.COMMENT_QUOTE_TARGETS })
     val validLink = when {
         singleLink -> post != null
-        listFollow -> com.atmacanext.app.automation.XListMembers.url(targetUrl) != null
+        listFollow -> com.atmacanext.app.automation.XListMembers.namedTarget(targetUrl) != null
         needsPostLink -> com.atmacanext.app.automation.AccountEngagementTweetPolicy.validTweetUrl(targetUrl)
         else -> validXUrl(targetUrl)
     }
     val savedLink = when {
         singleLink -> post?.url
-        listFollow -> com.atmacanext.app.automation.XListMembers.url(targetUrl)
+        listFollow -> com.atmacanext.app.automation.XListMembers.namedTarget(targetUrl)
         else -> targetUrl.takeIf(String::isNotBlank)
     }
     val valid = selectedAccountIds.isNotEmpty() && selectedTypes.isNotEmpty() &&
@@ -1097,8 +1098,8 @@ private fun TaskEditorDialog(
                         OutlinedTextField(
                             value = targetUrl,
                             onValueChange = { targetUrl = it.trim() },
-                            label = { Text(if (listFollow) "X liste bağlantısı" else if (needsPostLink) "X gönderi bağlantısı" else "X bağlantısı") },
-                            placeholder = { Text(if (listFollow) "https://x.com/i/lists/…" else "https://x.com/.../status/...") },
+                            label = { Text(if (listFollow) "X liste adı" else if (needsPostLink) "X gönderi bağlantısı" else "X bağlantısı") },
+                            placeholder = { Text(if (listFollow) "Örnek: X Premium" else "https://x.com/.../status/...") },
                             isError = targetUrl.isNotBlank() && !validLink,
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
@@ -1229,7 +1230,7 @@ private fun TaskEditorDialog(
                         selectedAccounts.map { account ->
                             val existing = existingByAccount[account.id]
                             val changedLink = when {
-                                listFollow -> com.atmacanext.app.automation.XListMembers.url(existing?.targetUrl) != savedLink
+                                listFollow -> existing?.targetUrl != savedLink
                                 singleLink -> PostLink.parse(existing?.targetUrl)?.id != post?.id
                                 else -> false
                             }

@@ -37,11 +37,10 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf<List<FollowCandidate>>(emptyList()) }
-    var accountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var accountId by rememberSaveable { mutableStateOf(context.getSharedPreferences("x_list_settings", 0).getString("owner_account", null)) }
     val account = accounts.firstOrNull { it.id == accountId } ?: accounts.firstOrNull { it.isCurrent } ?: accounts.firstOrNull()
     val actor = account?.username?.let(SharedFollowPool::handle)
     var filesMenu by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(true) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -50,6 +49,7 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
     val listPrefs = remember { context.getSharedPreferences("x_list_settings", 0) }
     var listName by rememberSaveable { mutableStateOf(listPrefs.getString("title", "").orEmpty()) }
     var listUrl by rememberSaveable { mutableStateOf(listPrefs.getString("url", "").orEmpty()) }
+    var transferAccountsMenu by remember { mutableStateOf(false) }
     var showTransfer by rememberSaveable { mutableStateOf(false) }
     val listId = remember(listUrl) {
         Regex("""https?://(?:www\.)?(?:x\.com|twitter\.com)/i/lists/([0-9]{1,24})(?:[/?#].*)?""")
@@ -234,7 +234,19 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
             title = { Text("X listesine aktar") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("X’te ${account?.username.orEmpty()} liste sahibi açık olmalı. Liste adını X’te göründüğü gibi yaz.")
+                    Box {
+                        OutlinedButton(onClick = { transferAccountsMenu = true }) {
+                            Text(account?.username?.let { "Yetkili hesap · $it" } ?: "Yetkili hesap seç")
+                        }
+                        DropdownMenu(expanded = transferAccountsMenu, onDismissRequest = { transferAccountsMenu = false }) {
+                            accounts.forEach { item ->
+                                DropdownMenuItem(text = { Text(item.username) }, onClick = {
+                                    accountId = item.id
+                                    transferAccountsMenu = false
+                                })
+                            }
+                        }
+                    }
                     OutlinedTextField(listName, { listName = it }, label = { Text("Liste adı") }, singleLine = true)
                     OutlinedTextField(listUrl, { listUrl = it }, label = { Text("X liste bağlantısı") }, singleLine = true)
                 }
@@ -244,7 +256,7 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                     onClick = {
                         val owner = actor ?: return@TextButton
                         val id = listId ?: return@TextButton
-                        listPrefs.edit().putString("title", listName.trim()).putString("url", listUrl.trim()).apply()
+                        listPrefs.edit().putString("owner_account", accountId ?: account?.id).putString("title", listName.trim()).putString("url", listUrl.trim()).apply()
                         if (XListTransfer.start(owner, listName.trim(), id, pending.map { it.handle })) showTransfer = false
                         else {
                             showTransfer = false
@@ -301,21 +313,6 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                         }
                     }
                     HorizontalDivider()
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Liste sahibi", style = MaterialTheme.typography.labelMedium)
-                            Text(account?.username ?: "Hesap seç", style = MaterialTheme.typography.titleSmall)
-                        }
-                        Box {
-                            TextButton(enabled = accounts.isNotEmpty() && !transfer.active && !scan.active,
-                                onClick = { menu = true }) { Text("Değiştir") }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                accounts.forEach { item ->
-                                    DropdownMenuItem(text = { Text(item.username) }, onClick = { accountId = item.id; menu = false })
-                                }
-                            }
-                        }
-                    }
                     if (listName.isNotBlank()) {
                         Text(listName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

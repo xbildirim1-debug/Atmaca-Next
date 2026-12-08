@@ -40,6 +40,8 @@ enum class XFlowStage {
     OPEN_VERIFIED_TAB,
     PROCESS_VERIFIED_FOLLOW,
     OPEN_TARGET_LINK,
+    OPEN_OWN_LISTS,
+    SELECT_OWN_LIST,
     PERFORM_LINK_ACTION,
     OPEN_COMPOSER,
     FILL_COMPOSER,
@@ -261,6 +263,7 @@ object AutomationController {
     private var discoveryTargets: List<String> = emptyList()
     private var activeSessionToken: String? = null
     private var pendingAction: PendingAction? = null
+    private var ownListSectionSeen = false
     private var memberFollowStopAt = Int.MAX_VALUE
     private var stageStartedAt = 0L
     private var stageAttempts = 0
@@ -435,7 +438,8 @@ object AutomationController {
         val action = task.type.toAction() ?: return false
         if (task.type == TaskType.LINK_ENGAGEMENT) {
             if (PostLink.parse(task.targetUrl) == null || task.limit != 1 || task.repeatCount != 1) return false
-        } else if (task.type.requiresLink && !validXUrl(task.targetUrl)) return false
+        } else if (task.type.requiresLink && !validXUrl(task.targetUrl) &&
+            !(task.type == TaskType.FOLLOW && XListMembers.name(task.targetUrl) != null)) return false
         if (task.type in setOf(TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK) && !AccountEngagementTweetPolicy.validTweetUrl(task.targetUrl)) return false
         if (task.type == TaskType.ACCOUNT_ENGAGEMENT && !com.atmacanext.app.domain.engine.AccountEngagementPolicy.valid(task)) return false
         val requestedTargets = if (task.type == TaskType.COMMENT_QUOTE_TARGETS && task.quoteTargetHandles.isNotEmpty()) task.quoteTargetHandles else targets
@@ -648,7 +652,7 @@ object AutomationController {
         return service.runOnAutomationThread {
             val current = _state.value
             if (current.taskId == taskId && current.sessionId == sessionId && !unfollowRecoveryReturning && AutomationStallPolicy.shouldWatch(current)) {
-                if (linkedPost != null) {
+                if (linkedPost != null || current.accountVerified && memberListName() != null) {
                     service.requestAutomationTickExact(0L)
                     return@runOnAutomationThread
                 }
@@ -837,7 +841,7 @@ object AutomationController {
                 return
             }
             if (loadingSince == 0L) loadingSince = now
-            if (current.accountVerified && memberListUrl() != null) {
+            if (current.accountVerified && isMemberListTask()) {
                 if (now - loadingSince >= 12_000L) pause("X listesi yüklenemedi. İlerleme korundu.")
                 else service.requestAutomationTickExact(450L)
                 return
@@ -973,8 +977,8 @@ object AutomationController {
             }
         }
 
-        if (current.accountVerified && memberListUrl() != null) {
-            handleMemberListFollow(service, root, now, pending)
+        if (current.accountVerified && isMemberListTask()) {
+            handleMemberListFollow(service, root, screen, now, pending)
             return
         }
 
@@ -1078,14 +1082,14 @@ object AutomationController {
                 } else waitForAccountNavigation(service, now, XScreen.ACCOUNT_DRAWER)
             }
             XScreen.ACCOUNT_DRAWER -> {
-                val linkedActor = if (current.taskType == TaskType.LINK_ENGAGEMENT || poolFollowTarget() != null || memberListUrl() != null)
+                val linkedActor = if (current.taskType == TaskType.LINK_ENGAGEMENT || poolFollowTarget() != null || isMemberListTask())
                     AccountSwitcherInspector.visibleDrawerHandle(AccessibilityTree.snapshots(root)) else null
                 val activeDrawerAccount = linkedActor ?: AccountSwitcherInspector.readActiveDrawerAccount(root).username
                 val targetConfirmed = activeDrawerAccount == target
                 if (targetConfirmed) {
                     // The account switcher's rows are candidates. This is the active account in the drawer.
                     if (linkedActor == target) {
-                        if (memberListUrl() != null) service.dismissOverlay(expectedDrawerActor = target)
+                        if (isMemberListTask() && memberListName() == null) service.dismissOverlay(expectedDrawerActor = target)
                         OperationLog.i("LINK_OPEN", "Hesap menüsünde doğrulandı @$target")
                         markAccountVerified(service, target)
                         return
@@ -1306,9 +1310,15 @@ object AutomationController {
                 if (!service.launchXComposer(content, activeTask?.mediaUri)) fail("X gönderi oluşturucu açılamadı")
             }
             TaskType.FOLLOW, TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK, TaskType.COMMENT, TaskType.QUOTE -> {
-                moveStage(XFlowStage.OPEN_TARGET_LINK, "Görev bağlantısı X içinde açılıyor")
-                if (poolFollowTarget() == null && !service.launchXWebUrl(memberListUrl() ?: activeTask?.targetUrl.orEmpty(), "task")) {
-                    fail("Görev bağlantısı geçersiz veya X içinde açılamadı")
+                val listName = memberListName()
+                if (listName != null) {
+                    ownListSectionSeen = false
+                    moveStage(XFlowStage.OPEN_OWN_LISTS, "X menüsünden Listeler açılıyor")
+                } else {
+                    moveStage(XFlowStage.OPEN_TARGET_LINK, "Görev bağlantısı X içinde açılıyor")
+                    if (poolFollowTarget() == null && !service.launchXWebUrl(memberListUrl() ?: activeTask?.targetUrl.orEmpty(), "task")) {
+                        fail("Görev bağlantısı geçersiz veya X içinde açılamadı")
+                    }
                 }
             }
             else -> fail("Desteklenmeyen eski görev türü")
@@ -2286,9 +2296,15 @@ object AutomationController {
     private fun memberListUrl(): String? = activeTask?.takeIf { it.type == TaskType.FOLLOW }
         ?.let { XListMembers.url(it.targetUrl) }
 
+    private fun memberListName(): String? = activeTask?.takeIf { it.type == TaskType.FOLLOW }
+        ?.let { XListMembers.name(it.targetUrl) }
+
+    private fun isMemberListTask() = memberListName() != null || memberListUrl() != null
+
     private fun handleMemberListFollow(
         service: AtmacaAccessibilityService,
         root: AccessibilityNodeInfo?,
+        screen: XScreen,
         now: Long,
         pending: PendingAction?,
     ) {
@@ -2297,13 +2313,53 @@ object AutomationController {
             pause("Günlük takip limiti doldu. Doğrulanan takipler kaydedildi.")
             return
         }
+        val listName = memberListName()
+        if (listName != null && current.flowStage in setOf(XFlowStage.OPEN_OWN_LISTS, XFlowStage.SELECT_OWN_LIST)) {
+            val nodes = AccessibilityTree.nodes(root)
+            val snapshots = nodes.map { it.toSnapshot() }
+            val ownHeader = XListMembers.ownHeader(snapshots)
+            if (now - stageStartedAt >= 15_000L) {
+                pause("X Listelerin bölümünde «$listName» bulunamadı veya aynı adda birden çok liste görünüyor.")
+                return
+            }
+            if (current.flowStage == XFlowStage.OPEN_OWN_LISTS) {
+                when {
+                    ownHeader != null || XListMembers.isListHub(snapshots) ->
+                        moveStage(XFlowStage.SELECT_OWN_LIST, "Listelerin bölümünde «$listName» aranıyor")
+                    screen == XScreen.ACCOUNT_DRAWER -> {
+                        val actor = current.username.orEmpty()
+                        val active = AccountSwitcherInspector.visibleDrawerHandle(snapshots)
+                            ?: AccountSwitcherInspector.readActiveDrawerAccount(root).username
+                        if (active == XIdentityDetector.normalizeUsername(actor)) {
+                            XListMembers.drawerEntry(snapshots)?.let { GestureClick.click(service, nodes[it]) }
+                        }
+                    }
+                    screen == XScreen.HOME -> XUiActions.clickDrawer(service, root)
+                    screen == XScreen.EXPLORE -> XNavigator.clickExploreAccountMenu(service, root)
+                    else -> if (stageAttempts++ == 0) service.openDiscoveryHome()
+                }
+            } else {
+                if (ownHeader != null) ownListSectionSeen = true
+                val row = XListMembers.listRow(snapshots, listName, ownHeader,
+                    belowOwnHeader = ownListSectionSeen && XListMembers.isListHub(snapshots))
+                if (row != null && GestureClick.click(service, nodes[row])) {
+                    moveStage(XFlowStage.OPEN_TARGET_LINK, "«$listName» açıldı; Üyeler aranıyor")
+                } else if (ownHeader != null || XListMembers.isListHub(snapshots)) {
+                    ListGesture.steady(service, root, true)
+                }
+            }
+            nextActionNotBefore = now + 700L
+            service.requestAutomationTickExact(700L)
+            return
+        }
         if (current.flowStage == XFlowStage.OPEN_TARGET_LINK) {
             val nodes = AccessibilityTree.nodes(root)
-            val counter = XListMembers.counter(nodes.map { it.toSnapshot() })
+            val snapshots = nodes.map { it.toSnapshot() }
+            val counter = XListMembers.counter(snapshots).takeIf { listName == null || XListMembers.hasTitle(snapshots, listName) }
             if (counter != null && GestureClick.click(service, nodes[counter])) {
                 moveStage(XFlowStage.PERFORM_LINK_ACTION, "X listesinin Üyeler ekranı açılıyor")
             } else if (stageTimedOut(now)) {
-                pause("Bağlantıdaki X listesinin Üyeler düğmesi doğrulanamadı.")
+                pause("X listesinin Üyeler düğmesi doğrulanamadı.")
                 return
             }
             service.requestAutomationTickExact(400L)
@@ -3368,7 +3424,7 @@ object AutomationController {
                 if (following) {
                     ConfirmedVerifiedFollows.update(service, _state.value.username.orEmpty(), handle, following = true)
                     knownVerifiedFollows = null
-                    if (memberListUrl() != null) {
+                    if (isMemberListTask()) {
                         runCatching { SharedFollowPool.recordVerifiedFollow(service, _state.value.username.orEmpty(), handle, alreadyFollower = pending.poolAlreadyFollower) }
                             .onFailure { OperationLog.w("FOLLOWER_POOL", "Listeden takip istatistiği kaydedilemedi @$handle") }
                     }
