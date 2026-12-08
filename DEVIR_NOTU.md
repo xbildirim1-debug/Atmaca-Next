@@ -2,7 +2,7 @@ Atmaca Next 28.13 · Dosyadan aday ekleme ve hesap PDF raporu
 
 - Havuz, TXT kullanıcı adları ve X profil bağlantıları ile CSV ve TSV dosyalarındaki kullanıcı adı sütunlarını okur. Adaylar dosya sırasıyla bekleyenler listesine eklenir. Tekrarlar ve önceden doğrulanan aktarımlar mevcut kurallarla elenir.
 - Hesaplar > PDF indir: Kaydetme konumu seçildiğinde mevcut uygulama kayıtları yeniden okunur. Özet sayfa ve her hesap için ayrı PDF sayfası oluşturulur. X sayaçları son tarama kayıtlarından alınır.
-- Android CI ve cihaz doğrulaması bekliyor.
+- CI 48063630767 (d4899e3b782ca77a8800a2f1366d3f7ff1857de0): 1172 test geçti, lint 0 hata. Kaynak arşivindeki 580 dosya ana dal a99bd56ce7720671ed893112b6e067de69bd505b ile eşleşti. APK SHA-256 `5e47ce11da3ee14c4c5928fdf873dfd91ee1cb73a3ed8da8f7e7b08dec427c53`. 28.12 ile aynı imza doğrulandı. PDF kaydetme ve X aktarımı fiziksel cihazda denenmedi.
 
 Atmaca Next 28.12 · Üye listesi kaydırması ve liste adı
 
