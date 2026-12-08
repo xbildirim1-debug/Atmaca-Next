@@ -4,6 +4,8 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +62,7 @@ import com.atmacanext.app.automation.AccessibilityServiceState
 import com.atmacanext.app.automation.AccountSyncController
 import com.atmacanext.app.core.AppServices
 import com.atmacanext.app.data.settings.AccountAvatarStore
+import com.atmacanext.app.data.report.AccountPdf
 import com.atmacanext.app.domain.model.Account
 import com.atmacanext.app.ui.theme.AppBackground
 import com.atmacanext.app.ui.theme.AtmacaSky
@@ -68,6 +71,9 @@ import com.atmacanext.app.ui.theme.Divider
 import com.atmacanext.app.ui.theme.ErrorRed
 import com.atmacanext.app.ui.theme.Success
 import com.atmacanext.app.ui.theme.TextSecondary
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -84,6 +90,31 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
     var deleteCandidate by remember { mutableStateOf<Account?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var connecting by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
+    var reportStatus by remember { mutableStateOf<String?>(null) }
+    val saveReport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri != null) scope.launch {
+            exporting = true
+            reportStatus = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val report = java.io.ByteArrayOutputStream()
+                    AccountPdf.write(context, report)
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")) {
+                        "PDF dosyası yazmak için açılamadı."
+                    }.use(report::writeTo)
+                }
+                reportStatus = "Hesap istatistikleri PDF olarak kaydedildi."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = failure.localizedMessage ?: "PDF hazırlanamadı."
+            } finally {
+                exporting = false
+            }
+        }
+    }
+
     val busy = sync.active || queue.isActive || connecting
     var photoStamp by remember { mutableIntStateOf(0) }
     LaunchedEffect(sync.completed) {
@@ -124,6 +155,18 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
                     Column(Modifier.weight(1f)) {
                         Text("Hesaplar", fontWeight = FontWeight.Bold, fontSize = 28.sp)
                         Text("En fazla 10 oturum", color = TextSecondary, fontSize = 13.sp)
+                    }
+                }
+            }
+            item {
+                Surface(color = CardBackground, shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Tüm hesapların istatistikleri", fontWeight = FontWeight.Bold)
+                        Text("Son kayıtlı X taramaları ve mevcut görev verileri", color = TextSecondary, fontSize = 12.sp)
+                        Button(enabled = accounts.isNotEmpty() && !exporting, onClick = {
+                            saveReport.launch("Atmaca-Next-Hesaplar-${java.time.LocalDate.now()}.pdf")
+                        }) { Text(if (exporting) "PDF hazırlanıyor…" else "PDF indir") }
+                        reportStatus?.let { Text(it, color = Success, fontSize = 12.sp) }
                     }
                 }
             }

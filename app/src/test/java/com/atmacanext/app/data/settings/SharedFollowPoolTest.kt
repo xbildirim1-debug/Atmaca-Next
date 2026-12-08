@@ -28,6 +28,20 @@ class SharedFollowPoolTest {
         assertEquals(1, SharedFollowPool.recordScan(context, "owner", listOf("old_member"), listOf("old_member", "fresh")))
         assertEquals(listOf("pending", "fresh"), SharedFollowPool.read(context).map { it.handle })
     }
+    @Test fun importsExternalColumnsAndProfileLinksInFileOrder() {
+        val context = RuntimeEnvironment.getApplication()
+        val files = listOf(
+            """Display name,Username
+                |"Kişi, örnek",@Zebra
+                |Başka,https://x.com/alpha?s=20
+                |Tekrar,@ALPHA""".trimMargin(),
+            "name;screen_name\nBir;@middle",
+            "name\tprofile_url\nİki\thttps://twitter.com/last",
+        )
+        assertEquals(FollowPoolImport(4, 1, 0), SharedFollowPool.merge(context, files.map { it.reader() }))
+        assertEquals(listOf("zebra", "alpha", "middle", "last"), SharedFollowPool.read(context).map { it.handle })
+    }
+
     @Test fun importsNormalizeDuplicatesAndPreserveAccountHistory() {
         val context = RuntimeEnvironment.getApplication()
         val files = listOf("username\n@Ornek\n", "\uFEFFusername\n ORNEK \ninvalid name\n@diger\n")
