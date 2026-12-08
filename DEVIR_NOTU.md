@@ -2,7 +2,7 @@ Atmaca Next 28.12 · Üye listesi kaydırması ve liste adı
 
 - Liste adındaki boşluklar yazarken korunur. Alan başındaki ve sonundaki boşluklar kayıtta temizlenir.
 - Üyeler ekranında başlığın altında kontrollü dikey hareket uygulanır. Aynı ekran görülürse farklı konumda ikinci dikey hareket denenir; hareket gönderilemezse satır kapsayıcısının kaydırma eylemi kullanılır. Düğmesi eşleştirilemeyen görünür satırlar varsa kontrollü tarama sürer; yükleme sırasında beklenir.
-- CI ve fiziksel cihaz doğrulaması bekliyor.
+- CI 48048799982 (b63024917dbde58acf3290d71babcf60366e06c5): 1171 test geçti, lint 0 hata. APK kaynak arşivindeki 579 dosya ana dal e53d5aeb7dca958e69398b361e3296d8197f6789 ile eşleşti. APK SHA-256 `7c1c68db45657a69e59e5febc8bbfb0632bb31688521f3fd3c6f0919c452bc5f`. 28.11 ile aynı APK imzası doğrulandı. Fiziksel Android/X testi yapılmadı.
 
 Atmaca Next 28.11 · Yetkili hesap ve liste adı
 
