@@ -11,7 +11,7 @@ import java.util.UUID
 object AccountEngagementPolicy {
     fun handle(raw: String) = raw.trim().removePrefix("@").lowercase(Locale.ROOT)
     fun peers(task: ScheduledTask): List<String> {
-        if (task.type != TaskType.ACCOUNT_ENGAGEMENT) return emptyList()
+        if (task.type !in setOf(TaskType.ACCOUNT_ENGAGEMENT, TaskType.ACCOUNT_FOLLOW)) return emptyList()
         val values = task.contentPrompt.orEmpty().lineSequence().filter(String::isNotBlank).map(::handle).toList()
         if (values.isEmpty() || values.size > 9 || values.any { !it.matches(Regex("[a-z0-9_]{1,15}")) } ||
             values.distinct().size != values.size || handle(task.username) in values) return emptyList()

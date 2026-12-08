@@ -40,6 +40,7 @@ enum class TaskType(val title: String) {
     TREND("Trend paylaşımı"),
     COMMUNITY("Topluluk etkileşimi"),
     SYNC("Hesap senkronizasyonu"),
+    ACCOUNT_FOLLOW("Hesaplar arası takip"),
     ACCOUNT_ENGAGEMENT("Hesaplar arası etkileşim"),
     LINK_ENGAGEMENT("Gönderi bağlantısıyla etkileşim");
 
@@ -60,7 +61,7 @@ enum class TaskType(val title: String) {
         get() = this in setOf(COMMENTER_FOLLOW, RETWEETER_FOLLOW, QUOTER_FOLLOW)
 
     val isFollowLikeAction: Boolean
-        get() = this in setOf(FOLLOW, VERIFIED_FOLLOW, COMMENTER_FOLLOW, RETWEETER_FOLLOW, QUOTER_FOLLOW)
+        get() = this in setOf(FOLLOW, ACCOUNT_FOLLOW, VERIFIED_FOLLOW, COMMENTER_FOLLOW, RETWEETER_FOLLOW, QUOTER_FOLLOW)
 }
 
 enum class TaskStatus { QUEUED, RUNNING, PAUSED, COMPLETED, FAILED }

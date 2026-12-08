@@ -1,3 +1,9 @@
+Atmaca Next 28.19 · Hesaplar arası takip
+
+- Görevler > Takip > Hesaplar arası takip. En az iki aktif hesap seçilir. Her hesap sırayla diğer seçili hesapların doğrulanan Takipçiler ekranında takip yapar. Bir kaynak biterse limit dolana kadar diğer kaynağa geçilir.
+- Takip sonucu ve günlük kullanım hesap bazında tutulur. Kaynakların tümü biterse doğrulanmış ilerleme korunur. Ortak Havuz akışında değişiklik yok.
+- Android CI ve fiziksel X doğrulaması bekliyor.
+
 Atmaca Next 28.18 · Renk paleti
 
 - Ayarlar > Sistem > Görünüm altında varsayılan görünüm ve yedi vurgu rengi bulunur. Renk ayarı açık, koyu ve gri temadan ayrı saklanır ve anında uygulanır.

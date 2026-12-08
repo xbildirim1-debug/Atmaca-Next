@@ -139,6 +139,7 @@ internal val TASK_TYPES_BY_GROUP = mapOf(
         TaskType.UNFOLLOW,
         TaskType.UNFOLLOW_NON_FOLLOWERS,
         TaskType.VERIFIED_FOLLOW,
+        TaskType.ACCOUNT_FOLLOW,
         TaskType.FOLLOW,
     ),
     TaskGroup.ENGAGEMENT to listOf(TaskType.LINK_ENGAGEMENT),
@@ -149,6 +150,7 @@ private val savedTaskTypes = TASK_TYPES_BY_GROUP.values.flatten().toSet() +
     setOf(TaskType.FOLLOW, TaskType.LIKE, TaskType.RETWEET, TaskType.BOOKMARK, TaskType.ACCOUNT_ENGAGEMENT)
 
 private val SCALABLE_TYPES = setOf(
+    TaskType.ACCOUNT_FOLLOW,
     TaskType.FOLLOW,
     TaskType.UNFOLLOW,
     TaskType.UNFOLLOW_NON_FOLLOWERS,
@@ -916,6 +918,7 @@ private fun TaskEditorDialog(
     val needsLink = selectedTypes.any(TaskType::requiresLink)
     val needsContent = selectedTypes.any(TaskType::supportsGemini)
     val crossAccount = TaskType.ACCOUNT_ENGAGEMENT in selectedTypes
+    val crossFollow = TaskType.ACCOUNT_FOLLOW in selectedTypes
     val needsImage = TaskType.IMAGE_TWEET in selectedTypes
     val scalable = selectedTypes.any { it in SCALABLE_TYPES }
     val limit = if (singleLink) 1 else limitText.toIntOrNull()
@@ -940,7 +943,7 @@ private fun TaskEditorDialog(
     }
     val valid = selectedAccountIds.isNotEmpty() && selectedTypes.isNotEmpty() &&
         limit != null && limit in 1..100 && repeats != null && repeats in 1..100 && interval != null && interval in 1..1_440 &&
-        (!crossAccount || (selectedTypes.size == 1 && selectedAccountIds.size >= 2 && availableAccounts.filter { it.id in selectedAccountIds }.all { it.active })) &&
+        (!(crossAccount || crossFollow) || (selectedTypes.size == 1 && selectedAccountIds.size >= 2 && availableAccounts.filter { it.id in selectedAccountIds }.all { it.active })) &&
         (!needsLink || validLink) &&
         (!needsContent || if (useGemini) prompt.isNotBlank() else content.isNotBlank() || poolCoversContent) &&
         (!needsImage || !mediaUri.isNullOrBlank())
@@ -1090,6 +1093,12 @@ private fun TaskEditorDialog(
                     }
                 }
 
+                if (crossFollow) {
+                    item(key = "cross-follow-help") {
+                        Text("En az iki aktif hesap seç. Limit, takip eden her hesap için ayrı uygulanır. Atmaca diğer seçili hesapların Takipçiler listesinden sırayla ilerler.",
+                            color = TextSecondary, fontSize = 11.sp)
+                    }
+                }
                 if (crossAccount) {
                     item(key = "cross-account-help") { Text("En az 2 hesap seç. Her hesap diğer seçili hesapların en yeni özgün gönderisine beğeni, yeniden gönder ve kaydet işlemlerini yapar. Kendi hesabı atlanır. Her turda hesaplar sırayla çalışır; yapılmış işlemler geri alınmaz.", color = TextSecondary, fontSize = 11.sp) }
                 }
@@ -1222,6 +1231,21 @@ private fun TaskEditorDialog(
                     val tasks = if (crossAccount) {
                         com.atmacanext.app.domain.engine.AccountEngagementPolicy.create(selectedAccounts, repeats!!, interval!!,
                             originals?.firstOrNull()?.time?.takeIf { it.startsWith(LOGICAL_TASK_PREFIX) } ?: "$LOGICAL_TASK_PREFIX${UUID.randomUUID()}:ACCOUNT_ENGAGEMENT", originals.orEmpty())
+                    } else if (crossFollow) {
+                        val policy = com.atmacanext.app.domain.engine.AccountEngagementPolicy
+                        val group = originals?.firstOrNull()?.time?.takeIf { it.startsWith(LOGICAL_TASK_PREFIX) }
+                            ?: "$LOGICAL_TASK_PREFIX${UUID.randomUUID()}:ACCOUNT_FOLLOW"
+                        selectedAccounts.map { actor ->
+                            val peers = selectedAccounts.filter { it.id != actor.id }
+                                .joinToString("\n") { policy.handle(it.username) }
+                            val old = originals.orEmpty().firstOrNull { it.accountId == actor.id && it.type == TaskType.ACCOUNT_FOLLOW }
+                            ScheduledTask(id = old?.id ?: UUID.randomUUID().toString(), accountId = actor.id,
+                                username = actor.username, time = group, type = TaskType.ACCOUNT_FOLLOW,
+                                limit = limit!!, repeatCount = repeats!!, intervalMinutes = interval!!,
+                                progress = old?.takeIf { it.contentPrompt == peers }?.progress
+                                    ?.coerceAtMost(limit * repeats) ?: 0,
+                                contentPrompt = peers)
+                        }
                     } else if (original != null) {
                         val perCycle = if (scalable && (original.type != TaskType.FOLLOW || listFollow)) limit!! else 1
                         val existingByAccount = originals.orEmpty().associateBy(ScheduledTask::accountId)
@@ -1314,6 +1338,7 @@ private fun successfulCycleCount(task: ScheduledTask): Int {
 }
 
 private fun taskGroup(type: TaskType): TaskGroup = when (type) {
+    TaskType.ACCOUNT_FOLLOW,
     TaskType.UNFOLLOW,
     TaskType.UNFOLLOW_NON_FOLLOWERS,
     TaskType.VERIFIED_FOLLOW,
@@ -1386,7 +1411,7 @@ private fun queueStatusLabel(status: QueueStatus): String = when (status) {
 private fun taskIcon(type: TaskType): ImageVector = when (type) {
     TaskType.TEXT_TWEET, TaskType.PUBLISH -> Icons.Filled.Send
     TaskType.IMAGE_TWEET -> Icons.Filled.Image
-    TaskType.FOLLOW, TaskType.COMMENTER_FOLLOW, TaskType.RETWEETER_FOLLOW, TaskType.QUOTER_FOLLOW -> Icons.Filled.PersonAdd
+    TaskType.FOLLOW, TaskType.ACCOUNT_FOLLOW, TaskType.COMMENTER_FOLLOW, TaskType.RETWEETER_FOLLOW, TaskType.QUOTER_FOLLOW -> Icons.Filled.PersonAdd
     TaskType.LIKE -> Icons.Filled.Favorite
     TaskType.RETWEET, TaskType.QUOTE -> Icons.Filled.Repeat
     TaskType.BOOKMARK -> Icons.Filled.Bookmark
