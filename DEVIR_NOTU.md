@@ -1,3 +1,9 @@
+Atmaca Next 28.07 · Liste aktarımında doğrudan aday arama
+
+12:07 cihaz günlüğünde hesap doğrulandıktan sonra liste bağlantısı açıldı ve arama başlamadan Atmaca’ya dönüldü. Başlangıçtaki liste sayfası ve üye sayısı kontrolü kaldırıldı. Hesap menüsü kapatılınca aday araması başlar. Tek eşleşen hedef satırı ve üyelik tiki seçicide doğrulanır. Birden çok aynı adlı satır görünürse X açık bırakılır. Canlı cihaz testi bekliyor.
+
+Android CI: https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/48026615103. APK kaynak commit’i cbeb4741cbfc34cf2f3497d6d0d5a0ed5df75cdb. 1164 test geçti, lint 0 hata. APK SHA-256: f13d38d7f680ff2b73e3e2ce44c5ebd041f5a41d33d0c0ff12f10d7934a90b4e. 28.06 ile aynı imza doğrulandı. APK ve tam paket sohbetten teslim edilir. Kaynak ve testler PR #50’de.
+
 Atmaca Next 28.06 · Aynı adlı X listeleri
 
 Cihaz videosunda iki X Premium satırı görülüyor. Aktarım hedef bağlantıdan listeyi açar, düzenleme yetkisini ve üye sayısını okur. Aynı adlı satırlarda ancak üye sayısı tek bir satırla eşleşiyorsa işlem yapar. Belirsiz listede veya doğrulanamayan tikte X ekranı açık kalır. Cihazda yeniden doğrulama bekliyor.

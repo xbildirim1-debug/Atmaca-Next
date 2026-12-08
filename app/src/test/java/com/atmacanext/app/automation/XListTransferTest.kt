@@ -5,12 +5,10 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class XListTransferTest {
-    @Test fun linkMemberCountDisambiguatesDuplicateTitlesWithoutUsingRowOrder() {
-        assertEquals(1, XListTransfer.targetRowIndex(listOf(null, 1), 1))
-        assertEquals(0, XListTransfer.targetRowIndex(listOf(2, null), 2))
-        assertNull(XListTransfer.targetRowIndex(listOf(1, 1), 1))
-        assertNull(XListTransfer.targetRowIndex(listOf(0, 1), null))
-        assertNull(XListTransfer.targetRowIndex(listOf(2, 3), 1))
+    @Test fun detectsSingleListTitleWithOrWithoutMemberCount() {
+        assertEquals(true, XListTransfer.matchesTitle("x premium", "x premium"))
+        assertEquals(true, XListTransfer.matchesTitle("x premium · 1 üye", "x premium"))
+        assertEquals(false, XListTransfer.matchesTitle("x premium plus · 1 üye", "x premium"))
     }
     @Test fun onlyExplicitUncheckedEvidenceAllowsAddingMembership() {
         assertNull(XListTransfer.membershipEvidence(false, false, false, emptyList()))
