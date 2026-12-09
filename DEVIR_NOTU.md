@@ -1,3 +1,9 @@
+Atmaca Next 28.22 · Onaylı takipte düz Takip et filtresi
+
+- Onaylı kullanıcı takibinde yalnız Takip et / Follow işlenir. Geri takip et seçenekleri atlanır.
+- Önceki doğrulanmış takip kayıtları yeni hedef olarak seçilmez. Başka bir satırdaki eski durum, hesabın görevini durdurmaz. Yeni dokunulan hedefin aynı işlem içinde geri dönmesi doğrulanırsa koruma sürer.
+- Takip ediliyor durumunun gözlem süresi bu görevde 2 saniyeden 900 ms’ye düşürüldü. Android CI bekliyor.
+
 Atmaca Next 28.21 · Normal Takipçiler sekmesi
 
 - Cihaz videosunda 25. saniyeden önce X, Onaylanmış takipçiler sekmesinde kaldı. Hesaplar arası takip artık normal Takipçiler sekmesini açar. Görünmüyorsa üst sekme şeridini sola kaydırarak görünür hâle getirir ve seçimi doğrular.
