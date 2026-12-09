@@ -3,6 +3,7 @@ Atmaca Next 28.23 · Onaylı listede takılma düzeltmesi
 - 21:28:04 kaydında okunabilen 6 satırın yanında eşleşmeyen bir düğme tüm sayfayı durduruyordu. Okunabilir kullanıcı satırları varken belirsiz düğmeler atlanır ve liste kaydırılır; iki sabit kaydırmadan sonra yeni kaynak aranır.
 - Kendi Takipçiler ekranında satır sırası esas alınır. Geçişte görülen UNKNOWN ekranlarında sekmeye dokunma veya yatay kaydırma yapılmadan liste beklenir.
 - Düz Takip et filtresi ve doğrulanan işlem sayacı korunur.
+- CI 48374930843: 1178 test geçti, lint başarılı. Derlenen kaynak c812cf6a96de0ecfda25936df06379b3604d2b48 ve ana dal uygulama commit’i ec39f38284bcbd9d9444342eda140a3bc533a1c8 aynı 582 dosyayı içeriyor. Teslim APK SHA-256 `955dc4c2b01c115a8b002f70a37c39c598de10229243784c11db5271b8d268da`. 28.22 ile aynı imza doğrulandı. Fiziksel X cihaz testi yapılmadı.
 
 Atmaca Next 28.22 · Onaylı takipte düz Takip et filtresi
 
