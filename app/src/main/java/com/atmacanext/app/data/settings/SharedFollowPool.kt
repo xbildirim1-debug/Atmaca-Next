@@ -204,7 +204,7 @@ internal object SharedFollowPool {
         prefs(context).getString("checkpoint:$account", "").orEmpty().split(';').mapNotNull(::handle).distinct()
 
     @Synchronized
-    fun recordScan(context: Context, account: String, checkpoint: List<String>, newFollowers: List<String>): Int {
+    fun recordScan(context: Context, account: String, checkpoint: List<String>, newFollowers: List<String>, creditReturns: Boolean = true): Int {
         val done = transferred(context)
         val rows = readRows(context).associateByTo(linkedMapOf()) { it.handle }
         var added = 0
@@ -219,7 +219,7 @@ internal object SharedFollowPool {
         val eligible = prefs.getStringSet("eligible:$account", emptySet()).orEmpty()
         val returned = prefs.getStringSet("returned:$account", emptySet()).orEmpty()
         check(prefs.edit().putString("rows", encode(rows.values))
-            .putStringSet("returned:$account", returned + newFollowers.filter { it in eligible })
+            .putStringSet("returned:$account", if (creditReturns) returned + newFollowers.filter { it in eligible } else returned)
             .putString("checkpoint:$account", checkpoint.joinToString(";")).commit()) {
             "Takipçi taraması kaydedilemedi."
         }

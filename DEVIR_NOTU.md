@@ -1,3 +1,8 @@
+Atmaca Next 28.24 · Havuz takipçi taraması
+
+- Takipçi kullanıcı adı okumak için takip düğmesi aranmaz. Yanlış ilişki sekmesinden normal Takipçiler sekmesine geçiş sınırlı olarak yeniden denenir.
+- Havuz, hesap bazında sıfır ekleme, başlangıç kaydı ve eklenen aday sayısını gösterir. İlk ekrandaki takipçileri doğrudan ekleme seçeneği mevcut kontrol noktasını korur ve geçmiş takipçileri geri dönüş saymaz.
+
 Atmaca Next 28.23 · Onaylı listede takılma düzeltmesi
 
 - 21:28:04 kaydında okunabilen 6 satırın yanında eşleşmeyen bir düğme tüm sayfayı durduruyordu. Okunabilir kullanıcı satırları varken belirsiz düğmeler atlanır ve liste kaydırılır; iki sabit kaydırmadan sonra yeni kaynak aranır.

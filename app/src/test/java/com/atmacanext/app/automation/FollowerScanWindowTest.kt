@@ -5,6 +5,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FollowerScanWindowTest {
+    @Test fun visibleImportKeepsAnExistingCheckpoint() {
+        val page = listOf("mert", "selin", "eda")
+        assertEquals(FollowerScanWindow.Result.Finished(listOf("eda", "ali"), page),
+            FollowerScanWindow(listOf("eda", "ali"), includeVisible = true).accept(page))
+        assertEquals(FollowerScanWindow.Result.Finished(page, page),
+            FollowerScanWindow(emptyList(), includeVisible = true).accept(page))
+    }
+
     @Test fun firstScanSavesCheckpointWithoutAddingExistingFollowers() {
         assertEquals(FollowerScanWindow.Result.Finished(listOf("eda", "ali"), emptyList()),
             FollowerScanWindow(emptyList()).accept(listOf("eda", "ali")))

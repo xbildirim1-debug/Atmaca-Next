@@ -58,6 +58,8 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
     val scan by AccountSyncController.state.collectAsStateWithLifecycle()
     val followerScan = scan.mode == AccountSyncController.Mode.FOLLOWER_POOL
     var showScan by rememberSaveable { mutableStateOf(false) }
+    var includeVisibleFollowers by rememberSaveable { mutableStateOf(false) }
+    var lastOperationWasScan by rememberSaveable { mutableStateOf(false) }
     var selectedScanIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val scanAccounts = accounts.filter { it.active }
     val selectedAccounts = scanAccounts.filter { it.id in selectedScanIds }
@@ -219,7 +221,11 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
             title = { Text("Takipçileri tara") },
             text = {
                 Column {
-                    Text("İlk tarama başlangıç noktası alır. Sonraki taramada görülen yeniler ortak havuza yazılır.")
+                    Text("Normal tarama, başlangıç noktası kaydedildikten sonra yeni takipçileri ekler.")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = includeVisibleFollowers, onCheckedChange = { includeVisibleFollowers = it })
+                        Text("İlk ekrandaki takipçileri havuza ekle")
+                    }
                     TextButton(onClick = {
                         selectedScanIds = if (selectedAccounts.size == scanAccounts.size) arrayListOf()
                             else ArrayList(scanAccounts.map { it.id })
@@ -238,7 +244,11 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
             },
             confirmButton = {
                 TextButton(enabled = selectedAccounts.isNotEmpty() && !scan.active && !transfer.active, onClick = {
-                    if (AccountSyncController.scanFollowers(selectedAccounts)) showScan = false
+                    if (AccountSyncController.scanFollowers(selectedAccounts, includeVisibleFollowers)) {
+                        message = ""
+                        lastOperationWasScan = true
+                        showScan = false
+                    }
                     else message = "Tarama için ekran okuma bağlantısı açık ve görev kuyruğu boş olmalı."
                 }) { Text("Taramayı başlat") }
             },
@@ -274,7 +284,11 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                         val owner = actor ?: return@TextButton
                         val id = listId ?: return@TextButton
                         listPrefs.edit().putString("owner_account", accountId ?: account?.id).putString("title", listName.trim()).putString("url", listUrl.trim()).apply()
-                        if (XListTransfer.start(owner, listName.trim(), id, pending.map { it.handle })) showTransfer = false
+                        if (XListTransfer.start(owner, listName.trim(), id, pending.map { it.handle })) {
+                            message = ""
+                            lastOperationWasScan = false
+                            showTransfer = false
+                        }
                         else {
                             showTransfer = false
                             message = "Aktarım için ekran okuma bağlantısı açık ve görev kuyruğu boş olmalı."
@@ -359,6 +373,7 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                 transfer.active -> transfer.message
                 followerScan && scan.active -> scan.message
                 message.isNotBlank() -> message
+                followerScan && lastOperationWasScan -> scan.message
                 transfer.message.isNotBlank() -> transfer.message
                 else -> scan.message
             }
@@ -368,7 +383,7 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                     if (transfer.active) TextButton(onClick = XListTransfer::stop) { Text("Aktarımı durdur") }
                     if (followerScan && scan.active)
                         TextButton(onClick = AccountSyncController::cancel) { Text("Taramayı durdur") }
-                    if (followerScan && !scan.active && scan.skipped > 0 && status == scan.message)
+                    if (followerScan && !scan.active && status == scan.message)
                         scan.followerResults.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
             }

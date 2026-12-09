@@ -1,7 +1,7 @@
 package com.atmacanext.app.automation
 
 /** A bounded prefix, joined only across overlapping follower viewports. */
-internal class FollowerScanWindow(private val checkpoint: List<String>) {
+internal class FollowerScanWindow(private val checkpoint: List<String>, private val includeVisible: Boolean = false) {
     sealed interface Result {
         data object More : Result
         data class Finished(val next: List<String>, val newFollowers: List<String>) : Result
@@ -24,6 +24,7 @@ internal class FollowerScanWindow(private val checkpoint: List<String>) {
         } else if (seen.isEmpty()) seen.addAll(page)
         previous = page
 
+        if (includeVisible) return Result.Finished(checkpoint.ifEmpty { page.take(8) }, page)
         if (checkpoint.isEmpty()) return Result.Finished(seen.take(8), emptyList())
         val matches = seen.withIndex().filter { it.value in checkpoint }
         if (matches.size < minOf(2, checkpoint.size)) return Result.More
