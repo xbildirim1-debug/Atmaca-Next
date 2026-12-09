@@ -75,13 +75,14 @@ object AccountSyncController {
     private var followerWindow: FollowerScanWindow? = null
     private var followerPage = emptyList<String>()
     private var stableFollowerPage = emptyList<String>()
-    private var followerTabsAttempted = false
+    private var followerTabAttempts = 0
+    private var includeVisibleFollowers = false
 
     @Synchronized
-    fun scanFollowers(accounts: List<Account>): Boolean {
+    fun scanFollowers(accounts: List<Account>, includeVisible: Boolean = false): Boolean {
         val handles = accounts.mapNotNull { SharedFollowPool.handle(it.username) }.distinct().take(10)
         if (handles.isEmpty()) return false
-        return start(Mode.FOLLOWER_POOL, handles.first(), handles)
+        return start(Mode.FOLLOWER_POOL, handles.first(), handles, includeVisible)
     }
 
     @Synchronized fun startImport(): Boolean = start(Mode.IMPORT, null)
@@ -90,7 +91,8 @@ object AccountSyncController {
         if (isActive) finish(false, "İşlem durduruldu. Doğrulanan hesaplar korundu.")
     }
 
-    private fun start(mode: Mode, username: String?, selected: List<String> = emptyList()): Boolean {
+    private fun start(mode: Mode, username: String?, selected: List<String> = emptyList(),
+                      includeVisible: Boolean = false): Boolean {
         if (isActive || XListTransfer.isActive || automationBusy()) return false
         val service = serviceRef?.get()
         if (service == null || !AppServices.ready) {
@@ -101,6 +103,7 @@ object AccountSyncController {
         saveJob?.cancel(); generation++
         discovered.clear(); processed.clear(); skipped.clear(); lastObserved = ""
         discovered.addAll(selected)
+        includeVisibleFollowers = includeVisible
         followerWindow = null
         popupAttempts = 0; popupSince = 0L
         target = username?.let(XIdentityDetector::normalizeUsername)
@@ -357,10 +360,10 @@ object AccountSyncController {
                             return
                         }
                         if (XUiActions.clickProfileFollowers(service, root)) {
-                            followerWindow = FollowerScanWindow(checkpoint)
+                            followerWindow = FollowerScanWindow(checkpoint, includeVisibleFollowers)
                             followerPage = emptyList()
                             stableFollowerPage = emptyList()
-                            followerTabsAttempted = false
+                            followerTabAttempts = 0
                             move(Stage.FOLLOWER_LIST, "@$handle takipçileri okunuyor")
                             waitForFollowerFrame(service, 850L)
                             return
@@ -443,8 +446,10 @@ object AccountSyncController {
     private fun readFollowers(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen) {
         val handle = target ?: return
         val tab = RelationshipTabInspector.selectedTab(root)
-        if (screen == XScreen.VERIFIED_FOLLOWERS_LIST && !followerTabsAttempted) {
-            followerTabsAttempted = XUiActions.clickFollowersTab(service, root)
+        if (screen in setOf(XScreen.VERIFIED_FOLLOWERS_LIST, XScreen.FOLLOWING_LIST) &&
+            tab != RelationshipTabInspector.FOLLOWERS && followerTabAttempts < 5) {
+            followerTabAttempts++
+            if (!XUiActions.clickFollowersTab(service, root)) ListGesture.left(service, root)
             waitForFollowerFrame(service, 850L)
             return
         }
@@ -454,7 +459,8 @@ object AccountSyncController {
         }
         val reading = NonFollowerFollowingInspector.read(root)
         val rows = reading.rows.filter { it.evidence.visible && it.evidence.treeComplete }
-        val handles = rows.map { it.evidence.handle }
+        val viewport = root?.let { android.graphics.Rect().also(it::getBoundsInScreen) }
+        val handles = VerifiedSourcePolicy.visible(reading.snapshots, handle, emptySet(), viewport)
         if (handles.isEmpty() || handles == followerPage || handles != stableFollowerPage) {
             stableFollowerPage = handles
             waitForFollowerFrame(service, 350L)
@@ -466,13 +472,15 @@ object AccountSyncController {
             is FollowerScanWindow.Result.Finished -> {
                 val old = SharedFollowPool.checkpoint(service, handle)
                 val added = try {
-                    SharedFollowPool.recordScan(service, handle, result.next, result.newFollowers)
+                    SharedFollowPool.recordScan(service, handle, result.next, result.newFollowers,
+                        creditReturns = !includeVisibleFollowers)
                 } catch (_: Exception) {
                     skipTarget(service, "Havuz yazılamadı; önceki tarama noktası korundu.")
                     return
                 }
                 processed += handle
-                val note = if (old.isEmpty()) "Başlangıç noktası kaydedildi."
+                val note = if (includeVisibleFollowers) "${result.newFollowers.size} görünür takipçi okundu · $added yeni havuz kaydı."
+                    else if (old.isEmpty()) "Başlangıç noktası kaydedildi."
                     else "${result.newFollowers.size} yeni takipçi görüldü · $added yeni havuz kaydı."
                 addFollowerResult("@$handle · $note")
                 target = AccountScanPolicy.next(discovered, processed, skipped)
@@ -485,7 +493,8 @@ object AccountSyncController {
             }
             FollowerScanWindow.Result.More -> {
                 followerPage = handles
-                val scrolled = NonFollowerFollowingScroller.scroll(service, root, rows, true, reading.snapshots, precision = true)
+                val scrolled = NonFollowerFollowingScroller.scroll(service, root, rows, true, reading.snapshots, precision = true) ||
+                    ListViewportController.tryScrollUserRowsForward(root) == ScrollAttemptResult.SCROLLED
                 if (!scrolled) skipTarget(service, "Önceki tarama noktası bulunamadı.")
                 else waitForFollowerFrame(service, 850L)
             }
