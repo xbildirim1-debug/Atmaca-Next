@@ -152,6 +152,19 @@ class VerifiedList27_75Test {
         assertEquals(Action.WAIT, paging.decide(empty, null, 7500))
         assertEquals(Action.END, paging.decide(empty, null, 9000))
     }
+    @Test fun verifiedPagingSkipsUnmatchedPillsAndFollowBackWithoutStalling() {
+        val paging = VerifiedListPaging(allowAmbiguousScroll = true, continueAtAmbiguousEnd = true)
+        val page = frame(handle("one", 350), pill("Geri takip et", 350), pill("Takip et", 970))
+        assertTrue(page.unresolved)
+        val target = page.target("own", emptySet(), emptySet(), plainOnly = true)
+        assertNull(target)
+        assertEquals(Action.SCROLL, paging.decide(page, target, 0))
+        paging.dispatched(page.signature, 0)
+        assertEquals(Action.SCROLL, paging.decide(page, target, settled))
+        paging.dispatched(page.signature, settled)
+        assertEquals(Action.END, paging.decide(page, target, settled * 2))
+    }
+
     @Test fun memberPagingRetriesStationaryViewportAndWaitsForLoading() {
         val paging = VerifiedListPaging(allowAmbiguousScroll = true)
         val ambiguous = frame(handle("one", 350), pill("Takip et", 970))

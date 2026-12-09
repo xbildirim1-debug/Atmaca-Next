@@ -150,7 +150,10 @@ internal data class VerifiedListFrame(
 }
 
 /** Count settled, accepted movements rather than accessibility events during a swipe. */
-internal class VerifiedListPaging(private val allowAmbiguousScroll: Boolean = false) {
+internal class VerifiedListPaging(
+    private val allowAmbiguousScroll: Boolean = false,
+    private val continueAtAmbiguousEnd: Boolean = false,
+) {
     companion object { const val SETTLE_MS = 750L }
     private var emptySince: Long? = null
     private var scrolledAt: Long? = null
@@ -191,7 +194,7 @@ internal class VerifiedListPaging(private val allowAmbiguousScroll: Boolean = fa
             scrolledAt = null
         }
         if (stationary < 2) return Action.SCROLL
-        return if (frame.unresolved) Action.PAUSE else Action.END
+        return if (frame.unresolved && !continueAtAmbiguousEnd) Action.PAUSE else Action.END
     }
 
     fun dispatched(signature: String, now: Long) { before = signature; scrolledAt = now; dispatchFailedSince = null }

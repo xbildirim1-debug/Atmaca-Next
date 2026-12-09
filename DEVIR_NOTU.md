@@ -1,3 +1,9 @@
+Atmaca Next 28.23 · Onaylı listede takılma düzeltmesi
+
+- 21:28:04 kaydında okunabilen 6 satırın yanında eşleşmeyen bir düğme tüm sayfayı durduruyordu. Okunabilir kullanıcı satırları varken belirsiz düğmeler atlanır ve liste kaydırılır; iki sabit kaydırmadan sonra yeni kaynak aranır.
+- Kendi Takipçiler ekranında satır sırası esas alınır. Geçişte görülen UNKNOWN ekranlarında sekmeye dokunma veya yatay kaydırma yapılmadan liste beklenir.
+- Düz Takip et filtresi ve doğrulanan işlem sayacı korunur.
+
 Atmaca Next 28.22 · Onaylı takipte düz Takip et filtresi
 
 - Onaylı kullanıcı takibinde yalnız Takip et / Follow işlenir. Geri takip et seçenekleri atlanır.

@@ -283,7 +283,7 @@ object AutomationController {
     private val verifiedSourceCandidates = LinkedHashSet<String>()
     private var verifiedFollowingObservedAt = 0L
     private var verifiedFollowingStableAt = 0L
-    private val verifiedPaging = VerifiedListPaging()
+    private val verifiedPaging = VerifiedListPaging(allowAmbiguousScroll = true, continueAtAmbiguousEnd = true)
     private val memberPaging = VerifiedListPaging(allowAmbiguousScroll = true)
     private var followHealth = VerifiedFollowHealth()
     private var knownVerifiedFollows: Set<String>? = null
@@ -1881,11 +1881,12 @@ object AutomationController {
                     val followerNodes = AccessibilityTree.snapshots(root)
                     // A source can already be followed or have no exposed follow button.
                     // Dedicated visible usernames, not action buttons, prove source rows.
-                    if (RecentFollowerSelector.orderedHandles(followerNodes, emptySet()).isEmpty()) {
+                    val handles = RecentFollowerSelector.orderedHandles(followerNodes, emptySet())
+                    if (handles.isEmpty()) {
                         service.requestAutomationTick(500L)
                         return
                     }
-                    val signature = RecentFollowerSelector.viewportSignature(followerNodes)
+                    val signature = handles.joinToString("|")
                     if (lastListSignature == signature) listEndStable++ else listEndStable = 0
                     lastListSignature = signature
                     // Never drag down at the top: X treats that as pull-to-refresh.
@@ -1906,18 +1907,17 @@ object AutomationController {
                     if (scroll == ScrollAttemptResult.SCROLLED) listScrolls++
                     nextActionNotBefore = now + taskDelay(700L)
                     service.requestAutomationTick(700L)
-                } else {
+                } else if (screen == XScreen.VERIFIED_FOLLOWERS_LIST || screen == XScreen.FOLLOWING_LIST) {
                     if (XUiActions.clickFollowersTab(service, root)) {
                         nextActionNotBefore = now + taskDelay(600L)
                         service.requestAutomationTick(600L)
                     }
-                    else if (stageTimedOut(now)) retryNavigationWithDeadline(service, "Kendi Followers sekmesi açılamadı", now)
                     else {
                         ListGesture.left(service, root)
                         nextActionNotBefore = now + taskDelay(600L)
                         service.requestAutomationTick(600L)
                     }
-                }
+                } else service.requestAutomationTickExact(350L)
             }
             XFlowStage.FIND_RECENT_FOLLOWER -> {
                 if (screen != XScreen.FOLLOWERS_LIST) {
@@ -1968,8 +1968,8 @@ object AutomationController {
                 val own = XIdentityDetector.normalizeUsername(current.username.orEmpty())
                 val tree = NonFollowerFollowingInspector.capture(root)
                 val frame = VerifiedListFrame.read(tree)
-                if (frame.target(own, processedHandles + knownVerifiedFollows.orEmpty(), skippedHandles, plainOnly = true) != null || frame.unresolved ||
-                    frame.rows.isEmpty() && !frame.empty) {
+                if (frame.target(own, processedHandles + knownVerifiedFollows.orEmpty(), skippedHandles, plainOnly = true) != null || frame.loading ||
+                    frame.handles.isEmpty() && !frame.empty) {
                     moveStage(XFlowStage.PROCESS_VERIFIED_FOLLOW, "Kaynak değiştirmeden önce güncellenen onaylı liste okunuyor")
                     service.requestAutomationTickExact(150L)
                     return
@@ -2128,7 +2128,9 @@ object AutomationController {
                         nextActionNotBefore = now + VerifiedListPaging.SETTLE_MS
                         service.requestAutomationTickExact(VerifiedListPaging.SETTLE_MS)
                     }
-                    VerifiedListPaging.Action.END -> nextVerifiedSource(service, "Onaylı listenin sonu doğrulandı")
+                    VerifiedListPaging.Action.END -> nextVerifiedSource(service,
+                        if (frame.unresolved) "Onaylı liste ilerlemiyor; belirsiz düğmeler atlandı"
+                        else "Onaylı listenin sonu doğrulandı")
                 }
             }
             else -> recoverOperation(service, "Onaylı takip state'i tutarsızlaştı")
