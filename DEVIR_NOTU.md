@@ -2,6 +2,7 @@ Atmaca Next 28.24 · Havuz takipçi taraması
 
 - Takipçi kullanıcı adı okumak için takip düğmesi aranmaz. Yanlış ilişki sekmesinden normal Takipçiler sekmesine geçiş sınırlı olarak yeniden denenir.
 - Havuz, hesap bazında sıfır ekleme, başlangıç kaydı ve eklenen aday sayısını gösterir. İlk ekrandaki takipçileri doğrudan ekleme seçeneği mevcut kontrol noktasını korur ve geçmiş takipçileri geri dönüş saymaz.
+- CI 48385268942: 1179 test geçti, lint başarılı. Derlenen kaynak 1c2b955169f66f5baf930cbd5b13714ad8744f39 ve ana dal uygulama commit’i 3c7242f84a17b5759f8547dbd7b50fa78495652d aynı 582 dosyayı içeriyor. Teslim APK SHA-256 `8b823ed7b847bc0624b983190aaa2afcbbbd92661c1fca915f4a8d5043337f56`. 28.23 ile aynı imza doğrulandı. Fiziksel X cihaz testi yapılmadı.
 
 Atmaca Next 28.23 · Onaylı listede takılma düzeltmesi
 
