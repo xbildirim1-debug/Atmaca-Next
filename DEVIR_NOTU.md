@@ -2,7 +2,8 @@ Atmaca Next 28.22 · Onaylı takipte düz Takip et filtresi
 
 - Onaylı kullanıcı takibinde yalnız Takip et / Follow işlenir. Geri takip et seçenekleri atlanır.
 - Önceki doğrulanmış takip kayıtları yeni hedef olarak seçilmez. Başka bir satırdaki eski durum, hesabın görevini durdurmaz. Yeni dokunulan hedefin aynı işlem içinde geri dönmesi doğrulanırsa koruma sürer.
-- Takip ediliyor durumunun gözlem süresi bu görevde 2 saniyeden 900 ms’ye düşürüldü. Android CI bekliyor.
+- Takip ediliyor durumunun gözlem süresi bu görevde 2 saniyeden 900 ms’ye düşürüldü.
+- CI 48298764001: 1177 test geçti, lint başarılı. Derlenen kaynak fb6bccf223851288e08b205cfd7b57e17d4b6273 ve ana dal uygulama commit’i 180c3f5fe45b1442e9139ae9aab1f069b2573118 aynı 582 dosyayı içeriyor. Teslim APK SHA-256 `ddbb1458ad6f72501d1fef10a1f7769c870c465b28192d451501d89a6c359348`. 28.21 ile aynı imza doğrulandı. Fiziksel X cihaz testi yapılmadı.
 
 Atmaca Next 28.21 · Normal Takipçiler sekmesi
 
