@@ -9,8 +9,11 @@ internal data class VerifiedListFrame(
     val rows: List<VerifiedListRow>, val unresolved: Boolean, val empty: Boolean, val handles: List<String>,
     val loading: Boolean = false,
 ) {
-    fun target(own: String, processed: Set<String>, skipped: Set<String>) =
-        rows.firstOrNull { it.state == FollowButton.AVAILABLE && it.handle != own && it.handle !in processed && it.handle !in skipped }
+    fun target(own: String, processed: Set<String>, skipped: Set<String>, plainOnly: Boolean = false) =
+        rows.firstOrNull {
+            it.state == FollowButton.AVAILABLE && (!plainOnly || it.plain) &&
+                it.handle != own && it.handle !in processed && it.handle !in skipped
+        }
 
     val signature = handles.joinToString(",") + "/" + rows.joinToString("|") { row ->
         val step = ((row.bounds.bottom - row.bounds.top) / 3).coerceAtLeast(1)

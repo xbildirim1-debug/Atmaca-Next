@@ -968,13 +968,15 @@ object AutomationController {
         if (current.taskType == TaskType.VERIFIED_FOLLOW && current.accountVerified &&
             current.flowStage == XFlowStage.PROCESS_VERIFIED_FOLLOW) {
             val owner = current.username.orEmpty()
-            val history = knownVerifiedFollows ?: ConfirmedVerifiedFollows.known(service, owner).also { knownVerifiedFollows = it }
+            if (knownVerifiedFollows == null) knownVerifiedFollows = ConfirmedVerifiedFollows.known(service, owner)
             val buttons = if (screen == XScreen.VERIFIED_FOLLOWERS_LIST) {
                 val frame = VerifiedListFrame.read(NonFollowerFollowingInspector.capture(root))
                 verifiedFrame = frame
                 frame.rows.associate { it.handle to it.state }
             } else emptyMap()
-            if (followHealth.check(buttons, history, now)) {
+            val pendingFollow = pending?.takeIf { it.kind == PendingKind.FOLLOW }?.target?.removePrefix("@")
+            val currentAction = buttons.filterKeys { it == pendingFollow }
+            if (followHealth.check(currentAction, emptySet(), now)) {
                 val reverted = followHealth.confirmedReversion
                 if (reverted == null) service.requestAutomationTickExact(500L)
                 else {
@@ -1966,7 +1968,7 @@ object AutomationController {
                 val own = XIdentityDetector.normalizeUsername(current.username.orEmpty())
                 val tree = NonFollowerFollowingInspector.capture(root)
                 val frame = VerifiedListFrame.read(tree)
-                if (frame.target(own, processedHandles, skippedHandles) != null || frame.unresolved ||
+                if (frame.target(own, processedHandles + knownVerifiedFollows.orEmpty(), skippedHandles, plainOnly = true) != null || frame.unresolved ||
                     frame.rows.isEmpty() && !frame.empty) {
                     moveStage(XFlowStage.PROCESS_VERIFIED_FOLLOW, "Kaynak değiştirmeden önce güncellenen onaylı liste okunuyor")
                     service.requestAutomationTickExact(150L)
@@ -2043,7 +2045,7 @@ object AutomationController {
             }
             XFlowStage.OPEN_VERIFIED_TAB -> {
                 if (screen == XScreen.VERIFIED_FOLLOWERS_LIST) {
-                    moveStage(XFlowStage.PROCESS_VERIFIED_FOLLOW, "Onaylı Takipçiler doğrulandı; Takip Et ve Geri Takip Et düğmeleri işlenecek")
+                    moveStage(XFlowStage.PROCESS_VERIFIED_FOLLOW, "Onaylı Takipçiler doğrulandı; yalnız Takip et düğmeleri işlenecek")
                     service.requestAutomationTick(150L)
                 } else if (now - stageStartedAt >= 10_000L) {
                     pause("Onaylı Takipçiler sekmesi doğrulanamadı. Kaynak ve ilerleme korundu.")
@@ -2091,7 +2093,7 @@ object AutomationController {
                     if (handle != own && handle !in sourceHandles && verifiedSourceCandidates.size < 200)
                         verifiedSourceCandidates.add(handle)
                 }
-                val target = frame.target(own, processedHandles, skippedHandles)
+                val target = frame.target(own, processedHandles + knownVerifiedFollows.orEmpty(), skippedHandles, plainOnly = true)
                 when (verifiedPaging.decide(frame, target, now)) {
                     VerifiedListPaging.Action.TAP -> {
                         val row = requireNotNull(target)
@@ -3547,7 +3549,9 @@ object AutomationController {
         verifiedFollowingStableAt = if (following) verifiedFollowingStableAt.takeIf { it != 0L } ?: now else 0L
         val outcome = VerifiedFollowPolicy.outcome(verifiedFollowingObservedAt != 0L, following, available,
             if (following) now - verifiedFollowingStableAt else 0L, now - pending.startedAt,
-            requestedNow = button == FollowButton.REQUESTED, unchangedFollowMs = unchanged?.let { now - it } ?: 0L)
+            requestedNow = button == FollowButton.REQUESTED,
+            stableRequiredMs = if (_state.value.taskType == TaskType.VERIFIED_FOLLOW) 900L else 2_000L,
+            unchangedFollowMs = unchanged?.let { now - it } ?: 0L)
         when (outcome) {
             VerifiedFollowOutcome.SUCCESS -> {
                 if (following) {
