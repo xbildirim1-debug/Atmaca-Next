@@ -1,3 +1,7 @@
+Atmaca Next 28.27 · Havuzda tarama konumunu saklama
+
+- Her hesap için son okunan sayfanın son kullanıcıları, kontrol noktasından ayrı kaydedilir. X listeyi baştan açarsa uygulama kayıtlı satırları yeniden arar. Bu aramada eski konum erken bir sayfayla ezilmez. Normal tarama tamamlandığında ara kayıt temizlenir.
+
 Atmaca Next 28.26 · Havuzdan aday silme
 
 - Bekleyen adayların üç nokta menüsüne Sil eklendi. İşlem seçilen havuz satırını kalıcı olarak kaldırır ve bekleyen sayısı güncellenir. X üyeliği ve doğrulanmış aktarım kayıtları korunur. Aynı kullanıcı sonradan yeniden içe aktarılabilir.

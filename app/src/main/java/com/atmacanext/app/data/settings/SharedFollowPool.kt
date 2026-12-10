@@ -217,7 +217,12 @@ internal object SharedFollowPool {
         prefs(context).getString("checkpoint:$account", "").orEmpty().split(';').mapNotNull(::handle).distinct()
 
     @Synchronized
-    fun recordScan(context: Context, account: String, checkpoint: List<String>, newFollowers: List<String>, creditReturns: Boolean = true): Int {
+    fun scanCursor(context: Context, account: String): List<String> =
+        prefs(context).getString("scan_cursor:$account", "").orEmpty().split(';').mapNotNull(::handle).distinct()
+
+    @Synchronized
+    fun recordScan(context: Context, account: String, checkpoint: List<String>, newFollowers: List<String>, creditReturns: Boolean = true, cursor: List<String>? = null,
+                   clearCursor: Boolean = false): Int {
         val done = transferred(context)
         val rows = readRows(context).associateByTo(linkedMapOf()) { it.handle }
         var added = 0
@@ -231,9 +236,12 @@ internal object SharedFollowPool {
         val prefs = prefs(context)
         val eligible = prefs.getStringSet("eligible:$account", emptySet()).orEmpty()
         val returned = prefs.getStringSet("returned:$account", emptySet()).orEmpty()
-        check(prefs.edit().putString("rows", encode(rows.values))
+        val edit = prefs.edit().putString("rows", encode(rows.values))
             .putStringSet("returned:$account", if (creditReturns) returned + newFollowers.filter { it in eligible } else returned)
-            .putString("checkpoint:$account", checkpoint.joinToString(";")).commit()) {
+            .putString("checkpoint:$account", checkpoint.joinToString(";"))
+        if (clearCursor) edit.remove("scan_cursor:$account")
+        else if (cursor != null) edit.putString("scan_cursor:$account", cursor.joinToString(";"))
+        check(edit.commit()) {
             "Takipçi taraması kaydedilemedi."
         }
         return added

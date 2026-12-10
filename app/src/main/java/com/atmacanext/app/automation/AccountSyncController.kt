@@ -77,6 +77,7 @@ object AccountSyncController {
     private var stableFollowerPage = emptyList<String>()
     private var followerTabAttempts = 0
     private var followerCheckpoint = emptyList<String>()
+    private var followerResumeCursor = emptyList<String>()
     private var followerCandidatesSaved = 0
     private var followerRecordsAdded = 0
     private var followerPageSince = 0L
@@ -367,6 +368,7 @@ object AccountSyncController {
                         if (XUiActions.clickProfileFollowers(service, root)) {
                             followerWindow = FollowerScanWindow(checkpoint, includeVisibleFollowers)
                             followerCheckpoint = checkpoint
+                            followerResumeCursor = if (includeVisibleFollowers) emptyList() else SharedFollowPool.scanCursor(service, handle)
                             followerCandidatesSaved = 0
                             followerRecordsAdded = 0
                             followerPageSince = 0L
@@ -495,7 +497,7 @@ object AccountSyncController {
             is FollowerScanWindow.Result.Finished -> {
                 val added = try {
                     SharedFollowPool.recordScan(service, handle, result.next, result.newFollowers,
-                        creditReturns = !includeVisibleFollowers)
+                        creditReturns = !includeVisibleFollowers, clearCursor = !includeVisibleFollowers)
                 } catch (_: Exception) {
                     skipTarget(service, "Havuz yazılamadı; önceki tarama noktası korundu.")
                     return
@@ -516,18 +518,26 @@ object AccountSyncController {
             }
             FollowerScanWindow.Result.More -> {
                 val candidates = window.candidatesBeforeCheckpoint()
-                val unread = candidates.drop(followerCandidatesSaved)
-                if (unread.isNotEmpty()) {
+                val newlyRead = candidates.drop(followerCandidatesSaved)
+                val resumed = followerResumeCursor.isNotEmpty() && handles.toSet().containsAll(followerResumeCursor)
+                val cursor = handles.takeLast(2)
+                val replaying = followerResumeCursor.isNotEmpty() && !resumed
+                if (newlyRead.isNotEmpty() || !replaying) {
                     try {
                         followerRecordsAdded += SharedFollowPool.recordScan(service, handle, followerCheckpoint,
-                            unread, creditReturns = false)
+                            newlyRead, creditReturns = false, cursor = cursor.takeUnless { replaying })
                     } catch (_: Exception) {
                         skipTarget(service, "Havuz yazılamadı; önceki tarama noktası korundu.")
                         return
                     }
                     followerCandidatesSaved = candidates.size
-                    publish("@$handle · $followerCandidatesSaved aday okundu · $followerRecordsAdded yeni havuz kaydı")
                 }
+                if (resumed) {
+                    followerResumeCursor = emptyList()
+                    OperationLog.i("FOLLOWER_POOL", "@$handle kayıtlı tarama noktasından devam ediyor")
+                }
+                val scanStatus = if (replaying) "Kayıtlı tarama noktası aranıyor" else "$followerCandidatesSaved aday okundu"
+                publish("@$handle · $scanStatus · $followerRecordsAdded yeni havuz kaydı")
                 followerPage = handles
                 followerPageSince = SystemClock.elapsedRealtime()
                 followerScrollRetries = 0
