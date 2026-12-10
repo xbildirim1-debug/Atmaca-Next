@@ -1,3 +1,7 @@
+Atmaca Next 28.31 · Renkli kayan istatistik şeridi
+
+- Ana ekranın kayan istatistik şeridi koyu petrol yeşili dolgu, açık metin ve mint ayraçlarla çevresindeki kartlardan ayrılıyor.
+
 Atmaca Next 28.30 · Ana ekran kayan istatistik şeridi ve PDF özeti
 
 - Aktif X Hesabı kartının altına tek satırda kayan özet eklendi. Toplam takipçi, takip edilen, seçili dönemde net kazanım, yapılan takip, çıkış, tweet, yorum ve net kazanım oranı gösterilir.
