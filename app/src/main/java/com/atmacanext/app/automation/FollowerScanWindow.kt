@@ -11,6 +11,9 @@ internal class FollowerScanWindow(private val checkpoint: List<String>, private 
     private val seen = mutableListOf<String>()
     private var previous = emptyList<String>()
 
+    fun candidatesBeforeCheckpoint(): List<String> =
+        if (checkpoint.isEmpty()) emptyList() else seen.takeWhile { it !in checkpoint }
+
     fun accept(visible: List<String>): Result {
         val page = visible.distinct()
         if (page.isEmpty()) return Result.More

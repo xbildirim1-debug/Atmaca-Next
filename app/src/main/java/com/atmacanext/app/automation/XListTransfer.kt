@@ -167,7 +167,7 @@ internal object XListTransfer {
                     val checked = membership(row, title) ?: visualState(service, root, row, candidate, now)
                     reportPickerEvidence("satır=${bounds.toShortString()} üyelik=$checked üye=$count")
                     if (step == Step.PICKER && checked == true) {
-                        finish(service, "@$candidate zaten tikli görünüyor. Bu denemede üye artışı doğrulanmadı; aday havuzda kaldı.")
+                        completeCandidate(service, candidate, "@$candidate zaten listede; bekleyen adaylardan çıkarıldı.")
                     } else if (step == Step.PICKER && checked == false && count != null) {
                         if (GestureClick.clickNodeOnly(service, row)) {
                             countBeforeTap = count
@@ -176,18 +176,7 @@ internal object XListTransfer {
                             move(service, Step.CONFIRM, 450L)
                         }
                     } else if (step == Step.CONFIRM && checked == true) {
-                        if (runCatching { SharedFollowPool.recordVerifiedTransfer(service, candidate) }.isFailure) {
-                            finish(service, "Üye sayısı arttı ancak @$candidate kaydedilemedi.")
-                            return
-                        }
-                        mutable.value = mutable.value.copy(
-                            message = "@$candidate doğrulandı: $countBeforeTap → $count üye.",
-                            completed = mutable.value.completed + candidate,
-                        )
-                        OperationLog.i("LIST_TRANSFER", "@$candidate doğrulandı: $countBeforeTap → $count üye.")
-                        move(service, Step.BACK, 350L)
-                        if (!service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
-                            finish(service, "Üyelik doğrulandı. Liste seçicisinden geri çıkılamadı.")
+                        completeCandidate(service, candidate, "@$candidate doğrulandı: $countBeforeTap → $count üye.")
                     }
                 } else reportPickerEvidence("liste satırı eşleşmedi; görünür eşleşme=${matches.size}")
             }
@@ -207,6 +196,18 @@ internal object XListTransfer {
             }
         }
         if (isActive) service.requestAutomationTickExact(300L)
+    }
+
+    private fun completeCandidate(service: AtmacaAccessibilityService, candidate: String, message: String) {
+        if (runCatching { SharedFollowPool.recordVerifiedTransfer(service, candidate) }.isFailure) {
+            finish(service, "@$candidate üyeliği doğrulandı ancak havuza kaydedilemedi.")
+            return
+        }
+        mutable.value = mutable.value.copy(message = message, completed = mutable.value.completed + candidate)
+        OperationLog.i("LIST_TRANSFER", message)
+        move(service, Step.BACK, 350L)
+        if (!service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
+            finish(service, "Üyelik doğrulandı. Liste seçicisinden geri çıkılamadı.")
     }
 
     private fun visualState(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo,
