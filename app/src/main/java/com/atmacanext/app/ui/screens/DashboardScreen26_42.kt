@@ -439,25 +439,25 @@ private data class RingSlice(val label: String, val value: String, val amount: F
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DashboardMetricsTicker(period: String, metrics: List<Pair<String, String>>) {
-    val primary = MaterialTheme.colorScheme.primary
-    val values = MaterialTheme.colorScheme.onSurface
+    val accent = androidx.compose.ui.graphics.Color(0xFF9BE9D0)
+    val values = androidx.compose.ui.graphics.Color.White
     val line = buildAnnotatedString {
-        withStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold)) { append(period) }
+        withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) { append(period) }
         metrics.forEach { (label, value) ->
-            withStyle(SpanStyle(color = primary)) { append("   •   ") }
+            withStyle(SpanStyle(color = accent)) { append("   •   ") }
             append("$label ")
             withStyle(SpanStyle(color = values, fontWeight = FontWeight.SemiBold)) { append(value) }
         }
     }
     Surface(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant) {
+        color = androidx.compose.ui.graphics.Color(0xFF12554E)) {
         Text(
             line,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)
                 .basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 0, initialDelayMillis = 0, velocity = 32.dp),
             maxLines = 1,
             softWrap = false,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = androidx.compose.ui.graphics.Color(0xFFE1F5EE),
             style = MaterialTheme.typography.bodySmall,
         )
     }
