@@ -1,6 +1,7 @@
 Atmaca Next 28.26 · Havuzdan aday silme
 
 - Bekleyen adayların üç nokta menüsüne Sil eklendi. İşlem seçilen havuz satırını kalıcı olarak kaldırır ve bekleyen sayısı güncellenir. X üyeliği ve doğrulanmış aktarım kayıtları korunur. Aynı kullanıcı sonradan yeniden içe aktarılabilir.
+- CI 48515420870: 1180 test geçti, lint başarılı. Derlenen kaynak 1e883cdc170e332cd39d7d0f48e5990ec9bfe95b ve ana dal uygulama commit’i 067693c3e145206980235e187120605aac8fccde aynı 582 dosyayı içeriyor. Teslim APK SHA-256 `0b14827dca6de99866b34791d4facf12c50410006911dc00749bace5651f24d1`. 28.25 ile aynı imza doğrulandı. Fiziksel cihaz testi yapılmadı.
 
 Atmaca Next 28.25 · Havuz taramasında sayfa sayfa kayıt
 
