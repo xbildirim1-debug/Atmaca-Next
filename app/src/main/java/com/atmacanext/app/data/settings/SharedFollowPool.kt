@@ -220,9 +220,12 @@ internal object SharedFollowPool {
     fun scanCursor(context: Context, account: String): List<String> =
         prefs(context).getString("scan_cursor:$account", "").orEmpty().split(';').mapNotNull(::handle).distinct()
 
+    fun checkpointCount(context: Context, account: String): String? =
+        prefs(context).getString("checkpoint_count:$account", null)
+
     @Synchronized
     fun recordScan(context: Context, account: String, checkpoint: List<String>, newFollowers: List<String>, creditReturns: Boolean = true, cursor: List<String>? = null,
-                   clearCursor: Boolean = false): Int {
+                   clearCursor: Boolean = false, checkpointCount: String? = null): Int {
         val done = transferred(context)
         val rows = readRows(context).associateByTo(linkedMapOf()) { it.handle }
         var added = 0
@@ -239,6 +242,7 @@ internal object SharedFollowPool {
         val edit = prefs.edit().putString("rows", encode(rows.values))
             .putStringSet("returned:$account", if (creditReturns) returned + newFollowers.filter { it in eligible } else returned)
             .putString("checkpoint:$account", checkpoint.joinToString(";"))
+        if (checkpointCount != null) edit.putString("checkpoint_count:$account", checkpointCount)
         if (clearCursor) edit.remove("scan_cursor:$account")
         else if (cursor != null) edit.putString("scan_cursor:$account", cursor.joinToString(";"))
         check(edit.commit()) {
