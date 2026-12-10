@@ -83,12 +83,14 @@ object AccountSyncController {
     private var followerPageSince = 0L
     private var followerScrollRetries = 0
     private var includeVisibleFollowers = false
+    private var resetFollowerCheckpoint = false
+    private var followerCountAtScan: String? = null
 
     @Synchronized
-    fun scanFollowers(accounts: List<Account>, includeVisible: Boolean = false): Boolean {
+    fun scanFollowers(accounts: List<Account>, includeVisible: Boolean = false, resetCheckpoint: Boolean = false): Boolean {
         val handles = accounts.mapNotNull { SharedFollowPool.handle(it.username) }.distinct().take(10)
         if (handles.isEmpty()) return false
-        return start(Mode.FOLLOWER_POOL, handles.first(), handles, includeVisible)
+        return start(Mode.FOLLOWER_POOL, handles.first(), handles, includeVisible, resetCheckpoint)
     }
 
     @Synchronized fun startImport(): Boolean = start(Mode.IMPORT, null)
@@ -98,7 +100,7 @@ object AccountSyncController {
     }
 
     private fun start(mode: Mode, username: String?, selected: List<String> = emptyList(),
-                      includeVisible: Boolean = false): Boolean {
+                      includeVisible: Boolean = false, resetCheckpoint: Boolean = false): Boolean {
         if (isActive || XListTransfer.isActive || automationBusy()) return false
         val service = serviceRef?.get()
         if (service == null || !AppServices.ready) {
@@ -109,7 +111,8 @@ object AccountSyncController {
         saveJob?.cancel(); generation++
         discovered.clear(); processed.clear(); skipped.clear(); lastObserved = ""
         discovered.addAll(selected)
-        includeVisibleFollowers = includeVisible
+        includeVisibleFollowers = includeVisible && !resetCheckpoint
+        resetFollowerCheckpoint = resetCheckpoint
         followerWindow = null
         popupAttempts = 0; popupSince = 0L
         target = username?.let(XIdentityDetector::normalizeUsername)
@@ -360,15 +363,28 @@ object AccountSyncController {
                 if (ownProfile && waited >= 280L) {
                     if (_state.value.mode == Mode.FOLLOWER_POOL) {
                         val handle = target ?: return
-                        val checkpoint = SharedFollowPool.checkpoint(service, handle)
-                        if (AudienceCount.parse(followers) == 0L) {
+                        val checkpoint = if (resetFollowerCheckpoint) emptyList() else SharedFollowPool.checkpoint(service, handle)
+                        val profileCount = AccountSwitcherInspector.readProfileStats(root).followers
+                            ?.takeIf { AudienceCount.parse(it) != null }
+                        val drawerCount = followers.takeIf { AudienceCount.parse(it) != null }
+                        val scanCount = profileCount ?: drawerCount
+                        if (resetFollowerCheckpoint && scanCount == null) {
+                            skipTarget(service, "Takipçi sayısı okunamadı; başlangıç noktası korundu.")
+                            return
+                        }
+                        if (profileCount != null && drawerCount != null &&
+                            !AudienceCount.approximatelyEqual(profileCount, drawerCount)) {
+                            OperationLog.i("FOLLOWER_POOL", "@$handle sayaç değişti: menü=$drawerCount profil=$profileCount; doğrulanan profil kullanıldı")
+                        }
+                        if (AudienceCount.parse(scanCount) == 0L) {
                             skipTarget(service, "Henüz karşılaştırılabilir takipçi listesi yok.")
                             return
                         }
                         if (XUiActions.clickProfileFollowers(service, root)) {
                             followerWindow = FollowerScanWindow(checkpoint, includeVisibleFollowers)
                             followerCheckpoint = checkpoint
-                            followerResumeCursor = if (includeVisibleFollowers) emptyList() else SharedFollowPool.scanCursor(service, handle)
+                            followerCountAtScan = scanCount
+                            followerResumeCursor = if (includeVisibleFollowers || resetFollowerCheckpoint) emptyList() else SharedFollowPool.scanCursor(service, handle)
                             followerCandidatesSaved = 0
                             followerRecordsAdded = 0
                             followerPageSince = 0L
@@ -452,7 +468,7 @@ object AccountSyncController {
     }
 
     private fun timeoutReason(timeout: Long): String =
-        if (stage == Stage.FOLLOWER_LIST) "Takipçi listesi önceki tarama noktasına kadar okunamadı. Kayıtlı nokta korundu."
+        if (stage == Stage.FOLLOWER_LIST) "Takipçi listesi önceki tarama noktasına kadar okunamadı. Kayıtlı nokta korundu. Eski takipçi artık listede yoksa başlangıç noktasını sıfırlayabilirsin."
         else "${timeout / 1_000} saniyede hesap doğrulanamadı ($stage)."
 
     private fun readFollowers(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen) {
@@ -495,9 +511,11 @@ object AccountSyncController {
         when (val result = window.accept(handles)) {
             is FollowerScanWindow.Result.Invalid -> skipTarget(service, result.reason)
             is FollowerScanWindow.Result.Finished -> {
+                val previousCount = SharedFollowPool.checkpointCount(service, handle)
                 val added = try {
                     SharedFollowPool.recordScan(service, handle, result.next, result.newFollowers,
-                        creditReturns = !includeVisibleFollowers, clearCursor = !includeVisibleFollowers)
+                        creditReturns = !includeVisibleFollowers, clearCursor = !includeVisibleFollowers,
+                        checkpointCount = followerCountAtScan.takeUnless { includeVisibleFollowers && followerCheckpoint.isNotEmpty() })
                 } catch (_: Exception) {
                     skipTarget(service, "Havuz yazılamadı; önceki tarama noktası korundu.")
                     return
@@ -507,7 +525,14 @@ object AccountSyncController {
                 val note = if (includeVisibleFollowers) "${result.newFollowers.size} görünür takipçi okundu · $added yeni havuz kaydı."
                     else if (followerCheckpoint.isEmpty()) "Başlangıç noktası kaydedildi."
                     else "${result.newFollowers.size} yeni takipçi görüldü · $totalAdded yeni havuz kaydı."
-                addFollowerResult("@$handle · $note")
+                val countNote = followerCountAtScan?.let { current ->
+                    when {
+                        resetFollowerCheckpoint || previousCount == null -> " Takipçi sayısı: $current."
+                        AudienceCount.approximatelyEqual(previousCount, current) -> " Takipçi sayısı yaklaşık aynı ($previousCount → $current)."
+                        else -> " Takipçi sayısı: $previousCount → $current."
+                    }
+                }.orEmpty()
+                addFollowerResult("@$handle · $note$countNote")
                 target = AccountScanPolicy.next(discovered, processed, skipped)
                 if (target == null) finish(skipped.isEmpty(), "${processed.size} hesap tarandı · ${skipped.size} hesap doğrulanamadı.")
                 else {

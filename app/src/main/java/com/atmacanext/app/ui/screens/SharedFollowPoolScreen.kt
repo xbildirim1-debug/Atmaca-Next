@@ -59,6 +59,7 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
     val followerScan = scan.mode == AccountSyncController.Mode.FOLLOWER_POOL
     var showScan by rememberSaveable { mutableStateOf(false) }
     var includeVisibleFollowers by rememberSaveable { mutableStateOf(false) }
+    var resetCheckpoint by rememberSaveable { mutableStateOf(false) }
     var lastOperationWasScan by rememberSaveable { mutableStateOf(false) }
     var selectedScanIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val scanAccounts = accounts.filter { it.active }
@@ -237,9 +238,18 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                 Column {
                     Text("Normal tarama, başlangıç noktası kaydedildikten sonra yeni takipçileri ekler.")
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = includeVisibleFollowers, onCheckedChange = { includeVisibleFollowers = it })
+                        Checkbox(checked = includeVisibleFollowers, enabled = !resetCheckpoint,
+                            onCheckedChange = { includeVisibleFollowers = it })
                         Text("İlk ekrandaki takipçileri havuza ekle")
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = resetCheckpoint, onCheckedChange = {
+                            resetCheckpoint = it
+                            if (it) includeVisibleFollowers = false
+                        })
+                        Text("Başlangıç noktasını sıfırla")
+                    }
+                    if (resetCheckpoint) Text("Seçili hesaplar için bugünkü takipçi listesi ve sayısı kaydedilir. Havuzdaki adaylar korunur.")
                     TextButton(onClick = {
                         selectedScanIds = if (selectedAccounts.size == scanAccounts.size) arrayListOf()
                             else ArrayList(scanAccounts.map { it.id })
@@ -258,13 +268,14 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
             },
             confirmButton = {
                 TextButton(enabled = selectedAccounts.isNotEmpty() && !scan.active && !transfer.active, onClick = {
-                    if (AccountSyncController.scanFollowers(selectedAccounts, includeVisibleFollowers)) {
+                    if (AccountSyncController.scanFollowers(selectedAccounts, includeVisibleFollowers, resetCheckpoint)) {
                         message = ""
                         lastOperationWasScan = true
+                        resetCheckpoint = false
                         showScan = false
                     }
                     else message = "Tarama için ekran okuma bağlantısı açık ve görev kuyruğu boş olmalı."
-                }) { Text("Taramayı başlat") }
+                }) { Text(if (resetCheckpoint) "Yeni nokta kaydet" else "Taramayı başlat") }
             },
             dismissButton = { TextButton(onClick = { showScan = false }) { Text("Vazgeç") } },
         )

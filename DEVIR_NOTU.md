@@ -1,3 +1,8 @@
+Atmaca Next 28.28 · Havuz başlangıç noktasını sıfırlama
+
+- Seçilen hesapların doğrulanmış güncel takipçi listesi başlangıç noktası olarak kaydedilebilir. Eski ara konum temizlenir, havuz adayları korunur.
+- Başlangıç noktasına ek olarak X takipçi sayısı kaydedilir. Sonuçta önceki ve güncel sayılar gösterilir. Kısaltılmış değerlerin yuvarlama aralığı ve beş kişilik fark hesaba katılır.
+
 Atmaca Next 28.27 · Havuzda tarama konumunu saklama
 
 - Her hesap için son okunan sayfanın son kullanıcıları, kontrol noktasından ayrı kaydedilir. X listeyi baştan açarsa uygulama kayıtlı satırları yeniden arar. Bu aramada eski konum erken bir sayfayla ezilmez. Normal tarama tamamlandığında ara kayıt temizlenir.
