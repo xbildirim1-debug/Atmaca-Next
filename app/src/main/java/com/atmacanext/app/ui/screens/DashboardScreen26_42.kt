@@ -329,6 +329,15 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
                         "Net kazanım" to (net?.let(::signed) ?: "—"),
                         "Yapılan takip" to grouped(rangeFollow.toLong()),
                         "Takipten çıkış" to grouped(rangeLeave.toLong()),
+                        "Net takip işlemi" to signed(rangeFollow.toLong() - rangeLeave),
+                        "Aktif hesap" to "${accounts.count { it.active }} / ${accounts.size}",
+                        "Günlük ortalama takip" to grouped(kotlin.math.round(rangeFollow.toDouble() /
+                            when (statsRange) {
+                                StatsRange.DAY -> 1
+                                StatsRange.WEEK -> 7
+                                StatsRange.MONTH -> 30
+                                StatsRange.YEAR -> 365
+                            }).toLong()),
                         "Tweet" to grouped(totals.tweets.toLong()),
                         "Yorum" to grouped(totals.comments.toLong()),
                         "Net kazanım / yapılan takip" to followReturnRate(net, rangeFollow.toLong()),
@@ -568,8 +577,8 @@ private fun ActiveAccountPhoto(username: String?) {
 }
 
 private fun signed(value: Long): String = when {
-    value > 0 -> "+$value"
-    else -> value.toString()
+    value > 0 -> "+${grouped(value)}"
+    else -> grouped(value)
 }
 
 internal fun grouped(value: Long): String =
