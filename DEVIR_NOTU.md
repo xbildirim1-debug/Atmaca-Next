@@ -1,6 +1,7 @@
 Atmaca Next 28.27 · Havuzda tarama konumunu saklama
 
 - Her hesap için son okunan sayfanın son kullanıcıları, kontrol noktasından ayrı kaydedilir. X listeyi baştan açarsa uygulama kayıtlı satırları yeniden arar. Bu aramada eski konum erken bir sayfayla ezilmez. Normal tarama tamamlandığında ara kayıt temizlenir.
+- CI 48519061482: 1180 test geçti, lint başarılı. Derlenen kaynak fa67b92f09266e67ae4d83c1c45d7552fbfd1cfc ve ana dal uygulama commit’i 881c7beeabae75cf04269f1b7f011fb36310ae48 aynı 582 dosyayı içeriyor. Teslim APK SHA-256 `0e1964da89ef1551207501f0e6efd8908f8f2cdae8e61df0f9ac665ce96c8ecf`. 28.26 ile aynı imza doğrulandı. Fiziksel cihaz testi yapılmadı.
 
 Atmaca Next 28.26 · Havuzdan aday silme
 
