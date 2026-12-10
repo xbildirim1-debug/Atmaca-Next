@@ -1,3 +1,8 @@
+Atmaca Next 28.25 · Havuz taramasında sayfa sayfa kayıt
+
+- Normal tarama, önceki tarama noktasından önce okunan kesintisiz adayları sayfa sayfa Havuz’a kaydeder. Zaman aşımı, kaydırma hatası ve iptal daha önce kaydedilen adayları silmez. Önceki kontrol noktası tam doğrulamaya kadar korunur.
+- Uzun listeler için süre artırıldı. Sabit ekranda sınırlı kaydırma denemesi yapılır. Ekran tarama sırasında okunan ve eklenen aday sayılarını gösterir.
+
 Atmaca Next 28.24 · Havuz takipçi taraması
 
 - Takipçi kullanıcı adı okumak için takip düğmesi aranmaz. Yanlış ilişki sekmesinden normal Takipçiler sekmesine geçiş sınırlı olarak yeniden denenir.

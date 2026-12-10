@@ -5,6 +5,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FollowerScanWindowTest {
+    @Test fun longScanExposesCandidatesBeforeThePreviousCheckpoint() {
+        val scan = FollowerScanWindow(listOf("eda", "ali"))
+        for (start in 0..100 step 4) {
+            val page = (start..start + 4).map { "user$it" }
+            assertEquals(FollowerScanWindow.Result.More, scan.accept(page))
+        }
+        assertEquals(105, scan.candidatesBeforeCheckpoint().size)
+        assertTrue(scan.accept(listOf("unrelated", "eda")) is FollowerScanWindow.Result.Invalid)
+        assertEquals(105, scan.candidatesBeforeCheckpoint().size)
+        assertEquals(FollowerScanWindow.Result.More, scan.accept(listOf("user104", "eda")))
+        assertEquals(105, scan.candidatesBeforeCheckpoint().size)
+        assertEquals((0..104).map { "user$it" }, (scan.accept(listOf("eda", "ali"))
+            as FollowerScanWindow.Result.Finished).newFollowers)
+    }
+
     @Test fun visibleImportKeepsAnExistingCheckpoint() {
         val page = listOf("mert", "selin", "eda")
         assertEquals(FollowerScanWindow.Result.Finished(listOf("eda", "ali"), page),

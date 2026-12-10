@@ -76,6 +76,11 @@ object AccountSyncController {
     private var followerPage = emptyList<String>()
     private var stableFollowerPage = emptyList<String>()
     private var followerTabAttempts = 0
+    private var followerCheckpoint = emptyList<String>()
+    private var followerCandidatesSaved = 0
+    private var followerRecordsAdded = 0
+    private var followerPageSince = 0L
+    private var followerScrollRetries = 0
     private var includeVisibleFollowers = false
 
     @Synchronized
@@ -134,7 +139,7 @@ object AccountSyncController {
         }
         val totalDeadline = when (_state.value.mode) {
             Mode.IMPORT -> 60_000L + 45_000L * AccountHarvestPolicy.MAX_ACCOUNTS
-            Mode.FOLLOWER_POOL -> 60_000L + 90_000L * discovered.size
+            Mode.FOLLOWER_POOL -> 60_000L + 240_000L * discovered.size
             else -> 300_000L
         }
         if (SystemClock.elapsedRealtime() - startedAt > totalDeadline) {
@@ -165,9 +170,9 @@ object AccountSyncController {
         val messages = checkMessages && XUiActions.scanMessagesVisible(root)
         val screen = if (messages) XScreen.UNKNOWN else detected
         val followerScan = _state.value.mode == Mode.FOLLOWER_POOL
-        val accountDeadline = if (followerScan) 90_000L else 45_000L
+        val accountDeadline = if (followerScan) 240_000L else 45_000L
         val stageDeadline = when {
-            stage == Stage.FOLLOWER_LIST -> 60_000L
+            stage == Stage.FOLLOWER_LIST -> 210_000L
             followerScan -> 35_000L
             else -> 20_000L
         }
@@ -361,6 +366,11 @@ object AccountSyncController {
                         }
                         if (XUiActions.clickProfileFollowers(service, root)) {
                             followerWindow = FollowerScanWindow(checkpoint, includeVisibleFollowers)
+                            followerCheckpoint = checkpoint
+                            followerCandidatesSaved = 0
+                            followerRecordsAdded = 0
+                            followerPageSince = 0L
+                            followerScrollRetries = 0
                             followerPage = emptyList()
                             stableFollowerPage = emptyList()
                             followerTabAttempts = 0
@@ -461,7 +471,20 @@ object AccountSyncController {
         val rows = reading.rows.filter { it.evidence.visible && it.evidence.treeComplete }
         val viewport = root?.let { android.graphics.Rect().also(it::getBoundsInScreen) }
         val handles = VerifiedSourcePolicy.visible(reading.snapshots, handle, emptySet(), viewport)
-        if (handles.isEmpty() || handles == followerPage || handles != stableFollowerPage) {
+        if (handles.isNotEmpty() && handles == followerPage) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - followerPageSince < 1_700L) {
+                waitForFollowerFrame(service, 350L)
+            } else if (followerScrollRetries >= 2 || !scrollFollowerPage(service, root, rows, reading.snapshots)) {
+                skipTarget(service, "Takipçi listesi ilerlemedi. Önceki tarama noktası korundu.")
+            } else {
+                followerScrollRetries++
+                followerPageSince = now
+                waitForFollowerFrame(service, 850L)
+            }
+            return
+        }
+        if (handles.isEmpty() || handles != stableFollowerPage) {
             stableFollowerPage = handles
             waitForFollowerFrame(service, 350L)
             return
@@ -470,7 +493,6 @@ object AccountSyncController {
         when (val result = window.accept(handles)) {
             is FollowerScanWindow.Result.Invalid -> skipTarget(service, result.reason)
             is FollowerScanWindow.Result.Finished -> {
-                val old = SharedFollowPool.checkpoint(service, handle)
                 val added = try {
                     SharedFollowPool.recordScan(service, handle, result.next, result.newFollowers,
                         creditReturns = !includeVisibleFollowers)
@@ -478,10 +500,11 @@ object AccountSyncController {
                     skipTarget(service, "Havuz yazılamadı; önceki tarama noktası korundu.")
                     return
                 }
+                val totalAdded = followerRecordsAdded + added
                 processed += handle
                 val note = if (includeVisibleFollowers) "${result.newFollowers.size} görünür takipçi okundu · $added yeni havuz kaydı."
-                    else if (old.isEmpty()) "Başlangıç noktası kaydedildi."
-                    else "${result.newFollowers.size} yeni takipçi görüldü · $added yeni havuz kaydı."
+                    else if (followerCheckpoint.isEmpty()) "Başlangıç noktası kaydedildi."
+                    else "${result.newFollowers.size} yeni takipçi görüldü · $totalAdded yeni havuz kaydı."
                 addFollowerResult("@$handle · $note")
                 target = AccountScanPolicy.next(discovered, processed, skipped)
                 if (target == null) finish(skipped.isEmpty(), "${processed.size} hesap tarandı · ${skipped.size} hesap doğrulanamadı.")
@@ -492,14 +515,33 @@ object AccountSyncController {
                 }
             }
             FollowerScanWindow.Result.More -> {
+                val candidates = window.candidatesBeforeCheckpoint()
+                val unread = candidates.drop(followerCandidatesSaved)
+                if (unread.isNotEmpty()) {
+                    try {
+                        followerRecordsAdded += SharedFollowPool.recordScan(service, handle, followerCheckpoint,
+                            unread, creditReturns = false)
+                    } catch (_: Exception) {
+                        skipTarget(service, "Havuz yazılamadı; önceki tarama noktası korundu.")
+                        return
+                    }
+                    followerCandidatesSaved = candidates.size
+                    publish("@$handle · $followerCandidatesSaved aday okundu · $followerRecordsAdded yeni havuz kaydı")
+                }
                 followerPage = handles
-                val scrolled = NonFollowerFollowingScroller.scroll(service, root, rows, true, reading.snapshots, precision = true) ||
-                    ListViewportController.tryScrollUserRowsForward(root) == ScrollAttemptResult.SCROLLED
-                if (!scrolled) skipTarget(service, "Önceki tarama noktası bulunamadı.")
+                followerPageSince = SystemClock.elapsedRealtime()
+                followerScrollRetries = 0
+                if (!scrollFollowerPage(service, root, rows, reading.snapshots))
+                    skipTarget(service, "Takipçi listesi kaydırılamadı. Önceki tarama noktası korundu.")
                 else waitForFollowerFrame(service, 850L)
             }
         }
     }
+
+    private fun scrollFollowerPage(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?,
+                                   rows: List<NonFollowerFollowingInspector.Row>, snapshots: List<NodeSnapshot>): Boolean =
+        NonFollowerFollowingScroller.scroll(service, root, rows, true, snapshots, precision = true) ||
+            ListViewportController.tryScrollUserRowsForward(root) == ScrollAttemptResult.SCROLLED
 
     private fun addFollowerResult(message: String) {
         _state.value = _state.value.copy(followerResults = _state.value.followerResults + message)
@@ -573,7 +615,11 @@ object AccountSyncController {
             finish(false, "${failedHandle?.let { "@$it: " }.orEmpty()}$reason"); return
         }
         skipped += failedHandle
-        if (_state.value.mode == Mode.FOLLOWER_POOL) addFollowerResult("@$failedHandle · $reason")
+        if (_state.value.mode == Mode.FOLLOWER_POOL) {
+            val saved = if (stage == Stage.FOLLOWER_LIST && followerCandidatesSaved > 0)
+                " $followerCandidatesSaved aday okundu · $followerRecordsAdded yeni kayıt havuza yazıldı." else ""
+            addFollowerResult("@$failedHandle · $reason$saved")
+        }
         OperationLog.w("ACCOUNT_SYNC", "@$failedHandle atlandı: $reason")
         target = AccountScanPolicy.next(discovered, processed, skipped)
         if (target == null) {
