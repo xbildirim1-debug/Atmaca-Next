@@ -2,6 +2,7 @@ Atmaca Next 28.29 · Hesap taraması ve takip istatistikleri
 
 - Hesap taraması kayıtlı profil fotoğrafını korur ve o hesap için profil ziyaretini atlar. Fotoğrafı olmayan hesaplar için profil doğrulanarak görsel alınır.
 - Ana ekran, hesap istatistikleri ve PDF, genel takip işlemlerini net takipçi değişimiyle karşılaştırır. Hesap ve PDF, dönemsel takip edilen değişimini de gösterir. Listeye özel geri dönüş metriği kaldırıldı.
+- CI 48564905467: 1181 test geçti, lint başarılı. Derlenen kaynak 649bc7713de3894ace00435d5c104cba113d9933 ve ana dal uygulama commit’i f03d4bec23917a9c565c3d7edbf3302e695e7579 aynı 582 dosyayı içeriyor. Teslim APK SHA-256 `4c6dacf5e1f599986287ed114cfaef455784e09f250d1c165b861c5be9b9bf78`. 28.28 ile aynı imza doğrulandı. Fiziksel cihaz testi yapılmadı.
 
 Atmaca Next 28.28 · Havuz başlangıç noktasını sıfırlama
 
