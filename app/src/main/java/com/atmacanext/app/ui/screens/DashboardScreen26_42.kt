@@ -7,6 +7,8 @@ import android.content.Intent
 import android.provider.Settings
 import android.graphics.BitmapFactory
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -65,6 +67,9 @@ import com.atmacanext.app.data.settings.StatsRange
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,6 +97,7 @@ import com.atmacanext.app.data.settings.GoalMetric
 import com.atmacanext.app.data.settings.GoalProgress
 import com.atmacanext.app.data.settings.GoalPeriod
 import com.atmacanext.app.data.settings.goalReached
+import com.atmacanext.app.data.settings.followReturnRate
 import com.atmacanext.app.data.settings.AccountPulse
 import com.atmacanext.app.domain.model.Account
 import com.atmacanext.app.domain.model.ScheduledTask
@@ -311,6 +317,25 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
                 }
             }
 
+            if (accounts.isNotEmpty()) item(key = "account-metrics-ticker") {
+                val following = accounts.mapNotNull { AudienceCount.parse(it.following) }
+                    .takeIf { it.isNotEmpty() }?.sum()
+                val net = totals.followers.takeIf { totals.followerComparisonAvailable }
+                DashboardMetricsTicker(
+                    period = statsRange.title,
+                    metrics = listOf(
+                        "Toplam takipçi" to grouped(followerTotal),
+                        "Toplam takip edilen" to (following?.let(::grouped) ?: "—"),
+                        "Net kazanım" to (net?.let(::signed) ?: "—"),
+                        "Yapılan takip" to grouped(rangeFollow.toLong()),
+                        "Takipten çıkış" to grouped(rangeLeave.toLong()),
+                        "Tweet" to grouped(totals.tweets.toLong()),
+                        "Yorum" to grouped(totals.comments.toLong()),
+                        "Net kazanım / yapılan takip" to followReturnRate(net, rangeFollow.toLong()),
+                    ),
+                )
+            }
+
             if (runtime.taskId != null || queue.isActive) {
                 item {
                     AtmacaCard {
@@ -347,9 +372,6 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
                     leave = rangeLeave,
                     tweets = totals.tweets,
                     followers = totals.followers,
-                    totalFollowers = followerTotal,
-                    followerComparisonAvailable = totals.followerComparisonAvailable,
-                    totalFollowing = accounts.mapNotNull { AudienceCount.parse(it.following) }.takeIf { it.isNotEmpty() }?.sum(),
                 )
             }
 
@@ -404,6 +426,33 @@ private data class ChartLine(val label: String, val color: Color, val values: Li
 
 private data class RingSlice(val label: String, val value: String, val amount: Float, val color: Color)
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DashboardMetricsTicker(period: String, metrics: List<Pair<String, String>>) {
+    val primary = MaterialTheme.colorScheme.primary
+    val values = MaterialTheme.colorScheme.onSurface
+    val line = buildAnnotatedString {
+        withStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold)) { append(period) }
+        metrics.forEach { (label, value) ->
+            withStyle(SpanStyle(color = primary)) { append("   •   ") }
+            append("$label ")
+            withStyle(SpanStyle(color = values, fontWeight = FontWeight.SemiBold)) { append(value) }
+        }
+    }
+    Surface(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant) {
+        Text(
+            line,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp)
+                .basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 0, initialDelayMillis = 0, velocity = 32.dp),
+            maxLines = 1,
+            softWrap = false,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
 @Composable
 private fun PeriodBoard(
     range: StatsRange,
@@ -412,9 +461,6 @@ private fun PeriodBoard(
     leave: Int,
     tweets: Int,
     followers: Long,
-    totalFollowers: Long,
-    totalFollowing: Long?,
-    followerComparisonAvailable: Boolean,
 ) {
     val slices = listOf(
         RingSlice("Takip", follow.toString(), follow.toFloat(), AtmacaBlue),
@@ -431,9 +477,7 @@ private fun PeriodBoard(
             }
             Spacer(Modifier.height(8.dp))
             MetricRing(slices)
-            Text("Takipçi ${grouped(totalFollowers)} · Takip edilen ${totalFollowing?.let(::grouped) ?: "—"}", color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
-            Text("Net kazanım / yapılan takip  ${com.atmacanext.app.data.settings.followReturnRate(followers.takeIf { followerComparisonAvailable }, follow.toLong())}",
-                color = TextSecondary, fontSize = 11.sp)
+
         }
     }
 }

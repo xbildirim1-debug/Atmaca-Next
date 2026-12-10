@@ -1,3 +1,8 @@
+Atmaca Next 28.30 · Ana ekran kayan istatistik şeridi
+
+- Aktif X Hesabı kartının altına tek satırda kayan özet eklendi. Toplam takipçi, takip edilen, seçili dönemde net kazanım, yapılan takip, çıkış, tweet, yorum ve net kazanım oranı gösterilir.
+- Yuvarlak analiz ve dönem filtreleri korunur. Grafiğin altındaki tekrarlanan özet şeride taşındı.
+
 Atmaca Next 28.29 · Hesap taraması ve takip istatistikleri
 
 - Hesap taraması kayıtlı profil fotoğrafını korur ve o hesap için profil ziyaretini atlar. Fotoğrafı olmayan hesaplar için profil doğrulanarak görsel alınır.
