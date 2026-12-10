@@ -1,3 +1,8 @@
+Atmaca Next 28.29 · Hesap taraması ve takip istatistikleri
+
+- Hesap taraması kayıtlı profil fotoğrafını korur ve o hesap için profil ziyaretini atlar. Fotoğrafı olmayan hesaplar için profil doğrulanarak görsel alınır.
+- Ana ekran, hesap istatistikleri ve PDF, genel takip işlemlerini net takipçi değişimiyle karşılaştırır. Hesap ve PDF, dönemsel takip edilen değişimini de gösterir. Listeye özel geri dönüş metriği kaldırıldı.
+
 Atmaca Next 28.28 · Havuz başlangıç noktasını sıfırlama
 
 - Seçilen hesapların doğrulanmış güncel takipçi listesi başlangıç noktası olarak kaydedilebilir. Eski ara konum temizlenir, havuz adayları korunur.

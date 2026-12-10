@@ -17,7 +17,7 @@ import com.atmacanext.app.data.settings.AccountGoals
 import com.atmacanext.app.data.settings.ActivityStats
 import com.atmacanext.app.data.settings.GoalMetric
 import com.atmacanext.app.data.settings.GoalPeriod
-import com.atmacanext.app.data.settings.SharedFollowPool
+import com.atmacanext.app.data.settings.followReturnRate
 import kotlinx.coroutines.flow.first
 import java.io.OutputStream
 import java.time.ZonedDateTime
@@ -46,7 +46,7 @@ internal object AccountPdf {
         val date = now.format(DateTimeFormatter.ofPattern("dd MMM yyyy • HH:mm", tr))
         val day = now.toLocalDate()
         val progress = ActivityStats.goalProgress(context, accounts.map { it.username }, day)
-        val pool = accounts.associate { it.id to SharedFollowPool.followStats(context, it.username) }
+        val followCounts = repository.followCountsByPeriod(day)
         val history = accounts.associate { it.id to repository.accountCompletions(it.username).first() }
         val goals = accounts.associate { account ->
             account.id to AccountGoals.read(context, account.id, GoalMetric.FOLLOWERS)
@@ -108,7 +108,6 @@ internal object AccountPdf {
                 }
             }
             accounts.forEachIndexed { index, account ->
-                val list = pool.getValue(account.id)
                 val records = history.getValue(account.id)
                 val targets = goals.getValue(account.id)
                 val name = account.displayName.ifBlank { account.username }
@@ -142,13 +141,20 @@ internal object AccountPdf {
                             if (amount > 0f) box(x + 12, 528f, x + 12 + amount * 139, 532f, teal, 2f)
                         }
                     }
-                    text("Listeden takip", 38f, 579f, 17f, ink, true)
-                    metric("${list.followed}", "Doğrulanan takip", 38f, 595f)
-                    metric("${list.returned}", "Doğrulanan geri dönüş", 213f, 595f)
-                    val rate = if (list.followed == 0) "—" else String.format(tr, "%%%1.1f", 100.0 * list.returned / list.followed)
-                    metric(rate, "Geri dönüş oranı", 388f, 595f)
-                    text("—  Ölçüm için yeterli kayıt bulunmuyor.", 38f, 704f, 10f, muted)
-                    text("Listeden takip sayaçları tüm kayıtlı dönemi kapsar.", 38f, 725f, 10f, muted)
+                    text("Takip ve takipçi kazanımı", 38f, 579f, 17f, ink, true)
+                    val comparisonColumns = listOf(46f, 142f, 243f, 358f, 467f)
+                    listOf("Dönem", "Yapılan takip", "Net takipçi", "Takip edilen Δ", "Net / takip")
+                        .zip(comparisonColumns).forEach { (label, x) -> text(label, x, 607f, 10f, muted, true) }
+                    GoalPeriod.entries.forEachIndexed { i, period ->
+                        val data = progress[account.username]?.get(period)
+                        val follows = followCounts[account.id]?.get(period) ?: 0L
+                        val y = 616f + i * 30f
+                        box(38f, y, 557f, y + 25f, pale)
+                        listOf(period.title, follows, data?.followers, data?.followingChange, followReturnRate(data?.followers, follows))
+                            .zip(comparisonColumns).forEach { (value, x) -> text(value?.toString() ?: "—", x, y + 17f, 10f) }
+                    }
+                    text("Oran tüm net takipçi değişimini içerir.", 38f, 732f, 10f, muted)
+
                 }
             }
             document.writeTo(output)

@@ -121,7 +121,6 @@ object AccountSyncController {
         recoveries = 0; harvestDone = false; harvestSignature = null; stableHarvests = 0; avatarPage = null; avatarBusy = false
         harvestEndConfirmed = false; harvestHoldUntil = 0L
         pendingFollowers = null; pendingFollowing = null; profileTries = 0; profileLeft = false; profileReturnAttempts = 0
-        if (mode == Mode.IMPORT) com.atmacanext.app.data.settings.AccountAvatarStore.clear(service)
         navigationGate.clear()
         startedAt = SystemClock.elapsedRealtime()
         _state.value = State(active = true, mode = mode)
@@ -338,6 +337,13 @@ object AccountSyncController {
                         profileTries = 0
                         profileLeft = false
                         profileReturnAttempts = 0
+                        val handle = account.username.orEmpty()
+                        val avatar = com.atmacanext.app.data.settings.AccountAvatarStore.file(service, handle)
+                        if (!followerScan && avatar.isFile && avatar.length() > 0) {
+                            save(service, AccountSwitcherInspector.ProfileStats(account.followers, account.following),
+                                null, service.resources.displayMetrics, cachedAvatar = true)
+                            return
+                        }
                         XNavigator.execute(service, root, NavigationCommand.OPEN_PROFILE_FROM_DRAWER, account.username.orEmpty(), null)
                         move(Stage.PROFILE_PHOTO, "@${account.username} profil resmi alınıyor")
                         tick(service, 350L); return
@@ -680,10 +686,11 @@ object AccountSyncController {
         metrics: android.util.DisplayMetrics,
         profileVerified: Boolean = false,
         content: PilotProfileContent? = null,
+        cachedAvatar: Boolean = false,
     ) {
         val handle = target ?: return
         val token = generation
-        move(Stage.SAVING, "@$handle profil resmi alınıyor")
+        move(Stage.SAVING, if (cachedAvatar) "@$handle kayıtlı profil resmi korunuyor" else "@$handle profil resmi alınıyor")
         val done = java.util.concurrent.atomic.AtomicBoolean(false)
         fun usable(bitmap: android.graphics.Bitmap?): Boolean {
             if (bitmap == null) return false
@@ -720,7 +727,7 @@ object AccountSyncController {
                         AppServices.repository.upsertSyncedAccount(account)
                         content?.let { com.atmacanext.app.data.settings.TweetTextPool.rememberProfile(service, account.id, it) }
                         com.atmacanext.app.data.settings.AccountPulse.noteScan(service, handle, stats.followers, stats.following)
-                        service.runOnAutomationThread { saved(token, handle) }
+                        service.runOnAutomationThread { saved(token, handle, cachedAvatar) }
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (error: Exception) {
                         service.runOnAutomationThread {
@@ -767,13 +774,18 @@ object AccountSyncController {
             persist(null)
         }, 1_400L)
     }
-    @Synchronized private fun saved(token: Long, handle: String) {
+    @Synchronized private fun saved(token: Long, handle: String, cachedAvatar: Boolean) {
         if (token != generation || !isActive || stage != Stage.SAVING) return
         processed += handle
         recoveries = 0
         profileReturnAttempts = 0
-        move(Stage.RETURN_PROFILE, "@$handle kaydedildi; profilden çıkış doğrulanıyor")
-        serviceRef?.get()?.let { it.requestAutomationTickExact(40L) }
+        val service = serviceRef?.get() ?: return
+        if (cachedAvatar) {
+            nextAfterProfileReturn(service, XScreen.ACCOUNT_DRAWER)
+        } else {
+            move(Stage.RETURN_PROFILE, "@$handle kaydedildi; profilden çıkış doğrulanıyor")
+            service.requestAutomationTickExact(40L)
+        }
     }
     private fun nextAfterProfileReturn(service: AtmacaAccessibilityService, screen: XScreen) {
         val handle = target ?: return

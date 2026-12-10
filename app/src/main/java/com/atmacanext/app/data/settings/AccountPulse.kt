@@ -42,6 +42,7 @@ object AccountPulse {
         if (!prefs.contains("$key:baseline")) edit.putLong("$key:baseline", followers)
         edit.apply()
         ActivityStats.noteFollowers(context, username, followers)
+        if (following != null) ActivityStats.noteFollowing(context, username, following)
         revisionState.value = revisionState.value + 1
     }
 
