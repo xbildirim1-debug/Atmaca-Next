@@ -117,7 +117,7 @@ import java.util.Date
 import java.util.Locale
 
 private const val DASHBOARD_GROUP_PREFIX_26_42 = "group:"
-private val FOLLOW_USAGE = setOf("VERIFIED_FOLLOW", "FOLLOW", "COMMENTER_FOLLOW", "RETWEETER_FOLLOW", "QUOTER_FOLLOW")
+private val FOLLOW_USAGE = com.atmacanext.app.domain.model.TaskType.entries.filter { it.isFollowLikeAction }.map { it.name }.toSet()
 private val LEAVE_USAGE = setOf("UNFOLLOW", "UNFOLLOW_NON_FOLLOWERS")
 private fun dashboardTaskKey26_42(task: ScheduledTask): String =
     task.time.takeIf { it.startsWith(DASHBOARD_GROUP_PREFIX_26_42) } ?: "task:${task.id}"
@@ -149,7 +149,9 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
             val ranged = runCatching { AppServices.repository.snapshotUsageSince(from) }.getOrDefault(emptyList())
             ranged to today
         }
-        val (ranged, today) = rows
+        val (usage, today) = rows
+        val accountIds = accounts.map { it.id }.toSet()
+        val ranged = usage.filter { it.accountId in accountIds }
         val follows = ranged.filter { it.actionType in FOLLOW_USAGE }
         val leaves = ranged.filter { it.actionType in LEAVE_USAGE }
         rangeFollow = follows.sumOf { it.verifiedCount }
@@ -346,6 +348,8 @@ fun DashboardScreen26_42(modifier: Modifier = Modifier, tabReset: Int = 0) {
                     tweets = totals.tweets,
                     followers = totals.followers,
                     totalFollowers = followerTotal,
+                    followerComparisonAvailable = totals.followerComparisonAvailable,
+                    totalFollowing = accounts.mapNotNull { AudienceCount.parse(it.following) }.takeIf { it.isNotEmpty() }?.sum(),
                 )
             }
 
@@ -409,6 +413,8 @@ private fun PeriodBoard(
     tweets: Int,
     followers: Long,
     totalFollowers: Long,
+    totalFollowing: Long?,
+    followerComparisonAvailable: Boolean,
 ) {
     val slices = listOf(
         RingSlice("Takip", follow.toString(), follow.toFloat(), AtmacaBlue),
@@ -425,7 +431,9 @@ private fun PeriodBoard(
             }
             Spacer(Modifier.height(8.dp))
             MetricRing(slices)
-            Text("Toplam takipçi ${grouped(totalFollowers)}", color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            Text("Takipçi ${grouped(totalFollowers)} · Takip edilen ${totalFollowing?.let(::grouped) ?: "—"}", color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            Text("Net kazanım / yapılan takip  ${com.atmacanext.app.data.settings.followReturnRate(followers.takeIf { followerComparisonAvailable }, follow.toLong())}",
+                color = TextSecondary, fontSize = 11.sp)
         }
     }
 }

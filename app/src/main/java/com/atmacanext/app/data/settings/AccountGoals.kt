@@ -26,7 +26,13 @@ data class GoalProgress(
     val tweets: Long,
     val movement: FollowerMovement? = null,
     val comments: Long = 0,
+    val followingChange: Long? = null,
 )
+
+/** Ratio of measured net follower change to recorded follow operations in the same period. */
+internal fun followReturnRate(netFollowers: Long?, follows: Long): String =
+    if (netFollowers == null || follows <= 0) "—" else
+        String.format(java.util.Locale.forLanguageTag("tr-TR"), "%%%.1f", 100.0 * netFollowers / follows)
 
 data class GoalTargets(val daily: Int = 0, val weekly: Int = 0, val monthly: Int = 0) {
     fun target(period: GoalPeriod, day: LocalDate): Long = when (period) {

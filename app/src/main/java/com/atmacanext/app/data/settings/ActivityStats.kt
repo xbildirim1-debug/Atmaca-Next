@@ -10,7 +10,7 @@ import java.time.ZoneId
 
 enum class StatsRange(val title: String) { DAY("Günlük"), WEEK("Haftalık"), MONTH("Aylık"), YEAR("Yıllık") }
 
-data class StatsTotals(val followers: Long, val comments: Int, val tweets: Int)
+data class StatsTotals(val followers: Long, val comments: Int, val tweets: Int, val followerComparisonAvailable: Boolean = false)
 
 data class RangeChart(val gained: List<Long>, val tweets: List<Int>, val comments: List<Int>, val bucketStart: List<Long>)
 
@@ -21,6 +21,8 @@ object ActivityStats {
     val revision = revisionState.asStateFlow()
 
     fun noteFollowers(context: Context, username: String?, count: Long) = append(context, "F", username, count)
+
+    fun noteFollowing(context: Context, username: String?, count: Long) = append(context, "S", username, count)
 
     fun noteComment(context: Context, username: String?) = append(context, "C", username, 1)
 
@@ -42,15 +44,15 @@ object ActivityStats {
     }
 
     fun totals(context: Context, range: StatsRange, accounts: List<String>, now: Long = System.currentTimeMillis()): StatsTotals {
-        val events = read(context)
+        val wanted = accounts.map { it.removePrefix("@").trim().lowercase() }.toSet()
+        val events = read(context).filter { it.user in wanted }
         val start = startOf(range, now)
-        val followers = events.filter { it.kind == "F" }
-            .groupBy { it.user }
-            .values
-            .sumOf { FollowerWindow.gained(it.map { event -> event.time to event.value }, start) }
+        val scans = events.filter { it.kind == "F" && it.time <= now }.groupBy { it.user }.values
+        val followers = scans.sumOf { FollowerWindow.gained(it.map { event -> event.time to event.value }, start) }
+        val comparable = scans.any { points -> points.map { it.time }.distinct().size >= 2 && points.any { it.time >= start } }
         val comments = events.count { it.kind == "C" && it.time >= start }
         val tweets = events.count { it.kind == "T" && it.time >= start }
-        return StatsTotals(followers, comments, tweets)
+        return StatsTotals(followers, comments, tweets, comparable)
     }
 
     /** Follower change for one account since the start of today. */
@@ -128,14 +130,15 @@ object ActivityStats {
                 val date = period.start(today)
                 val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
                 val precedingDay = date.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-                val scans = events.filter { it.kind == "F" && it.time >= precedingDay }
-                    .associateBy { it.time }.values.sortedBy { it.time }
-                val measured = scans.filter { it.time >= start }
-                val baseline = scans.lastOrNull { it.time < start }
-                val comparisons = (listOfNotNull(baseline) + measured).zipWithNext()
-                    .filter { (before, after) -> before.time < after.time }
-                    .map { (before, after) -> after.value - before.value }
-                val movement = comparisons.takeIf { it.isNotEmpty() }?.let { changes ->
+                fun changes(kind: String): List<Long> {
+                    val scans = events.filter { it.kind == kind && it.time >= precedingDay }
+                        .associateBy { it.time }.values.sortedBy { it.time }
+                    val measured = scans.filter { it.time >= start }
+                    val baseline = scans.lastOrNull { it.time < start }
+                    return (listOfNotNull(baseline) + measured).zipWithNext()
+                        .map { (before, after) -> after.value - before.value }
+                }
+                val movement = changes("F").takeIf { it.isNotEmpty() }?.let { changes ->
                     FollowerMovement(changes.sumOf { it.coerceAtLeast(0) },
                         changes.sumOf { (-it).coerceAtLeast(0) }, changes.size)
                 }
@@ -144,6 +147,7 @@ object ActivityStats {
                     events.count { it.kind == "T" && it.time >= start }.toLong(),
                     movement,
                     events.count { it.kind == "C" && it.time >= start }.toLong(),
+                    changes("S").takeIf { it.isNotEmpty() }?.sum(),
                 )
             }
         }

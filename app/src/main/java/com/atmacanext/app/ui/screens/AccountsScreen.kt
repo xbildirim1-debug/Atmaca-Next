@@ -118,10 +118,7 @@ fun AccountsScreen(modifier: Modifier = Modifier) {
     val busy = sync.active || queue.isActive || connecting
     var photoStamp by remember { mutableIntStateOf(0) }
     LaunchedEffect(sync.completed) {
-        if (!sync.active) {
-            AccountAvatarStore.dropCopies(context)
-            photoStamp++
-        }
+        if (!sync.active) photoStamp++
     }
 
     var waitJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }

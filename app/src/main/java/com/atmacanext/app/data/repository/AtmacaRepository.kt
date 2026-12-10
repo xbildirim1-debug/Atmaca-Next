@@ -187,6 +187,19 @@ class AtmacaRepository(private val db: AtmacaDatabase) {
     suspend fun getTodayVerifiedUsage(accountId: String, taskType: TaskType): Int = db.dailyAccountUsageDao().get(todayDateKey(), accountId, taskType.name)?.verifiedCount ?: 0
     suspend fun snapshotTodayUsage() = db.dailyAccountUsageDao().getForDate(todayDateKey())
     suspend fun snapshotUsageSince(fromDate: String) = db.dailyAccountUsageDao().getSince(fromDate)
+    suspend fun followCountsByPeriod(today: LocalDate): Map<String, Map<com.atmacanext.app.data.settings.GoalPeriod, Long>> {
+        val periods = com.atmacanext.app.data.settings.GoalPeriod.entries
+        val rows = snapshotUsageSince(periods.minOf { it.start(today) }.toString())
+        val followTypes = TaskType.entries.filter { it.isFollowLikeAction }.map { it.name }.toSet()
+        return rows.filter { it.actionType in followTypes && it.dateKey <= today.toString() }
+            .groupBy { it.accountId }.mapValues { (_, usage) ->
+                periods.associateWith { period ->
+                    val start = period.start(today).toString()
+                    usage.filter { it.dateKey >= start }.sumOf { it.verifiedCount.toLong() }
+                }
+            }
+    }
+
     suspend fun pruneDailyUsage(keepDays: Long = 400L) { db.dailyAccountUsageDao().deleteOlderThanDate(LocalDate.now().minusDays(keepDays.coerceIn(7L, 400L)).toString()) }
     suspend fun log(level: String, category: String, taskId: String?, username: String?, message: String, details: String? = null) { db.automationLogDao().insert(AutomationLogEntity(System.currentTimeMillis(), level, category, taskId, username, message, details)) }
     suspend fun clearLogs() = db.automationLogDao().clearAll()
