@@ -12,6 +12,8 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import com.atmacanext.app.core.AppServices
+import com.atmacanext.app.automation.AudienceCount
+import com.atmacanext.app.domain.model.TaskType
 import com.atmacanext.app.data.settings.AccountAvatarStore
 import com.atmacanext.app.data.settings.AccountGoals
 import com.atmacanext.app.data.settings.ActivityStats
@@ -28,6 +30,7 @@ internal object AccountPdf {
     private const val WIDTH = 595
     private const val HEIGHT = 842
     private val ink = Color.rgb(17, 35, 54)
+    private val blue = Color.rgb(35, 94, 172)
     private val teal = Color.rgb(0, 109, 101)
     private val soft = Color.rgb(232, 246, 243)
     private val pale = Color.rgb(241, 246, 250)
@@ -47,6 +50,18 @@ internal object AccountPdf {
         val day = now.toLocalDate()
         val progress = ActivityStats.goalProgress(context, accounts.map { it.username }, day)
         val followCounts = repository.followCountsByPeriod(day)
+        val week = GoalPeriod.WEEK
+        val weekly = accounts.mapNotNull { progress[it.username]?.get(week) }
+        val weeklyNet = weekly.mapNotNull { it.followers }.takeIf { it.isNotEmpty() }?.sum()
+        val weeklyFollows = accounts.sumOf { followCounts[it.id]?.get(week) ?: 0L }
+        val accountIds = accounts.map { it.id }.toSet()
+        val leaveTypes = TaskType.entries.filter { it.isUnfollowAction }.map { it.name }.toSet()
+        val weeklyLeaves = repository.snapshotUsageSince(week.start(day).toString())
+            .filter { it.accountId in accountIds && it.actionType in leaveTypes && it.dateKey <= day.toString() }
+            .sumOf { it.verifiedCount.toLong() }
+        val format = java.text.NumberFormat.getIntegerInstance(tr)
+        fun count(value: Long?) = value?.let(format::format) ?: "—"
+        fun signed(value: Long?) = if (value != null && value > 0) "+${count(value)}" else count(value)
         val history = accounts.associate { it.id to repository.accountCompletions(it.username).first() }
         val goals = accounts.associate { account ->
             account.id to AccountGoals.read(context, account.id, GoalMetric.FOLLOWERS)
@@ -79,31 +94,71 @@ internal object AccountPdf {
                 }
             }
             page(1, "Hesap istatistikleri", "Tüm hesaplar  ·  $date") {
-                metric("${accounts.size}", "Kayıtlı hesap", 38f, 174f)
-                metric("${accounts.count { it.active }}", "Aktif hesap", 213f, 174f)
-                metric("${history.values.sumOf { it.size }}", "Kayıtlı tamamlanan görev", 388f, 174f)
-                text("Hesap karşılaştırması", 38f, 272f, 17f, ink, true)
-                box(38f, 286f, 557f, 313f, ink)
-                text("Hesap", 52f, 304f, 10f, Color.WHITE, true)
-                text("Takipçi", 271f, 304f, 10f, Color.WHITE, true)
-                text("Takip edilen", 366f, 304f, 10f, Color.WHITE, true)
-                text("Haftalık net", 472f, 304f, 10f, Color.WHITE, true)
-                accounts.forEachIndexed { index, account ->
-                    val y = 320f + index * 44f
-                    box(38f, y, 557f, y + 40f, if (index % 2 == 0) pale else soft)
-                    avatar(avatars[account.id], account.username, 61f, y + 20f, 14f, Color.WHITE, teal)
-                    val name = account.displayName.ifBlank { account.username }
-                    text(name, 84f, y + 17f, 11f, ink, true, 172f)
-                    text(account.username, 84f, y + 31f, 9f, muted, limit = 172f)
-                    text(account.followers.ifBlank { "—" }, 271f, y + 25f, 12f, limit = 86f)
-                    text(account.following.ifBlank { "—" }, 366f, y + 25f, 12f, limit = 96f)
-                    val net = progress[account.username]?.get(GoalPeriod.WEEK)?.followers
-                    val netLabel = when {
-                        net == null -> "—"
-                        net > 0 -> "+$net"
-                        else -> net.toString()
+                val followerTotal = accounts.mapNotNull { AudienceCount.parse(it.followers) }.takeIf { it.isNotEmpty() }?.sum()
+                val followingTotal = accounts.mapNotNull { AudienceCount.parse(it.following) }.takeIf { it.isNotEmpty() }?.sum()
+                val highlights = listOf(
+                    "Toplam takipçi" to count(followerTotal),
+                    "Toplam takip edilen" to count(followingTotal),
+                    "Haftalık net kazanım" to signed(weeklyNet),
+                    "Haftalık net / takip" to followReturnRate(weeklyNet, weeklyFollows),
+                    "Haftalık yapılan takip" to count(weeklyFollows),
+                    "Haftalık takipten çıkış" to count(weeklyLeaves),
+                    "Haftalık tweet" to count(weekly.sumOf { it.tweets }),
+                    "Haftalık yorum" to count(weekly.sumOf { it.comments }),
+                    "Aktif / kayıtlı hesap" to "${accounts.count { it.active }} / ${accounts.size}",
+                    "Haftalık net takip işlemi" to signed(weeklyFollows - weeklyLeaves),
+                    "Takip edilen net değişim" to signed(weekly.mapNotNull { it.followingChange }.takeIf { it.isNotEmpty() }?.sum()),
+                    "Tamamlanan görev" to count(history.values.sumOf { it.size.toLong() }),
+                )
+                highlights.forEachIndexed { i, (label, value) ->
+                    val x = 38f + (i % 4) * 131f
+                    val y = 164f + (i / 4) * 47f
+                    box(x, y, x + 125f, y + 42f, if (i < 4) soft else pale)
+                    text(value, x + 9f, y + 19f, 15f, teal, true, 108f)
+                    text(label, x + 9f, y + 34f, 8f, muted, limit = 108f)
+                }
+                text("Takip ve net takipçi kazanımı", 38f, 325f, 15f, ink, true)
+                box(38f, 338f, 47f, 346f, blue, 2f)
+                text("Yapılan takip", 52f, 346f, 9f)
+                box(150f, 338f, 159f, 346f, teal, 2f)
+                text("Net takipçi", 164f, 346f, 9f)
+                val comparisons = GoalPeriod.entries.map { period ->
+                    val followed = accounts.sumOf { followCounts[it.id]?.get(period) ?: 0L }
+                    val net = accounts.mapNotNull { progress[it.username]?.get(period)?.followers }
+                        .takeIf { it.isNotEmpty() }?.sum()
+                    Triple(period, followed, net)
+                }
+                val max = comparisons.maxOf { (_, followed, net) -> maxOf(followed, kotlin.math.abs(net ?: 0L)) }.coerceAtLeast(1L)
+                comparisons.forEachIndexed { i, (period, followed, net) ->
+                    val y = 355f + i * 32f
+                    text(period.title, 38f, y + 13f, 10f, ink, true)
+                    fun bar(value: Long?, top: Float, color: Int, label: String) {
+                        box(116f, top, 462f, top + 8f, pale, 3f)
+                        if (value != null && value != 0L) {
+                            val width = (346f * kotlin.math.abs(value).toDouble() / max).toFloat()
+                            box(116f, top, 116f + width, top + 8f, if (value < 0) negative else color, 3f)
+                        }
+                        text(label, 474f, top + 8f, 9f, if (value != null && value < 0) negative else muted, limit = 81f)
                     }
-                    text(netLabel, 472f, y + 25f, 12f,
+                    bar(followed, y, blue, count(followed))
+                    bar(net, y + 12f, teal, signed(net))
+                }
+                text("Hesap karşılaştırması", 38f, 471f, 15f, ink, true)
+                box(38f, 480f, 557f, 502f, ink)
+                text("Hesap", 52f, 495f, 9f, Color.WHITE, true)
+                text("Takipçi", 271f, 495f, 9f, Color.WHITE, true)
+                text("Takip edilen", 365f, 495f, 9f, Color.WHITE, true)
+                text("Haftalık net", 472f, 495f, 9f, Color.WHITE, true)
+                accounts.take(10).forEachIndexed { index, account ->
+                    val y = 507f + index * 26f
+                    box(38f, y, 557f, y + 24f, if (index % 2 == 0) pale else soft)
+                    avatar(avatars[account.id], account.username, 55f, y + 12f, 8f, Color.WHITE, teal)
+                    val name = account.displayName.ifBlank { account.username }
+                    text(name, 70f, y + 15f, 10f, ink, true, 185f)
+                    text(account.followers.ifBlank { "—" }, 271f, y + 15f, 10f, limit = 86f)
+                    text(account.following.ifBlank { "—" }, 365f, y + 15f, 10f, limit = 96f)
+                    val net = progress[account.username]?.get(week)?.followers
+                    text(signed(net), 472f, y + 15f, 10f,
                         when { net == null || net == 0L -> muted; net > 0 -> teal; else -> negative }, true)
                 }
             }
