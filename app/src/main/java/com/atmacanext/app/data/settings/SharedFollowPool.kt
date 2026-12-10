@@ -69,6 +69,19 @@ internal object SharedFollowPool {
     }
 
     @Synchronized
+    fun deleteCandidate(context: Context, rawHandle: String): List<FollowCandidate> {
+        val name = requireNotNull(handle(rawHandle))
+        val rows = readRows(context)
+        val remaining = rows.filterNot { it.handle == name }
+        if (remaining.size != rows.size) {
+            check(prefs(context).edit().putString("rows", encode(remaining)).commit()) {
+                "Aday havuzdan silinemedi."
+            }
+        }
+        return remaining
+    }
+
+    @Synchronized
     fun recordTransfer(context: Context, rawHandle: String) {
         val name = requireNotNull(handle(rawHandle))
         val done = transferred(context) + name

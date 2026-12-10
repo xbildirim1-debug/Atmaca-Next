@@ -209,6 +209,20 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
         }
     }
 
+    fun deleteCandidate(candidate: FollowCandidate) {
+        busy = true
+        scope.launch {
+            try {
+                rows = withContext(Dispatchers.IO) {
+                    SharedFollowPool.deleteCandidate(context, candidate.handle)
+                }
+                message = "@${candidate.handle} havuzdan silindi."
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) { message = error.localizedMessage ?: "Aday havuzdan silinemedi." }
+            finally { busy = false }
+        }
+    }
+
     val own = remember(accounts) { accounts.mapNotNull { SharedFollowPool.handle(it.username) }.toSet() }
     val pending = remember(rows, own) { rows.filterNot { it.handle in own } }
     val candidates = remember(pending, query) {
@@ -421,7 +435,7 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                         )
                     }
                     Box {
-                        IconButton(onClick = { actions = true }, enabled = actor != null && !busy && !scan.active && !transfer.active) {
+                        IconButton(onClick = { actions = true }, enabled = !busy && !scan.active && !transfer.active) {
                             Icon(Icons.Filled.MoreVert, "Aday işlemleri")
                         }
                         DropdownMenu(expanded = actions, onDismissRequest = { actions = false }) {
@@ -429,6 +443,8 @@ internal fun SharedFollowPoolScreen(accounts: List<Account>, modifier: Modifier)
                                 onClick = { actions = false; mark(candidate, false) })
                             DropdownMenuItem(text = { Text("Geri takip etti") }, enabled = actor != null && actor !in candidate.returnsTo,
                                 onClick = { actions = false; mark(candidate, true) })
+                            DropdownMenuItem(text = { Text("Sil", color = MaterialTheme.colorScheme.error) },
+                                onClick = { actions = false; deleteCandidate(candidate) })
                         }
                     }
                 }

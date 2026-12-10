@@ -1,3 +1,7 @@
+Atmaca Next 28.26 · Havuzdan aday silme
+
+- Bekleyen adayların üç nokta menüsüne Sil eklendi. İşlem seçilen havuz satırını kalıcı olarak kaldırır ve bekleyen sayısı güncellenir. X üyeliği ve doğrulanmış aktarım kayıtları korunur. Aynı kullanıcı sonradan yeniden içe aktarılabilir.
+
 Atmaca Next 28.25 · Havuz taramasında sayfa sayfa kayıt
 
 - Normal tarama, önceki tarama noktasından önce okunan kesintisiz adayları sayfa sayfa Havuz’a kaydeder. Zaman aşımı, kaydırma hatası ve iptal daha önce kaydedilen adayları silmez. Önceki kontrol noktası tam doğrulamaya kadar korunur.
