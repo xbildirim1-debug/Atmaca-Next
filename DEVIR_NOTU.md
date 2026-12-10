@@ -2,6 +2,7 @@ Atmaca Next 28.25 · Havuz taramasında sayfa sayfa kayıt
 
 - Normal tarama, önceki tarama noktasından önce okunan kesintisiz adayları sayfa sayfa Havuz’a kaydeder. Zaman aşımı, kaydırma hatası ve iptal daha önce kaydedilen adayları silmez. Önceki kontrol noktası tam doğrulamaya kadar korunur.
 - Uzun listeler için süre artırıldı. Sabit ekranda sınırlı kaydırma denemesi yapılır. Ekran tarama sırasında okunan ve eklenen aday sayılarını gösterir.
+- X listesinde sağ tik ile üyeliği doğrulanan mevcut aday, bekleyen havuzdan çıkarılır ve aktarım sıradaki adaya geçer. Mevcut üyeliğe dokunulmaz.
 
 Atmaca Next 28.24 · Havuz takipçi taraması
 
