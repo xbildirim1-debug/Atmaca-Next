@@ -2,6 +2,7 @@ Atmaca Next 28.28 · Havuz başlangıç noktasını sıfırlama
 
 - Seçilen hesapların doğrulanmış güncel takipçi listesi başlangıç noktası olarak kaydedilebilir. Eski ara konum temizlenir, havuz adayları korunur.
 - Başlangıç noktasına ek olarak X takipçi sayısı kaydedilir. Sonuçta önceki ve güncel sayılar gösterilir. Kısaltılmış değerlerin yuvarlama aralığı ve beş kişilik fark hesaba katılır.
+- CI 48555085131: 1181 test geçti, lint başarılı. Derlenen kaynak fed88b11c1a36a0b1efd2c473832f30c2b69e9a3 ve ana dal uygulama commit’i 5e92ceb82bfc3c68cdc81c86e62720a8d00a727b aynı 582 dosyayı içeriyor. Teslim APK SHA-256 `f88ba2104f1937dbfe3bd669a747d7d64bc8c7afd1dfd017bad731224369ed64`. 28.27 ile aynı imza doğrulandı. Fiziksel cihaz testi yapılmadı.
 
 Atmaca Next 28.27 · Havuzda tarama konumunu saklama
 
