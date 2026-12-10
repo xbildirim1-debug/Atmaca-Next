@@ -3,6 +3,7 @@ Atmaca Next 28.25 · Havuz taramasında sayfa sayfa kayıt
 - Normal tarama, önceki tarama noktasından önce okunan kesintisiz adayları sayfa sayfa Havuz’a kaydeder. Zaman aşımı, kaydırma hatası ve iptal daha önce kaydedilen adayları silmez. Önceki kontrol noktası tam doğrulamaya kadar korunur.
 - Uzun listeler için süre artırıldı. Sabit ekranda sınırlı kaydırma denemesi yapılır. Ekran tarama sırasında okunan ve eklenen aday sayılarını gösterir.
 - X listesinde sağ tik ile üyeliği doğrulanan mevcut aday, bekleyen havuzdan çıkarılır ve aktarım sıradaki adaya geçer. Mevcut üyeliğe dokunulmaz.
+- CI 48491470701: 1180 test geçti, lint başarılı. Derlenen kaynak 2764754a2626a8b0353e8ef83f60044c849ffa5a ve ana dal uygulama commit’i cf6da42049b0de24f5c5129c8e2d17cb4a70cdf7 aynı 582 dosyayı içeriyor. Teslim APK SHA-256 `c01ac194b1bf636f83c1426bec4e26a0dceb39dcbbadd9dc466e6660f6580109`. 28.24 ile aynı imza doğrulandı. Fiziksel X cihaz testi yapılmadı.
 
 Atmaca Next 28.24 · Havuz takipçi taraması
 
