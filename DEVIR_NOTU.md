@@ -2,6 +2,8 @@ Atmaca Next 28.31 · Renkli kayan istatistik şeridi
 
 - Ana ekranın kayan istatistik şeridi koyu petrol yeşili dolgu, açık metin ve mint ayraçlarla çevresindeki kartlardan ayrılıyor.
 
+- CI 48608622909: 1181 test geçti. Lint 0 hata, 86 uyarı. Fiziksel cihazda görünüm denenmedi. Derlenen kaynak 0ef939ac7ed939bd8370c4d52565158232838cb5 ile ana dal 9642be16f509597e5acaa6178c58aa8915a4cce0 aynı 582 dosyayı içerir. APK SHA-256 `678df19734edc0a17b6a02fb2aa61f37b1a79be1722326c3f68912d8110f293d`. 28.30 ile aynı yayın sertifikası doğrulandı.
+
 Atmaca Next 28.30 · Ana ekran kayan istatistik şeridi ve PDF özeti
 
 - Aktif X Hesabı kartının altına tek satırda kayan özet eklendi. Toplam takipçi, takip edilen, seçili dönemde net kazanım, yapılan takip, çıkış, tweet, yorum ve net kazanım oranı gösterilir.
