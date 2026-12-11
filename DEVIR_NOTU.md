@@ -4,6 +4,8 @@ Atmaca Next 28.35 · Keşfet profil kartı ve daha hızlı takip
 - Bu görevde başarısız menü dokunuşunun yeniden değerlendirilmesi 3 saniyeden 1,8 saniyeye, aramadan çıkış sonrası bekleme 450 ms'den 300 ms'ye, stabil Takip ediliyor doğrulaması 2 saniyeden 1,4 saniyeye indi. Seçili X hesabı ve takip sonucu doğrulanır.
 - Paylaşılan günlük önceki denemeyi gösteriyor. Son manuel dokunuş bilgisi kullanıcı bildirimine dayalı. Yeni APK fiziksel telefonda denenmedi.
 
+- CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/48756638279: 1185 test geçti. Lint 0 hata, 86 uyarı. Derlenen kaynak bb11dce832210b2024b9602907dd304f64ee7966 ile ana dal 3d4c4706a36de7c6f8101ee3312d68c72a1392fb aynı 583 dosyayı içerir. APK SHA-256 `2ba46dc89541ace06fc8a44fee68f477eff24c168dfb5ec4def8f39ac76239a1`. 28.34 ile aynı yayın sertifikası doğrulandı.
+
 Atmaca Next 28.34 · Profil takibinden sonraki hesaba geçiş
 
 - 11 Aralık günlüğünde ilk hesap 5/5 tamamlandı ve kuyruk ikinci hesaba geçti. Takipçiler ve profilden geri çıkınca video arama önerileri, klavye ve İptal et kontrolünü gösteriyor.
