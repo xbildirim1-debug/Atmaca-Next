@@ -380,33 +380,20 @@ class TaskOrchestrator(
             return
         }
 
-        if (runtime.verifiedFollowAccountStopped && item.taskType == TaskType.VERIFIED_FOLLOW) {
+        if (runtime.accountTaskBlocked) {
+            repository.persistRuntime(runtime)
             val message = runtime.message
-            val id = "verified-revert:${queue.sessionId}:${item.accountId}:${item.taskId}"
-            val next = mutate { state ->
-                if (state.sessionId != queue.sessionId || state.currentItem?.taskId != item.taskId ||
-                    state.status in TERMINAL_QUEUE) state
-                else state.copy(status = QueueStatus.BETWEEN_TASKS, message = message,
-                    items = TaskQueuePlanner.skipVerifiedFollows(state.items, item.accountId, message))
-            }
-            if (next.sessionId != queue.sessionId || next.currentItem?.status != QueueItemStatus.SKIPPED ||
-                next.status != QueueStatus.BETWEEN_TASKS) return
+            val id = "account-task-block:${queue.sessionId}:${item.accountId}:${item.taskId}"
             val saved = notifications.add(com.atmacanext.app.data.notifications.AccountNotification(
                 id = id, username = item.username, message = message, createdAt = System.currentTimeMillis()))
-            runCatching { com.atmacanext.app.service.AutomationNotification.followHealth(appContext, id, item.username, message) }
+            if (item.taskType.isFollowLikeAction) {
+                runCatching { com.atmacanext.app.service.AutomationNotification.followHealth(appContext, id, item.username, message) }
+            }
             repository.log(if (saved) "WARN" else "ERROR", "ACCOUNT_NOTIFICATION", item.taskId, item.username, message)
-            if (next.items.none { it.status in RUNNABLE_ITEM_STATUSES }) {
-                finishQueue(message)
-            } else {
-                AutomationController.returnToAtmaca { returned ->
-                    scope.launch {
-                        val live = _state.value
-                        if (live.sessionId != next.sessionId || live.currentIndex != next.currentIndex ||
-                            live.status != QueueStatus.BETWEEN_TASKS) return@launch
-                        if (returned) scheduleAdvance(300L)
-                        else mutate { it.copy(status = QueueStatus.PAUSED, message = "$message Atmaca’yı açıp diğer görevleri sürdürebilirsin.") }
-                    }
-                }
+            val live = _state.value
+            if (live.sessionId == queue.sessionId && live.currentItem?.taskId == item.taskId &&
+                live.status !in TERMINAL_QUEUE && live.status != QueueStatus.PAUSED) {
+                skipAndAdvance(message)
             }
             return
         }
@@ -556,10 +543,10 @@ class TaskOrchestrator(
         mutate { state ->
             state.copy(
                 status = QueueStatus.BETWEEN_TASKS,
-                items = state.items.mapIndexed { index, row ->
-                    val skip = if (skipAccount) row.accountId == item.accountId && row.status in RUNNABLE_ITEM_STATUSES else index == state.currentIndex
-                    if (skip) row.copy(status = QueueItemStatus.SKIPPED, note = reason) else row
-                },
+                items = if (skipAccount) state.items.map { row ->
+                    if (row.accountId == item.accountId && row.status in RUNNABLE_ITEM_STATUSES)
+                        row.copy(status = QueueItemStatus.SKIPPED, note = reason) else row
+                } else TaskQueuePlanner.skipTask(state.items, item.taskId, reason),
                 message = reason,
             )
         }
