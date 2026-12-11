@@ -4,6 +4,8 @@ Atmaca Next 28.36 · Gönderi bağlantısıyla etkileşim beklemeleri
 - Arama adımları bir sonraki farklı kontrol hazır olduğunda ilerliyor. Aynı düğmenin yeniden deneme aralığı korunuyor. Gönderi açma, takip, kaydetme, beğeni ve yeniden gönderme sonrası yeniden okuma aralıkları kısaltıldı. Yazar, gönderi ve sonuç doğrulamaları sürüyor.
 - Cihazda etkileşim süresi ölçülmedi.
 
+- CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/48877993370: 1186 test geçti. Lint 0 hata, 86 uyarı. Derlenen kaynak e756c1b43dc5e5f79674a22c94b12b86f6a40815 ile ana dal ca17281bc5a6bc31345589f586cd8d1f74f25b8b aynı 583 dosyayı içerir. APK SHA-256 `a4da552b385e7e6fb3ba70065866322fb08526b1ee07e39cbd2d1ce1ae5f709a`. 28.35 ile aynı yayın sertifikası doğrulandı.
+
 Atmaca Next 28.35 · Keşfet profil kartı ve daha hızlı takip
 
 - Belirli profilden takip hesabı doğrulanırken Keşfet ayrı ekran olarak tanınır. Hesap menüsü mevcut Keşfet araç çubuğu algılayıcısıyla bulunur ve profil simgesine doğrudan dokunulur.
