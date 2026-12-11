@@ -1,3 +1,9 @@
+Atmaca Next 28.36 · Gönderi bağlantısıyla etkileşim beklemeleri
+
+- Ekran görüntüsünde görev TWEET_DETAIL / OPEN_TARGET_LINK aşamasında genel ekran bekleme mesajını gösteriyordu. Bağlantı akışının salt okuma adımı artık yeni ekran kanıtını sabit bekleme penceresiyle engellemiyor.
+- Arama adımları bir sonraki farklı kontrol hazır olduğunda ilerliyor. Aynı düğmenin yeniden deneme aralığı korunuyor. Gönderi açma, takip, kaydetme, beğeni ve yeniden gönderme sonrası yeniden okuma aralıkları kısaltıldı. Yazar, gönderi ve sonuç doğrulamaları sürüyor.
+- Cihazda etkileşim süresi ölçülmedi.
+
 Atmaca Next 28.35 · Keşfet profil kartı ve daha hızlı takip
 
 - Belirli profilden takip hesabı doğrulanırken Keşfet ayrı ekran olarak tanınır. Hesap menüsü mevcut Keşfet araç çubuğu algılayıcısıyla bulunur ve profil simgesine doğrudan dokunulur.

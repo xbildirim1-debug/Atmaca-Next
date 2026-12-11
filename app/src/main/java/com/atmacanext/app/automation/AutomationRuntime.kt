@@ -806,9 +806,12 @@ object AutomationController {
             return
         }
         if (now < nextActionNotBefore) {
-            _state.value = current.copy(status = RuntimeStatus.WAITING, message = "X ekran değişiminin oturması bekleniyor")
-            if (readingLinkedPost) service.requestPostTick(nextActionNotBefore - now)
-            else service.requestAutomationTickExact((nextActionNotBefore - now).coerceAtLeast(16L))
+            if (readingLinkedPost) {
+                service.requestPostTick(nextActionNotBefore - now)
+            } else {
+                _state.value = current.copy(status = RuntimeStatus.WAITING, message = "X ekran değişiminin oturması bekleniyor")
+                service.requestAutomationTickExact((nextActionNotBefore - now).coerceAtLeast(16L))
+            }
             return
         }
 
@@ -1416,11 +1419,12 @@ object AutomationController {
             LinkedPostEngagement.Step.CloseAccountDrawer -> {
                 val accepted = service.dismissOverlay(XIdentityDetector.normalizeUsername(_state.value.username.orEmpty()))
                 OperationLog.i("LINK_OPEN", "Hesap menüsünü kapatma isteği kabul=$accepted; ekrandan çıkış bekleniyor")
-                400L
+                200L
             }
             is LinkedPostEngagement.Step.Open -> {
                 flow.activityResult(step.route, service.launchLinkedPost(flow.link, step.route), System.currentTimeMillis())
-                400L
+                _state.value = _state.value.copy(status = RuntimeStatus.NAVIGATING, message = "Hedef gönderi X’te açılıyor")
+                200L
             }
             is LinkedPostEngagement.Step.Search -> {
                 val node = live.getOrNull(step.index) ?: return pause("X arama öğesi okunamadı.")
@@ -1429,7 +1433,7 @@ object AutomationController {
                 flow.searchActionResult(step.action, accepted, now)
                 OperationLog.i("LINK_LOOKUP", "Gönderi=${flow.link.id} adım=${step.action.label} kabul=$accepted")
                 _state.value = _state.value.copy(status = RuntimeStatus.NAVIGATING, message = "X içinde gönderi aranıyor · ${step.action.label}")
-                400L
+                200L
             }
             LinkedPostEngagement.Step.RestoreX -> return pause("X arama ekranı doğrulanamadı.")
             is LinkedPostEngagement.Step.OpenCard -> {
@@ -1437,7 +1441,7 @@ object AutomationController {
                 if (node == null || !GestureClick.gestureTapText(service, node))
                     return pause("Akıştaki aday gönderinin metni açılamadı.")
                 OperationLog.i("LINK_CARD", "Aday kart açılıyor; gönderi ${flow.link.id} doğrulanıyor")
-                550L
+                220L
             }
             is LinkedPostEngagement.Step.Tap -> {
                 val control = nodes.getOrNull(step.index)
@@ -1445,12 +1449,12 @@ object AutomationController {
                     return pause("${step.label} düğmesine ulaşılamadı. Gönderiyi kontrol et.")
                 OperationLog.i("LINK_POST", "${_state.value.username} · ${step.label} · kaynak=${if (step.index >= live.size) "ikon" else "erişilebilirlik"} x=${control.bounds.centerX()} y=${control.bounds.centerY()} kabul=true")
                 _state.value = _state.value.copy(status = RuntimeStatus.VERIFYING, message = "${step.label} sonucu bekleniyor")
-                500L
+                220L
             }
             LinkedPostEngagement.Step.CloseMenu -> {
                 if (!service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
                     return pause("Gönderi menüsü kapatılamadı.")
-                500L
+                220L
             }
             LinkedPostEngagement.Step.Scroll, LinkedPostEngagement.Step.ScrollBack -> {
                 flow.dragStarted(now)
@@ -1467,9 +1471,13 @@ object AutomationController {
                 }
                 if (!accepted) return pause("Gönderi kaydırılamadı. X ekranını kontrol et.")
                 _state.value = _state.value.copy(listScrolls = _state.value.listScrolls + 1, message = "Gönderinin işlem satırı aranıyor")
-                500L
+                80L
             }
-            LinkedPostEngagement.Step.Wait -> 180L
+            LinkedPostEngagement.Step.Wait -> {
+                // Wait is a request to sample again, not a barrier to a fresh X frame.
+                service.requestPostTick(120L)
+                return
+            }
             LinkedPostEngagement.Step.Done -> {
                 linkedPost = null
                 recordSuccess(service, activeTask?.targetUrl)
@@ -1477,7 +1485,7 @@ object AutomationController {
             }
             is LinkedPostEngagement.Step.Stop -> return pause(step.reason)
         }
-        if (step !is LinkedPostEngagement.Step.Wait) flow.toolbarCapture.invalidate()
+        flow.toolbarCapture.invalidate()
         nextActionNotBefore = now + delay
         service.requestPostTick(delay)
     }

@@ -21,7 +21,7 @@ internal class LinkedPostSearch(private val link: PostLink) {
     private val submitted get() = submittedAt != null
     private var entryOpened = false
     private var latestAt: Long? = null
-    private var nextAttempt = 0L
+    private val nextAttempt = mutableMapOf<Action, Long>()
     private val attempts = mutableMapOf<Action, Int>()
 
     fun accepted(action: Action, accepted: Boolean, now: Long) {
@@ -35,11 +35,11 @@ internal class LinkedPostSearch(private val link: PostLink) {
     }
 
     private fun issue(action: Action, index: Int, now: Long): Step {
-        if (now < nextAttempt) return Step.Wait
+        if (now < nextAttempt.getOrDefault(action, 0L)) return Step.Wait
         val count = attempts.getOrDefault(action, 0)
         if (count >= 2) return Step.Stop("X aramasında “${action.label}” adımı doğrulanamadı. Gönderi ${link.id}.")
         attempts[action] = count + 1
-        nextAttempt = now + 1500L
+        nextAttempt[action] = now + 1_500L
         return Step.Search(index, action)
     }
 
@@ -69,7 +69,8 @@ internal class LinkedPostSearch(private val link: PostLink) {
                 return Step.Wait
             if (latestAt == null && !nodes[latest].selected && !nodes[latest].checked)
                 return issue(Action.LATEST, latest, now)
-            if (latestAt?.let { now - it < 700L } == true) return Step.Wait
+            if (latestAt?.let { now - it < 350L } == true &&
+                !nodes[latest].selected && !nodes[latest].checked) return Step.Wait
             val candidate = LinkedFeedCard.find(nodes, link, exactSearch = true)
             if (candidate != null) {
                 card = candidate

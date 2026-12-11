@@ -193,7 +193,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
                 clearSince = now
                 return Step.Wait
             }
-            if (now - clearSince < 300L) return Step.Wait
+            if (now - clearSince < 200L) return Step.Wait
             awaitingDeparture = false
             if (requestedRoute == null && search == null) {
                 if (screen == XScreen.EXPLORE) return startSearch(nodes, now, screen)
@@ -285,7 +285,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             // X can remove Follow after accepting it. Require a settled author header before proceeding.
             if (!following && CommentDetailEvidence.actionIndex(nodes, header, subscriptionLabels) == null) {
                 val since = absentSince ?: now.also { absentSince = it }
-                if (now - since < 700L) return Step.Wait
+                if (now - since < 500L) return Step.Wait
             }
             headerChecked = true
             pending = false
