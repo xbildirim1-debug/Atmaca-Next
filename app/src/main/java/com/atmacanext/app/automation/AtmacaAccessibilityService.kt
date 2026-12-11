@@ -214,7 +214,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
             OperationLog.w("NAV", "hesap devri X dışında; telefon ana ekranına çıkılmadı")
             return false
         }
-        val screen = ScreenDetector.detect(root, AccessibilityTree.snapshots(root), includeExplore = useLinkedPostExplore)
+        val screen = ScreenDetector.detect(root, AccessibilityTree.snapshots(root), includeExplore = detectExploreLanding)
         val now = System.currentTimeMillis()
         if (screen == XScreen.UNKNOWN) {
             if (handoffUnknownSince == 0L) handoffUnknownSince = now
@@ -755,9 +755,14 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         } catch(t:Throwable) { OperationLog.e("NAV","X acilamadi: $why ${t.javaClass.simpleName}"); false }
     }
 
-    private val useLinkedPostExplore: Boolean
-        get() = !AccountSyncController.isActive &&
-            AutomationController.state.value.taskType == com.atmacanext.app.domain.model.TaskType.LINK_ENGAGEMENT
+    private val detectExploreLanding: Boolean
+        get() {
+            if (AccountSyncController.isActive) return false
+            val state = AutomationController.state.value
+            return state.taskType == com.atmacanext.app.domain.model.TaskType.LINK_ENGAGEMENT ||
+                (state.taskType == com.atmacanext.app.domain.model.TaskType.PROFILE_FOLLOW &&
+                    state.flowStage == XFlowStage.VERIFY_ACCOUNT)
+        }
 
     private fun processSnapshot(packageName:String?) {
         if (live !== this) return
@@ -832,7 +837,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         val livePostNodes = if (AutomationController.readingLinkedPost) AccessibilityTree.nodes(root) else null
         val snapshots = livePostNodes?.map { it.toSnapshot(readActionLabels = true) } ?: AccessibilityTree.snapshots(root)
         val screen = ScreenDetector.detect(root, snapshots,
-            includeExplore = useLinkedPostExplore)
+            includeExplore = detectExploreLanding)
         val popup=PopupClassifier.classify(snapshots, screen)
         XUiDiagnostics.record(this,snapshots.take(260),screen,popup)
         AccessibilityServiceState.onEvent(resolvedPackage,screen,popup)

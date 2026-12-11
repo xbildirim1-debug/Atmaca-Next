@@ -128,6 +128,15 @@ class ExploreAccount27_88Test {
         assertEquals(listOf(1), taps)
     }
 
+    @Test fun exploreDrawerCanRetryEarlierWithoutAcceptingATransientFrame() {
+        val gate = AccountNavigationGate()
+        gate.issued(XScreen.EXPLORE, 1_000L, XScreen.ACCOUNT_DRAWER)
+        assertTrue(gate.wait(XScreen.UNKNOWN, 2_500L, expectedTimeoutMs = 1_800L))
+        assertFalse(gate.wait(XScreen.EXPLORE, 2_800L, expectedTimeoutMs = 1_800L))
+        gate.issued(XScreen.EXPLORE, 3_000L, XScreen.ACCOUNT_DRAWER)
+        assertFalse(gate.wait(XScreen.ACCOUNT_DRAWER, 3_300L, expectedTimeoutMs = 1_800L))
+    }
+
     @Test fun existingTasksKeepTheirHomeRailDetection() {
         val withRail = explore + node("Anasayfa", 18, 2112, 92, 82, "navigation_home")
         assertEquals(XScreen.HOME, ScreenDetector.detect(withRail))

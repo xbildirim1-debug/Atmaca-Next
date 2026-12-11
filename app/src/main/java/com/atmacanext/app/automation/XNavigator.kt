@@ -77,7 +77,11 @@ object XNavigator {
         return candidates.firstOrNull()?.first
     }
 
-    fun clickExploreAccountMenu(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?): Boolean {
+    fun clickExploreAccountMenu(
+        service: AtmacaAccessibilityService,
+        root: AccessibilityNodeInfo?,
+        preferTouch: Boolean = false,
+    ): Boolean {
         if (root?.packageName?.toString() != AtmacaAccessibilityService.X_PACKAGE) return false
         val live = AccessibilityTree.nodes(root)
         val nodes = live.map { it.toSnapshot() }
@@ -86,6 +90,8 @@ object XNavigator {
         val bar = ExploreSurface.read(nodes) ?: return false
         val index = bar.avatarIndex
         val accepted = when {
+            index != null && preferTouch -> GestureClick.gestureTap(service, live[index]) ||
+                GestureClick.clickNodeOnly(service, live[index])
             index != null -> GestureClick.clickNodeOnly(service, live[index])
             bar.avatarX != null -> GestureClick.gestureTapAt(service, bar.avatarX, bar.toolbarY)
             else -> false
