@@ -86,6 +86,16 @@ class LinkedPostSearch27_84Test {
         assertEquals(Step.Wait, read(stale, 7400))
         assertEquals(Step.Search(3, Action.LATEST), read(results, 8100))
     }
+    @Test fun freshSearchEditorAndTypedQueryAdvanceWithoutWaitingForThePreviousControl() {
+        start()
+        assertEquals(Step.Wait, read(home, 1_000L, XScreen.HOME))
+        assertEquals(Step.Search(1, Action.ENTRY), read(listOf(root, node("X’te ara", 25)), 1_050L))
+        flow.searchActionResult(Action.ENTRY, true, 1_050L)
+        assertEquals(Step.Search(1, Action.WRITE), read(listOf(root, field), 1_200L))
+        flow.searchActionResult(Action.WRITE, true, 1_200L)
+        assertEquals(Step.Search(1, Action.SUBMIT), read(typed, 1_350L))
+    }
+
     @Test fun writeAndSubmitAreBoundToTheSearchEditor() {
         start()
         assertEquals(Step.Wait, read(listOf(root, field.copy(viewId = "dm_editor")), 3500))
