@@ -4,6 +4,8 @@ Atmaca Next 28.32 · Belirli profilden takip
 - Motor kaynak profili ve normal Takipçiler sekmesini doğrular. Mevcut takip satırı doğrulaması, kaydırma ve günlük hesap bütçesi kullanılır. Kaynak liste bitince başka profile geçilmez. Kullanıcı adı değiştirilince önceki görevin ilerlemesi sıfırlanır.
 - Veritabanı şeması değişmedi. Fiziksel X cihaz testi bekliyor.
 
+- CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/48716849045: 1181 test geçti. Lint 0 hata, 86 uyarı. Derlenen kaynak a365a569ff103e79b6be9efd60b7db2179f0fa7b ile ana dal 2a64788ab7678b125648916dc0ab0bd8ab90860c aynı 583 dosyayı içerir. APK SHA-256 `762def5cfd41d1f49ce982d13fd393928b561c400fce650d5e75483404219f7e`. 28.31 ile aynı yayın sertifikası doğrulandı.
+
 Atmaca Next 28.31 · Renkli kayan istatistik şeridi
 
 - Ana ekranın kayan istatistik şeridi koyu petrol yeşili dolgu, açık metin ve mint ayraçlarla çevresindeki kartlardan ayrılıyor.
