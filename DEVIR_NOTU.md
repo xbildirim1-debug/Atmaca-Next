@@ -4,6 +4,8 @@ Atmaca Next 28.34 · Profil takibinden sonraki hesaba geçiş
 - Hesap doğrulaması, açık X arama editörünün yanındaki İptal et kontrolünü kullanır ve sonraki karede hesap menüsüne ilerler. Profil takip sırası X ön plandaysa Ana Sayfa intenti tekrar gönderilmez.
 - Fiziksel cihaz testi bekliyor. Takip sonucu doğrulama kuralı değiştirilmedi.
 
+- CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/48753596693: 1184 test geçti. Lint 0 hata, 86 uyarı. Derlenen kaynak 1cd6b9493a2dcec6dd1875e1331fc494e541a33f ile ana dal 45997eff2c8f16dc781efa99cb653bba4b04d9bd aynı 583 dosyayı içerir. APK SHA-256 `88a5a1538e236ed67b76a7b569a3cdbc78c7fe8b42f38e287f368dbdf6539da9`. 28.33 ile aynı yayın sertifikası doğrulandı.
+
 Atmaca Next 28.33 · Belirli profilden takip araması
 
 - 11 Aralık videosunda sorgu @beril323222, ilk öneri @Beril324222 idi. Günlük üç profil bağlantısı denemesi ve ardından uzun öneri beklemesi gösterdi.
