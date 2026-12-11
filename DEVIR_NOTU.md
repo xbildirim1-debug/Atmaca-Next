@@ -1,3 +1,9 @@
+Atmaca Next 28.35 · Keşfet profil kartı ve daha hızlı takip
+
+- Belirli profilden takip hesabı doğrulanırken Keşfet ayrı ekran olarak tanınır. Hesap menüsü mevcut Keşfet araç çubuğu algılayıcısıyla bulunur ve profil simgesine doğrudan dokunulur.
+- Bu görevde başarısız menü dokunuşunun yeniden değerlendirilmesi 3 saniyeden 1,8 saniyeye, aramadan çıkış sonrası bekleme 450 ms'den 300 ms'ye, stabil Takip ediliyor doğrulaması 2 saniyeden 1,4 saniyeye indi. Seçili X hesabı ve takip sonucu doğrulanır.
+- Paylaşılan günlük önceki denemeyi gösteriyor. Son manuel dokunuş bilgisi kullanıcı bildirimine dayalı. Yeni APK fiziksel telefonda denenmedi.
+
 Atmaca Next 28.34 · Profil takibinden sonraki hesaba geçiş
 
 - 11 Aralık günlüğünde ilk hesap 5/5 tamamlandı ve kuyruk ikinci hesaba geçti. Takipçiler ve profilden geri çıkınca video arama önerileri, klavye ve İptal et kontrolünü gösteriyor.

@@ -1056,7 +1056,8 @@ object AutomationController {
             }
         }
 
-        if (accountNavigationGate.wait(screen, now)) {
+        val profileFollow = current.taskType == TaskType.PROFILE_FOLLOW
+        if (accountNavigationGate.wait(screen, now, expectedTimeoutMs = if (profileFollow) 1_800L else 3_000L)) {
             service.requestAutomationTick(300L)
             return
         }
@@ -1073,8 +1074,9 @@ object AutomationController {
                 accountReturnLastBackAt = now
                 val closed = GestureClick.clickNodeOnly(service, nodes[cancel])
                 OperationLog.i("ACCOUNT_RETURN", "arama önerileri iptal edildi=$closed; hesap menüsü bekleniyor")
-                nextActionNotBefore = now + 450L
-                service.requestAutomationTickExact(450L)
+                val settle = if (profileFollow) 300L else 450L
+                nextActionNotBefore = now + settle
+                service.requestAutomationTickExact(settle)
                 return
             }
         }
@@ -1111,7 +1113,7 @@ object AutomationController {
         when (screen) {
             XScreen.HOME, XScreen.EXPLORE -> {
                 if (!performStep(service, root, screen, "open_drawer", target) {
-                        if (screen == XScreen.EXPLORE) XNavigator.clickExploreAccountMenu(service, root)
+                        if (screen == XScreen.EXPLORE) XNavigator.clickExploreAccountMenu(service, root, preferTouch = profileFollow)
                         else XUiActions.clickDrawer(service, root)
                     }) {
                     retryOrRecover(service, "X hesap çekmecesi açılamadı")
@@ -3585,7 +3587,11 @@ object AutomationController {
         val outcome = VerifiedFollowPolicy.outcome(verifiedFollowingObservedAt != 0L, following, available,
             if (following) now - verifiedFollowingStableAt else 0L, now - pending.startedAt,
             requestedNow = button == FollowButton.REQUESTED,
-            stableRequiredMs = if (_state.value.taskType == TaskType.VERIFIED_FOLLOW) 900L else 2_000L,
+            stableRequiredMs = when (_state.value.taskType) {
+                TaskType.VERIFIED_FOLLOW -> 900L
+                TaskType.PROFILE_FOLLOW -> 1_400L
+                else -> 2_000L
+            },
             unchangedFollowMs = unchanged?.let { now - it } ?: 0L)
         when (outcome) {
             VerifiedFollowOutcome.SUCCESS -> {
