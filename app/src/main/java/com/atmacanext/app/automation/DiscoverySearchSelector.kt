@@ -88,18 +88,38 @@ internal object DiscoverySearchSelector {
         val n = nodes[i]
         usable(n) && labeled(n, fieldLabels) && !n.editable
     }
+    fun searchControlsVisible(nodes: List<NodeSnapshot>): Boolean =
+        searchField(nodes) != null || searchEntry(nodes) != null
+
     fun peopleTab(nodes: List<NodeSnapshot>): Int? = nodes.indices.firstOrNull { i ->
         usable(nodes[i]) && labeled(nodes[i], setOf("people", "kişiler"))
     }
     fun result(nodes: List<NodeSnapshot>, handle: String, fieldIndex: Int): Int? {
         val field = nodes.getOrNull(fieldIndex) ?: return null
-        // Autocomplete and People results expose dedicated @handle labels.
-        // Do not search arbitrary text for a mention or tap a row's Follow button.
-        return nodes.indices.firstOrNull { i ->
-            val n = nodes[i]
-            usable(n) && !n.editable && i != fieldIndex && n.bounds.top >= field.bounds.bottom &&
-                listOfNotNull(n.text, n.contentDescription).any { it.trim().equals("@$handle", ignoreCase = true) } &&
-                labels(n).none { label -> (XUiVocabulary.followActions + XUiVocabulary.followingActions).any { label.contains(it) } }
+        return matchingResult(nodes, handle, field.bounds.bottom, allowMergedRow = false)
+    }
+
+    fun profileResult(nodes: List<NodeSnapshot>, handle: String, fieldIndex: Int?, peopleIndex: Int?): Int? {
+        val anchor = if (peopleIndex != null) {
+            nodes.getOrNull(peopleIndex)?.takeIf { it.selected }
+        } else fieldIndex?.let(nodes::getOrNull)
+        return anchor?.let { matchingResult(nodes, handle, it.bounds.bottom, allowMergedRow = true) }
+    }
+
+    private fun matchingResult(nodes: List<NodeSnapshot>, handle: String, top: Int, allowMergedRow: Boolean): Int? {
+        val expected = "@$handle"
+        val candidates = nodes.indices.filter { i ->
+            val node = nodes[i]
+            usable(node) && !node.editable && node.bounds.top >= top &&
+                labels(node).none { label -> (XUiVocabulary.followActions + XUiVocabulary.followingActions).any { label.contains(it) } }
         }
+        fun NodeSnapshot.rawLabels() = listOfNotNull(text, contentDescription)
+        return candidates.firstOrNull { i -> nodes[i].rawLabels().any { it.trim().equals(expected, ignoreCase = true) } }
+            ?: candidates.firstOrNull { i ->
+                allowMergedRow && nodes[i].clickable && nodes[i].rawLabels().any { label ->
+                    val lines = label.lines().map(String::trim).filter(String::isNotEmpty)
+                    lines.size == 2 && !lines[0].contains('@') && lines[1].equals(expected, ignoreCase = true)
+                }
+            }
     }
 }

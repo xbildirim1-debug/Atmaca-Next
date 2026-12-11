@@ -353,6 +353,7 @@ object AutomationController {
     private var publicationProfile: PublicationProfile? = null
     private var discoverySearchStep = 0
     private var discoverySearchSubmitted = false
+    private var discoveryQueryWrittenAt = 0L
     private var discoveryResultAttempts = 0
     private var discoveryResultTappedAt = 0L
     private var lastDiscoveryDiagnosticAt = 0L
@@ -2332,6 +2333,10 @@ object AutomationController {
             releaseCrossFollow("Takip edilecek başka kaynak kalmadı")
             return
         }
+        if (_state.value.taskType == TaskType.PROFILE_FOLLOW) {
+            beginDiscoverySearch(service, target)
+            return
+        }
         moveStage(XFlowStage.OPEN_SOURCE_PROFILE, "@$target takipçi kaynağı açılıyor")
         service.requestAutomationTickExact(300L)
     }
@@ -4023,6 +4028,7 @@ object AutomationController {
     private fun beginDiscoverySearch(service: AtmacaAccessibilityService, target: String) {
         discoverySearchStep = 0
         discoverySearchSubmitted = false
+        discoveryQueryWrittenAt = 0L
         discoveryResultAttempts = 0
         discoveryResultTappedAt = 0L
         moveStage(XFlowStage.SEARCH_DISCOVERY_TARGET, "@$target X içi aramayla açılıyor")
@@ -4035,6 +4041,7 @@ object AutomationController {
         val snapshots = nodes.map { it.toSnapshot() }
         val detected = XIdentityDetector.detectProfileHandle(root)
         val crossFollow = _state.value.taskType?.followsFromProfileFollowers == true
+        val profileFollow = _state.value.taskType == TaskType.PROFILE_FOLLOW
         val recognized = if (crossFollow) screen == XScreen.PROFILE &&
             ProfileSurfaceEvidence.read(snapshots)?.handle == target
         else DiscoveryProfileEvidence.matches(snapshots, detected, target) ||
@@ -4047,9 +4054,10 @@ object AutomationController {
             service.requestAutomationTick(150L)
             return
         }
-        if (now - stageStartedAt >= 45_000L) {
+        val searchTimeout = if (profileFollow) 16_000L else 45_000L
+        if (now - stageStartedAt >= searchTimeout) {
             if (_state.value.taskType?.followsFromProfileFollowers == true) {
-                skipFollowerSource(service, "@$target profili doğrulanamadı")
+                skipFollowerSource(service, "@$target aramasında tam eşleşen profil doğrulanamadı")
                 return
             }
             retryNavigationWithDeadline(service, "@$target X içi aramada açılamadı; hedef doğrulanmadığı için görev tamamlanmadı", System.currentTimeMillis())
@@ -4064,6 +4072,8 @@ object AutomationController {
                 val tab = DiscoverySearchSelector.searchTab(snapshots)
                 if (screen == XScreen.ACCOUNT_DRAWER || screen == XScreen.ACCOUNT_SWITCHER) {
                     action = "wait"
+                } else if (profileFollow && DiscoverySearchSelector.searchControlsVisible(snapshots)) {
+                    discoverySearchStep = 1
                 } else if (tab != null && screen != XScreen.UNKNOWN) {
                     accepted = GestureClick.gestureTap(service, nodes[tab])
                     action = "open-search-tab"
@@ -4079,12 +4089,12 @@ object AutomationController {
             1 -> {
                 val field = DiscoverySearchSelector.searchField(snapshots)
                 if (field != null) {
-                    val args = android.os.Bundle().apply {
-                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "@$target")
-                    }
-                    accepted = nodes[field].performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                    accepted = service.performPostSearch(nodes[field], LinkedPostSearch.Action.WRITE, "@$target")
                     action = "set-query"
-                    if (accepted) discoverySearchStep = 2
+                    if (accepted) {
+                        discoverySearchStep = 2
+                        discoveryQueryWrittenAt = now
+                    }
                 } else {
                     val entry = DiscoverySearchSelector.searchEntry(snapshots)
                     if (entry != null) {
@@ -4095,7 +4105,8 @@ object AutomationController {
             }
             2 -> {
                 val field = DiscoverySearchSelector.searchField(snapshots)
-                if (field != null && nodes[field].text?.toString()?.trim().equals("@$target", ignoreCase = true)) {
+                val queryMatches = field != null && snapshots[field].text?.trim().equals("@$target", ignoreCase = true)
+                if (queryMatches || profileFollow && discoverySearchSubmitted) {
                     val people = DiscoverySearchSelector.peopleTab(snapshots)
                     if (discoverySearchSubmitted && (people == null || !snapshots[people].selected)) {
                         if (people != null) GestureClick.gestureTap(service, nodes[people])
@@ -4103,7 +4114,9 @@ object AutomationController {
                         service.requestAutomationTick(1_000L)
                         return
                     }
-                    val result = DiscoverySearchSelector.result(snapshots, target, field)
+                    val result = if (profileFollow) {
+                        DiscoverySearchSelector.profileResult(snapshots, target, field, people?.takeIf { discoverySearchSubmitted })
+                    } else field?.let { DiscoverySearchSelector.result(snapshots, target, it) }
                     if (result != null) {
                         accepted = GestureClick.gestureTap(service, nodes[result])
                         action = "open-exact-result"
@@ -4112,22 +4125,28 @@ object AutomationController {
                             discoveryResultAttempts++
                             discoveryResultTappedAt = now
                         }
-                    } else if (!discoverySearchSubmitted && now - stageStartedAt > 18_000L && android.os.Build.VERSION.SDK_INT >= 30) {
-                        accepted = nodes[field].performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-                        discoverySearchSubmitted = true
+                    } else if (!discoverySearchSubmitted && field != null && android.os.Build.VERSION.SDK_INT >= 30 &&
+                        (if (profileFollow) now - discoveryQueryWrittenAt >= 3_000L else now - stageStartedAt > 18_000L)) {
+                        accepted = service.performPostSearch(nodes[field], LinkedPostSearch.Action.SUBMIT, "@$target")
+                        discoverySearchSubmitted = accepted || !profileFollow
                         action = "submit-search"
                     }
                 }
             }
             3 -> {
                 val field = DiscoverySearchSelector.searchField(snapshots)
-                val queryStillVisible = field != null && snapshots[field].text?.trim().equals("@$target", ignoreCase = true)
+                val queryStillVisible = field != null && snapshots[field].text?.trim().equals("@$target", ignoreCase = true) ||
+                    profileFollow && discoverySearchSubmitted &&
+                    DiscoverySearchSelector.peopleTab(snapshots)?.let { snapshots[it].selected } == true
                 when (DiscoverySearchRecovery.decide(now - discoveryResultTappedAt, discoveryResultAttempts, queryStillVisible)) {
                     SearchRecovery.RETRY_RESULT -> {
                         discoverySearchStep = 2
                         action = "retry-unopened-exact-result"
                     }
-                    SearchRecovery.PAUSE -> return retryNavigationWithDeadline(service, "@$target arama sonucu üç dokunuşta açılmadı; başka hesaba dokunulmadı", System.currentTimeMillis())
+                    SearchRecovery.PAUSE -> {
+                        if (profileFollow) return skipFollowerSource(service, "@$target profil sonucu açılamadı")
+                        return retryNavigationWithDeadline(service, "@$target arama sonucu üç dokunuşta açılmadı; başka hesaba dokunulmadı", System.currentTimeMillis())
+                    }
                     SearchRecovery.WAIT -> Unit
                 }
             }

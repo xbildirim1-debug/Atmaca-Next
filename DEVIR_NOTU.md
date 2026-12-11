@@ -1,3 +1,9 @@
+Atmaca Next 28.33 · Belirli profilden takip araması
+
+- 11 Aralık videosunda sorgu @beril323222, ilk öneri @Beril324222 idi. Günlük üç profil bağlantısı denemesi ve ardından uzun öneri beklemesi gösterdi.
+- Belirli profilden takip, mevcut X içi arama akışını doğrudan kullanır. Sorgu yazıldıktan sonra 3 saniye içinde önerilerde tam eşleşme gelmezse Kişiler sonuçlarına geçilir. Seçili Kişiler sekmesi, arama kutusu düzenlenebilir görünmese de sonuç konumunu doğrular. Benzer kullanıcı adları seçilmez.
+- Arama 16 saniyede doğrulanamazsa görev açıklamayla duraklar. Canlı X cihaz testi bekliyor.
+
 Atmaca Next 28.32 · Belirli profilden takip
 
 - Görevler > Takip > Belirli profilden takip seçeneği, hedef X kullanıcı adını ve hesabın görev limitini kaydeder.
