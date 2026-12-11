@@ -7,17 +7,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VerifiedFollowHealth27_74Test {
-    @Test fun onlyRunnableVerifiedFollowsForThisAccountAreSkipped() {
+    @Test fun onlyTheBlockedTaskIsSkippedAcrossAccountsAndTaskTypes() {
         val active = QueueTaskItem("vf", "a", "@one", TaskType.VERIFIED_FOLLOW, QueueItemStatus.RUNNING)
         val items = listOf(active, active.copy(taskId = "nextCycle", status = QueueItemStatus.PAUSED),
             active.copy(taskId = "tweet", taskType = TaskType.TEXT_TWEET, status = QueueItemStatus.PENDING),
             active.copy(taskId = "other", accountId = "b", username = "@two", status = QueueItemStatus.PENDING),
             active.copy(taskId = "past", status = QueueItemStatus.COMPLETED))
-        val after = TaskQueuePlanner.skipVerifiedFollows(items, "a", "Hesap takip yapamıyor")
-        assertEquals(listOf(QueueItemStatus.SKIPPED, QueueItemStatus.SKIPPED), after.take(2).map { it.status })
-        assertEquals(items.drop(2), after.drop(2))
-        assertTrue(BatchCyclePolicy.nextRoundIndices(after, setOf("nextCycle")).isEmpty())
-        assertEquals(2, TaskQueuePlanner.nextRunnableIndex(after, 0))
+        for (type in TaskType.entries) {
+            val queue = items.mapIndexed { i, item -> if (i == 0) item.copy(taskType = type) else item }
+            val after = TaskQueuePlanner.skipTask(queue, "vf", "Hesap bu görevi yapamıyor")
+            assertEquals(QueueItemStatus.SKIPPED, after.first().status)
+            assertEquals(queue.drop(1), after.drop(1))
+            assertTrue(BatchCyclePolicy.nextRoundIndices(after, setOf("vf")).isEmpty())
+            assertEquals(1, TaskQueuePlanner.nextRunnableIndex(after, 0))
+        }
     }
 
     @Test fun confirmedHistoryCanDetectADelayedReturnAfterLeavingTheList() {

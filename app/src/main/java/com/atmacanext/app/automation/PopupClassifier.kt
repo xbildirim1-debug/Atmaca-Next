@@ -10,6 +10,18 @@ enum class PopupType {
 
 /** Conservative X/Twitter popup classification. Unknown dialogs are never guessed through. */
 object PopupClassifier {
+    private val accountRestrictions = setOf(
+        "your account is suspended", "your account is locked", "your account is in read-only mode",
+        "hesabın askıya alındı", "hesabınız askıya alındı", "hesabın kilitlendi", "hesabınız kilitlendi",
+        "hesabın salt okunur modda", "hesabınız salt okunur modda",
+    )
+
+    internal fun isAccountRestricted(nodes: List<NodeSnapshot>): Boolean = nodes.any { node ->
+        node.visible && !node.editable && listOfNotNull(node.text, node.contentDescription).any {
+            XUiVocabulary.normalize(it).trimEnd('.', '!', '。') in accountRestrictions
+        }
+    }
+
     fun classify(root: AccessibilityNodeInfo?): PopupType = classify(AccessibilityTree.snapshots(root))
 
     internal fun classify(nodes: List<NodeSnapshot>, surface: XScreen = ScreenDetector.detect(nodes)): PopupType {

@@ -48,6 +48,8 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     private var lastProbeFrame: Int? = null
     private var identicalProbes = 0
     private var probeCount = 0
+    private var headerReturnProbes = 0
+    private var detailReopened = false
     val repeatedScroll: Boolean get() = identicalProbes > 0 || unchanged > 0
 
     private val sequence = listOf(Action.BOOKMARK, Action.LIKE, Action.REPOST)
@@ -261,7 +263,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             ?: feedCard?.primaryHeader(nodes)
         val card = feedCard
         val needsProof = searchTried || card != null || candidateWindow != null || header == null || link.author == null && explicitLinks.isEmpty()
-        if (!reachedPost && needsProof) {
+        if (!reachedPost && (needsProof || detailReopened)) {
             if (card == null && candidateWindow == null && now - dispatchedAt < 600L) return Step.Wait
             inspectDetail(card, nodes, header, windowId, explicitLinks.isNotEmpty(), now, visualPending)?.let { return it }
         }
@@ -391,6 +393,24 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             }
             blockedIdentitySince = null
             if (visualPending || search != null && now - firstDetailAt < 650L) return Step.Wait
+        }
+        // The footer may prove the post just after its author header scrolls away.
+        // Give the header a bounded recovery and reopen the exact link once if needed.
+        if (cardConfirmed && ++headerReturnProbes > 2) {
+            if (card == null || detailReopened) return Step.Stop("Doğrulanan gönderinin yazar başlığı okunamadı.")
+            detailReopened = true
+            search = null
+            feedCard = null
+            candidateWindow = null
+            candidateAuthor = null
+            caption = LinkedFeedCard.Caption.UNREADABLE
+            cardConfirmed = false
+            headerNeedsNoFollow = false
+            blockedIdentitySince = null
+            lastProbeFrame = null
+            identicalProbes = 0
+            probeCount = 0
+            return requestRoute(PostLink.Route.HTTPS, now)
         }
         val frame = LinkedPostViewport.position(nodes)
         identicalProbes = if (frame == lastProbeFrame) identicalProbes + 1 else 0

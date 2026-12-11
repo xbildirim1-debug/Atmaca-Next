@@ -94,7 +94,7 @@ data class AutomationRuntimeState(
     val sourceIndex: Int = 0,
     val sourceHandle: String? = null,
     val unfollowRevertCount: Int = 0,
-    val verifiedFollowAccountStopped: Boolean = false,
+    val accountTaskBlocked: Boolean = false,
     /** This account has no more usable targets. The batch must move on; the task stays resumable. */
     val discoveryReleased: Boolean = false,
     val quotePostedKeys: String? = null,
@@ -531,6 +531,15 @@ object AutomationController {
         return true
     }
 
+    private fun blockAccountTask(reason: String) {
+        pendingAction = null
+        _state.value = _state.value.copy(
+            status = RuntimeStatus.FAILED,
+            accountTaskBlocked = true,
+            message = reason,
+        )
+    }
+
     fun pause(reason: String = "Görev duraklatıldı") {
         navigationRecoveryReturning = false
         unfollowRecoveryReturning = false
@@ -816,6 +825,11 @@ object AutomationController {
         }
 
         val overlay = popup != PopupType.NONE || screen == XScreen.DIALOG
+        if (current.accountVerified && screen == XScreen.DIALOG && popup != PopupType.RATE_LIMIT &&
+            PopupClassifier.isAccountRestricted(postSnapshot ?: AccessibilityTree.snapshots(root))) {
+            blockAccountTask("${current.username} hesabı X kısıtlaması nedeniyle bu görevi yapamıyor.")
+            return
+        }
         if (overlay && popup != PopupType.ACTION_CONFIRMATION && (postSnapshot ?: AccessibilityTree.snapshots(root)).any { node ->
             node.visible && listOfNotNull(node.text, node.contentDescription).any { label ->
                 XUiVocabulary.normalize(label) in setOf("verify your identity", "verify your account", "kimliğini doğrula",
@@ -938,6 +952,12 @@ object AutomationController {
                 pause("X işlem limiti gösterdi; otomatik hesap döndürme veya limit aşma denenmedi")
                 return
             }
+            if (popup == PopupType.UNKNOWN_DIALOG && current.taskType == TaskType.LINK_ENGAGEMENT &&
+                current.flowStage == XFlowStage.VERIFY_ACCOUNT && accountSelectionMade &&
+                now - stageStartedAt < 4_500L) {
+                service.requestPostTick(180L)
+                return
+            }
             val resolution = PopupHandler.handle(root, popup)
             popupRecoveries++
             if (pending != null) {
@@ -986,8 +1006,7 @@ object AutomationController {
                 else {
                     pendingAction = null
                     ConfirmedVerifiedFollows.update(service, owner, reverted, following = false)
-                    _state.value = current.copy(status = RuntimeStatus.FAILED, verifiedFollowAccountStopped = true,
-                        message = "@${owner.trimStart('@')} takip yapamıyor. @$reverted için düğme yeniden Takip et oldu. Onaylı takip görevi durduruldu.")
+                    blockAccountTask("@${owner.trimStart('@')} takip yapamıyor. @$reverted için düğme yeniden Takip et oldu.")
                 }
                 return
             }
@@ -2546,9 +2565,6 @@ object AutomationController {
                 pendingAction = null
                 skippedHandles += target
                 service.requestAutomationTickExact(350L)
-            } else if (state == FollowButton.AVAILABLE && verifiedFollowingObservedAt != 0L) {
-                pendingAction = null
-                pause("X @$target için takip durumunu geri aldı. İşlem sayılmadı.")
             } else verifyVerifiedFollow(service, now, pending, target, state)
             return
         }
@@ -3618,7 +3634,12 @@ object AutomationController {
                 OperationLog.w("VERIFIED_LIST", "@$handle takip doğrulanamadı durum=$button sonuç=$outcome")
                 pause("@$handle için takip sonucu doğrulanamadı. İşlem sayılmadı, liste ve ilerleme korundu.")
             }
-            VerifiedFollowOutcome.WAIT, VerifiedFollowOutcome.REVERTED ->
+            VerifiedFollowOutcome.REVERTED -> {
+                val owner = _state.value.username.orEmpty()
+                ConfirmedVerifiedFollows.update(service, owner, handle, following = false)
+                blockAccountTask("$owner takip yapamıyor. @$handle için düğme yeniden Takip et oldu.")
+            }
+            VerifiedFollowOutcome.WAIT ->
                 service.requestAutomationTickExact(AutomationTuning.betweenActionsMs.coerceIn(180L, 300L))
         }
     }

@@ -1,3 +1,10 @@
+Atmaca Next 28.37 · Etkileşimde geçici hesap penceresi ve gönderi başlığı
+
+- 00:53 testinde iki hesap tamamlandı. Hesap seçiminden sonra kendiliğinden kaybolan tanımsız X penceresi iki sonraki hesabı duraklattı. Yalnız bağlantıyla etkileşimin hesap seçimi sonrasında kısa süre taze ekran beklenir. Hesap kimliği doğrulanmadan görev başlatılmaz.
+- 00:55 kayıtlarında gönderi doğrulandıktan sonra yazar başlığı için aynı sayfada tekrar tekrar yukarı kaydırıldı. Başlık iki kaydırmada gelmezse hedef bağlantı bir kez yeniden açılır ve kimlik yeniden doğrulanır. Eksik sonuç başarısız sayılır.
+- Tüm görevlerde X açıkça hesabın kilitli, askıda veya salt okunur olduğunu bildirirse sadece çalışmakta olan görev kaydı atlanır. Takip listesinde işlem sonrası Takip ediliyor durumunun Takip et'e geri dönmesi de aynı yolu kullanır. Önceden doğrulanan ilerleme ve diğer görevler korunur.
+- Hesap taramasının sonraki denemesi 9/9 tamamlandığı için bu akış değiştirilmedi. Cihaz doğrulaması bekliyor.
+
 Atmaca Next 28.36 · Gönderi bağlantısıyla etkileşim beklemeleri
 
 - Ekran görüntüsünde görev TWEET_DETAIL / OPEN_TARGET_LINK aşamasında genel ekran bekleme mesajını gösteriyordu. Bağlantı akışının salt okuma adımı artık yeni ekran kanıtını sabit bekleme penceresiyle engellemiyor.
