@@ -104,6 +104,16 @@ class DiscoverySearchSelectorTest {
             nodes.map { it.copy(selected = false) }, "pusholder", null, 1))
     }
 
+    @Test fun autocompleteCancelUsesTheControlAlignedWithTheSearchEditor() {
+        val editor = n("@example", 50, editable = true, viewId = "search_src_text")
+        val elsewhere = n("İptal et", 300, left = 300, right = 390)
+        val cancel = elsewhere.copy(bounds = n("İptal et", 52, left = 300, right = 390).bounds)
+        assertEquals(2, DiscoverySearchSelector.autocompleteCancel(listOf(editor, elsewhere, cancel)))
+        assertEquals(1, DiscoverySearchSelector.autocompleteCancel(listOf(editor, cancel.copy(text = "Cancel"))))
+        assertNull(DiscoverySearchSelector.autocompleteCancel(listOf(elsewhere, cancel)))
+        assertNull(DiscoverySearchSelector.autocompleteCancel(listOf(editor, elsewhere)))
+    }
+
     @Test fun multipleUnidentifiedEditorsAreNotGuessed() {
         assertNull(DiscoverySearchSelector.searchField(listOf(n("one", 50, editable = true), n("two", 150, editable = true))))
     }
