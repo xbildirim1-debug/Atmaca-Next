@@ -1,3 +1,9 @@
+Atmaca Next 28.34 · Profil takibinden sonraki hesaba geçiş
+
+- 11 Aralık günlüğünde ilk hesap 5/5 tamamlandı ve kuyruk ikinci hesaba geçti. Takipçiler ve profilden geri çıkınca video arama önerileri, klavye ve İptal et kontrolünü gösteriyor.
+- Hesap doğrulaması, açık X arama editörünün yanındaki İptal et kontrolünü kullanır ve sonraki karede hesap menüsüne ilerler. Profil takip sırası X ön plandaysa Ana Sayfa intenti tekrar gönderilmez.
+- Fiziksel cihaz testi bekliyor. Takip sonucu doğrulama kuralı değiştirilmedi.
+
 Atmaca Next 28.33 · Belirli profilden takip araması
 
 - 11 Aralık videosunda sorgu @beril323222, ilk öneri @Beril324222 idi. Günlük üç profil bağlantısı denemesi ve ardından uzun öneri beklemesi gösterdi.

@@ -1061,6 +1061,24 @@ object AutomationController {
             return
         }
 
+        if (screen in setOf(XScreen.UNKNOWN, XScreen.HOME, XScreen.EXPLORE)) {
+            val nodes = AccessibilityTree.nodes(root)
+            val cancel = DiscoverySearchSelector.autocompleteCancel(nodes.map { it.toSnapshot() })
+            if (cancel != null) {
+                if (accountReturnAttempts >= 8) {
+                    pause("X arama ekranı kapatılamadı. Sıradaki hesap doğrulanmadı.")
+                    return
+                }
+                accountReturnAttempts++
+                accountReturnLastBackAt = now
+                val closed = GestureClick.clickNodeOnly(service, nodes[cancel])
+                OperationLog.i("ACCOUNT_RETURN", "arama önerileri iptal edildi=$closed; hesap menüsü bekleniyor")
+                nextActionNotBefore = now + 450L
+                service.requestAutomationTickExact(450L)
+                return
+            }
+        }
+
         if (screen == XScreen.PROFILE) {
             val identity = XIdentityDetector.inspectOwnProfile(root, target)
             if (identity.isOwnProfile && identity.expectedAccountVisible) {
@@ -1173,7 +1191,8 @@ object AutomationController {
             leavePreviousAccountList(service, screen, now)
             return
         }
-        if ((type?.isDiscoveryFollow == true || type == TaskType.LINK_ENGAGEMENT) && screen in DISCOVERY_HANDOFF_SCREENS) {
+        if ((type?.isDiscoveryFollow == true || type == TaskType.LINK_ENGAGEMENT || type == TaskType.PROFILE_FOLLOW) &&
+            screen in DISCOVERY_HANDOFF_SCREENS) {
             leavePreviousAccountList(service, screen, now)
             return
         }
@@ -1267,7 +1286,8 @@ object AutomationController {
      *  walks that screen off one step at a time. Launch only when X is not in front. */
     private fun openHomeForTask(service: AtmacaAccessibilityService): Boolean {
         val type = _state.value.taskType
-        val handoff = type == TaskType.VERIFIED_FOLLOW || type == TaskType.LINK_ENGAGEMENT || type?.isDiscoveryFollow == true
+        val handoff = type == TaskType.VERIFIED_FOLLOW || type == TaskType.LINK_ENGAGEMENT ||
+            type == TaskType.PROFILE_FOLLOW || type?.isDiscoveryFollow == true
         if (!handoff) return service.launchXHome()
         val root = service.rootInActiveWindow
         return if (root?.packageName?.toString() == "com.twitter.android") true else service.launchXHomeFresh()

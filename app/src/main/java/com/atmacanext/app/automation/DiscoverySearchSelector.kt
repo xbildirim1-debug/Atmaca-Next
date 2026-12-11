@@ -88,6 +88,17 @@ internal object DiscoverySearchSelector {
         val n = nodes[i]
         usable(n) && labeled(n, fieldLabels) && !n.editable
     }
+    /** X autocomplete has a search editor and a separate Cancel control on its toolbar. */
+    fun autocompleteCancel(nodes: List<NodeSnapshot>): Int? {
+        val field = searchField(nodes)?.let(nodes::get) ?: return null
+        return nodes.indices.firstOrNull { i ->
+            val node = nodes[i]
+            usable(node) && !node.editable && labeled(node, setOf("iptal et", "cancel")) &&
+                node.bounds.left >= field.bounds.right &&
+                node.bounds.top < field.bounds.bottom && node.bounds.bottom > field.bounds.top
+        }
+    }
+
     fun searchControlsVisible(nodes: List<NodeSnapshot>): Boolean =
         searchField(nodes) != null || searchEntry(nodes) != null
 
