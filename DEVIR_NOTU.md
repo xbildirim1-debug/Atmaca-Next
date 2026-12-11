@@ -1,3 +1,9 @@
+Atmaca Next 28.32 · Belirli profilden takip
+
+- Görevler > Takip > Belirli profilden takip seçeneği, hedef X kullanıcı adını ve hesabın görev limitini kaydeder.
+- Motor kaynak profili ve normal Takipçiler sekmesini doğrular. Mevcut takip satırı doğrulaması, kaydırma ve günlük hesap bütçesi kullanılır. Kaynak liste bitince başka profile geçilmez. Kullanıcı adı değiştirilince önceki görevin ilerlemesi sıfırlanır.
+- Veritabanı şeması değişmedi. Fiziksel X cihaz testi bekliyor.
+
 Atmaca Next 28.31 · Renkli kayan istatistik şeridi
 
 - Ana ekranın kayan istatistik şeridi koyu petrol yeşili dolgu, açık metin ve mint ayraçlarla çevresindeki kartlardan ayrılıyor.

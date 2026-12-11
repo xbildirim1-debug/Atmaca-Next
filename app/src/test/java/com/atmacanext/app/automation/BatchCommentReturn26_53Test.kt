@@ -173,7 +173,7 @@ class BatchCommentReturn26_53Test {
                 val started = controller.start(ScheduledTask("new-$type", "2", "account2", type = type,
                     limit = if (type in setOf(TaskType.ACCOUNT_ENGAGEMENT, TaskType.LINK_ENGAGEMENT)) 1 else 35,
                     contentPrompt = if (type in setOf(TaskType.ACCOUNT_ENGAGEMENT, TaskType.ACCOUNT_FOLLOW)) "pusholder" else null,
-                    contentText = "Metin", quoteTargets = "pusholder", targetUrl = "https://x.com/pusholder/status/1", mediaUri = "content://image"), listOf("pusholder"))
+                    contentText = "Metin", quoteTargets = "pusholder", targetUrl = if (type == TaskType.PROFILE_FOLLOW) "@pusholder" else "https://x.com/pusholder/status/1", mediaUri = "content://image"), listOf("pusholder"))
                 if (type.retired) { assertFalse(started); continue }
                 assertTrue(type.toString(), started)
                 assertFalse(controller.state.value.accountVerified)

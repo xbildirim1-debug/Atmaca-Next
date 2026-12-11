@@ -105,6 +105,7 @@ import com.atmacanext.app.domain.model.AutomationQueueState
 import com.atmacanext.app.domain.model.QueueStatus
 import com.atmacanext.app.domain.model.ScheduledTask
 import com.atmacanext.app.domain.model.TaskStatus
+import com.atmacanext.app.domain.engine.ProfileFollowTarget
 import com.atmacanext.app.domain.model.TaskType
 import com.atmacanext.app.service.AutomationForegroundService
 import com.atmacanext.app.ui.components.AtmacaWindowClass
@@ -140,6 +141,7 @@ internal val TASK_TYPES_BY_GROUP = mapOf(
         TaskType.UNFOLLOW_NON_FOLLOWERS,
         TaskType.VERIFIED_FOLLOW,
         TaskType.ACCOUNT_FOLLOW,
+        TaskType.PROFILE_FOLLOW,
         TaskType.FOLLOW,
     ),
     TaskGroup.ENGAGEMENT to listOf(TaskType.LINK_ENGAGEMENT),
@@ -151,6 +153,7 @@ private val savedTaskTypes = TASK_TYPES_BY_GROUP.values.flatten().toSet() +
 
 private val SCALABLE_TYPES = setOf(
     TaskType.ACCOUNT_FOLLOW,
+    TaskType.PROFILE_FOLLOW,
     TaskType.FOLLOW,
     TaskType.UNFOLLOW,
     TaskType.UNFOLLOW_NON_FOLLOWERS,
@@ -900,6 +903,9 @@ private fun TaskEditorDialog(
     var intervalText by remember(original) { mutableStateOf((original?.intervalMinutes ?: 5).toString()) }
     var targetUrl by remember(original) { mutableStateOf(com.atmacanext.app.automation.XListMembers.name(original?.targetUrl)
         ?: original?.targetUrl?.takeUnless { original.type == TaskType.FOLLOW && com.atmacanext.app.automation.XListMembers.url(it) != null }.orEmpty()) }
+    var sourceUsername by remember(original) {
+        mutableStateOf(original?.takeIf { it.type == TaskType.PROFILE_FOLLOW }?.targetUrl.orEmpty())
+    }
     var prompt by remember(original) { mutableStateOf(original?.contentPrompt.orEmpty()) }
     var content by remember(original) { mutableStateOf(original?.contentText.orEmpty()) }
     var mediaUri by remember(original) { mutableStateOf(original?.mediaUri) }
@@ -919,6 +925,8 @@ private fun TaskEditorDialog(
     val needsContent = selectedTypes.any(TaskType::supportsGemini)
     val crossAccount = TaskType.ACCOUNT_ENGAGEMENT in selectedTypes
     val crossFollow = TaskType.ACCOUNT_FOLLOW in selectedTypes
+    val profileFollow = TaskType.PROFILE_FOLLOW in selectedTypes
+    val savedProfile = ProfileFollowTarget.handle(sourceUsername)?.let { "@$it" }
     val needsImage = TaskType.IMAGE_TWEET in selectedTypes
     val scalable = selectedTypes.any { it in SCALABLE_TYPES }
     val limit = if (singleLink) 1 else limitText.toIntOrNull()
@@ -944,7 +952,7 @@ private fun TaskEditorDialog(
     val valid = selectedAccountIds.isNotEmpty() && selectedTypes.isNotEmpty() &&
         limit != null && limit in 1..100 && repeats != null && repeats in 1..100 && interval != null && interval in 1..1_440 &&
         (!(crossAccount || crossFollow) || (selectedTypes.size == 1 && selectedAccountIds.size >= 2 && availableAccounts.filter { it.id in selectedAccountIds }.all { it.active })) &&
-        (!needsLink || validLink) &&
+        (!needsLink || validLink) && (!profileFollow || savedProfile != null) &&
         (!needsContent || if (useGemini) prompt.isNotBlank() else content.isNotBlank() || poolCoversContent) &&
         (!needsImage || !mediaUri.isNullOrBlank())
 
@@ -1102,6 +1110,19 @@ private fun TaskEditorDialog(
                 if (crossAccount) {
                     item(key = "cross-account-help") { Text("En az 2 hesap seç. Her hesap diğer seçili hesapların en yeni özgün gönderisine beğeni, yeniden gönder ve kaydet işlemlerini yapar. Kendi hesabı atlanır. Her turda hesaplar sırayla çalışır; yapılmış işlemler geri alınmaz.", color = TextSecondary, fontSize = 11.sp) }
                 }
+                if (profileFollow) {
+                    item(key = "source-username") {
+                        OutlinedTextField(
+                            value = sourceUsername,
+                            onValueChange = { sourceUsername = it },
+                            label = { Text("Hedef X kullanıcı adı") },
+                            placeholder = { Text("@kullaniciadi") },
+                            isError = sourceUsername.isNotBlank() && savedProfile == null,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                    }
+                }
                 if (needsLink) {
                     item(key = "target-link") {
                         OutlinedTextField(
@@ -1254,6 +1275,7 @@ private fun TaskEditorDialog(
                         selectedAccounts.map { account ->
                             val existing = existingByAccount[account.id]
                             val changedLink = when {
+                                profileFollow -> existing?.targetUrl != savedProfile
                                 listFollow -> existing?.targetUrl != savedLink
                                 singleLink -> PostLink.parse(existing?.targetUrl)?.id != post?.id
                                 else -> false
@@ -1265,7 +1287,7 @@ private fun TaskEditorDialog(
                                 limit = perCycle,
                                 repeatCount = repeats!!,
                                 intervalMinutes = interval!!,
-                                targetUrl = savedLink,
+                                targetUrl = if (profileFollow) savedProfile else savedLink,
                                 contentPrompt = prompt.takeIf(String::isNotBlank),
                                 contentText = content.takeIf(String::isNotBlank),
                                 mediaUri = mediaUri,
@@ -1294,7 +1316,11 @@ private fun TaskEditorDialog(
                                             limit = perCycle,
                                             repeatCount = repeats!!,
                                             intervalMinutes = interval!!,
-                                            targetUrl = savedLink.takeIf { type.requiresLink },
+                                            targetUrl = when {
+                                                type == TaskType.PROFILE_FOLLOW -> savedProfile
+                                                type.requiresLink -> savedLink
+                                                else -> null
+                                            },
                                             contentPrompt = prompt.takeIf { type.supportsGemini && it.isNotBlank() },
                                             contentText = content.takeIf { type.supportsGemini && it.isNotBlank() },
                                             mediaUri = mediaUri.takeIf { type == TaskType.IMAGE_TWEET },
@@ -1339,6 +1365,7 @@ private fun successfulCycleCount(task: ScheduledTask): Int {
 
 private fun taskGroup(type: TaskType): TaskGroup = when (type) {
     TaskType.ACCOUNT_FOLLOW,
+    TaskType.PROFILE_FOLLOW,
     TaskType.UNFOLLOW,
     TaskType.UNFOLLOW_NON_FOLLOWERS,
     TaskType.VERIFIED_FOLLOW,
@@ -1411,7 +1438,7 @@ private fun queueStatusLabel(status: QueueStatus): String = when (status) {
 private fun taskIcon(type: TaskType): ImageVector = when (type) {
     TaskType.TEXT_TWEET, TaskType.PUBLISH -> Icons.Filled.Send
     TaskType.IMAGE_TWEET -> Icons.Filled.Image
-    TaskType.FOLLOW, TaskType.ACCOUNT_FOLLOW, TaskType.COMMENTER_FOLLOW, TaskType.RETWEETER_FOLLOW, TaskType.QUOTER_FOLLOW -> Icons.Filled.PersonAdd
+    TaskType.FOLLOW, TaskType.ACCOUNT_FOLLOW, TaskType.PROFILE_FOLLOW, TaskType.COMMENTER_FOLLOW, TaskType.RETWEETER_FOLLOW, TaskType.QUOTER_FOLLOW -> Icons.Filled.PersonAdd
     TaskType.LIKE -> Icons.Filled.Favorite
     TaskType.RETWEET, TaskType.QUOTE -> Icons.Filled.Repeat
     TaskType.BOOKMARK -> Icons.Filled.Bookmark

@@ -225,7 +225,7 @@ class SyncChainSpeed26_54Test {
                 field("stallRecoverySignature").set(AutomationController, "old-account")
                 assertTrue(AutomationController.start(ScheduledTask("second-$type", "2", "@account2", type = type, limit = if (type in setOf(TaskType.ACCOUNT_ENGAGEMENT, TaskType.LINK_ENGAGEMENT)) 1 else 15,
                     contentPrompt = if (type in setOf(TaskType.ACCOUNT_ENGAGEMENT, TaskType.ACCOUNT_FOLLOW)) "pusholder" else null,
-                    targetUrl = "https://x.com/pusholder/status/1", contentText = "Metin", mediaUri = "content://image", quoteTargets = "pusholder"), listOf("pusholder")))
+                    targetUrl = if (type == TaskType.PROFILE_FOLLOW) "@pusholder" else "https://x.com/pusholder/status/1", contentText = "Metin", mediaUri = "content://image", quoteTargets = "pusholder"), listOf("pusholder")))
                 assertEquals(0, field("stallRecoveryAttempts").getInt(AutomationController))
                 assertEquals("", field("stallRecoverySignature").get(AutomationController))
                 assertTrue((field("verifiedSourceCandidates").get(AutomationController) as Set<*>).isEmpty())
