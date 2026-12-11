@@ -5,6 +5,8 @@ Atmaca Next 28.37 · Etkileşimde geçici hesap penceresi ve gönderi başlığ�
 - Tüm görevlerde X açıkça hesabın kilitli, askıda veya salt okunur olduğunu bildirirse sadece çalışmakta olan görev kaydı atlanır. Takip listesinde işlem sonrası Takip ediliyor durumunun Takip et'e geri dönmesi de aynı yolu kullanır. Önceden doğrulanan ilerleme ve diğer görevler korunur.
 - Hesap taramasının sonraki denemesi 9/9 tamamlandığı için bu akış değiştirilmedi. Cihaz doğrulaması bekliyor.
 
+- CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/48885167570: 1186 test geçti. Lint 0 hata, 86 uyarı. Derlenen kaynak 64b7acf76f5650f67bd014a3a5d199131dc9d068 ile ana dal 230899c58fad8b52f76074d3294783d10ecb5795 aynı 583 dosyayı içerir. APK SHA-256 `cb309d70ab6cd0b2709ec6ce672277969bf04b121e31c62e590593dec0b3c959`. 28.36 ile aynı imza doğrulandı.
+
 Atmaca Next 28.36 · Gönderi bağlantısıyla etkileşim beklemeleri
 
 - Ekran görüntüsünde görev TWEET_DETAIL / OPEN_TARGET_LINK aşamasında genel ekran bekleme mesajını gösteriyordu. Bağlantı akışının salt okuma adımı artık yeni ekran kanıtını sabit bekleme penceresiyle engellemiyor.
