@@ -4,6 +4,8 @@ Atmaca Next 28.33 · Belirli profilden takip araması
 - Belirli profilden takip, mevcut X içi arama akışını doğrudan kullanır. Sorgu yazıldıktan sonra 3 saniye içinde önerilerde tam eşleşme gelmezse Kişiler sonuçlarına geçilir. Seçili Kişiler sekmesi, arama kutusu düzenlenebilir görünmese de sonuç konumunu doğrular. Benzer kullanıcı adları seçilmez.
 - Arama 16 saniyede doğrulanamazsa görev açıklamayla duraklar. Canlı X cihaz testi bekliyor.
 
+- CI https://github.com/xbildirim1-debug/Atmaca-Next/actions/runs/48734923016: 1183 test geçti. Lint 0 hata, 86 uyarı. Derlenen kaynak f41544fc589347eed2b38f7d80e223b4609eb78b ile ana dal 6a6d1f5cda6f8826df1ccb7f53ad3d08207cd796 aynı 583 dosyayı içerir. APK SHA-256 `ea16da7ccc828acddb453b7a7f79c23b00d1146b2fc4a54ea03e6dc0b084efcb`. 28.32 ile aynı yayın sertifikası doğrulandı.
+
 Atmaca Next 28.32 · Belirli profilden takip
 
 - Görevler > Takip > Belirli profilden takip seçeneği, hedef X kullanıcı adını ve hesabın görev limitini kaydeder.
