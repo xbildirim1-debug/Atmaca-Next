@@ -12,6 +12,7 @@ import com.atmacanext.app.domain.model.QueueItemStatus
 import com.atmacanext.app.domain.model.QueueStatus
 import com.atmacanext.app.domain.model.ScheduledTask
 import com.atmacanext.app.domain.model.TaskStatus
+import com.atmacanext.app.domain.engine.ProfileFollowTarget
 import com.atmacanext.app.domain.model.TaskType
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
@@ -251,13 +252,14 @@ class TaskOrchestrator(
                 return failAndAdvance("Seçili etkileşim hesaplarından biri silinmiş veya pasif; görevi düzenle.")
         }
 
-        if (task.type == TaskType.ACCOUNT_FOLLOW && com.atmacanext.app.domain.engine.AccountEngagementPolicy.peers(task).isEmpty())
+        if (task.type.followsFromProfileFollowers && ProfileFollowTarget.sources(task).isEmpty())
             return failAndAdvance("Takip kaynakları geçersiz; görevi düzenle.")
-        val memberFollowBudget = if (task.type == TaskType.ACCOUNT_FOLLOW ||
+        val memberFollowBudget = if (task.type.followsFromProfileFollowers ||
             task.type == TaskType.FOLLOW && XListMembers.isTarget(task.targetUrl)) {
             val used = repository.getTodayVerifiedUsage(account.id, TaskType.FOLLOW) +
                 repository.getTodayVerifiedUsage(account.id, TaskType.VERIFIED_FOLLOW) +
-                repository.getTodayVerifiedUsage(account.id, TaskType.ACCOUNT_FOLLOW)
+                repository.getTodayVerifiedUsage(account.id, TaskType.ACCOUNT_FOLLOW) +
+                repository.getTodayVerifiedUsage(account.id, TaskType.PROFILE_FOLLOW)
             (dailyFollowLimitPerAccount - used).coerceAtLeast(0).also {
                 if (it == 0) return skipAndAdvance("Bu hesabın günlük takip limiti doldu.")
             }

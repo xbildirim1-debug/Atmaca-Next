@@ -42,7 +42,8 @@ enum class TaskType(val title: String) {
     SYNC("Hesap senkronizasyonu"),
     ACCOUNT_FOLLOW("Hesaplar arası takip"),
     ACCOUNT_ENGAGEMENT("Hesaplar arası etkileşim"),
-    LINK_ENGAGEMENT("Gönderi bağlantısıyla etkileşim");
+    LINK_ENGAGEMENT("Gönderi bağlantısıyla etkileşim"),
+    PROFILE_FOLLOW("Belirli profilden takip");
 
     val retired: Boolean
         get() = this == COMMENT_QUOTE_TARGETS || this == COMMENTER_FOLLOW ||
@@ -60,8 +61,11 @@ enum class TaskType(val title: String) {
     val isDiscoveryFollow: Boolean
         get() = this in setOf(COMMENTER_FOLLOW, RETWEETER_FOLLOW, QUOTER_FOLLOW)
 
+    val followsFromProfileFollowers: Boolean
+        get() = this == ACCOUNT_FOLLOW || this == PROFILE_FOLLOW
+
     val isFollowLikeAction: Boolean
-        get() = this in setOf(FOLLOW, ACCOUNT_FOLLOW, VERIFIED_FOLLOW, COMMENTER_FOLLOW, RETWEETER_FOLLOW, QUOTER_FOLLOW)
+        get() = this in setOf(FOLLOW, ACCOUNT_FOLLOW, PROFILE_FOLLOW, VERIFIED_FOLLOW, COMMENTER_FOLLOW, RETWEETER_FOLLOW, QUOTER_FOLLOW)
 }
 
 enum class TaskStatus { QUEUED, RUNNING, PAUSED, COMPLETED, FAILED }
