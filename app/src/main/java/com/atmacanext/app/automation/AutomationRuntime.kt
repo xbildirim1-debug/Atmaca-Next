@@ -938,6 +938,12 @@ object AutomationController {
                 pause("X işlem limiti gösterdi; otomatik hesap döndürme veya limit aşma denenmedi")
                 return
             }
+            if (popup == PopupType.UNKNOWN_DIALOG && current.taskType == TaskType.LINK_ENGAGEMENT &&
+                current.flowStage == XFlowStage.VERIFY_ACCOUNT && accountSelectionMade &&
+                now - stageStartedAt < 4_500L) {
+                service.requestPostTick(180L)
+                return
+            }
             val resolution = PopupHandler.handle(root, popup)
             popupRecoveries++
             if (pending != null) {
