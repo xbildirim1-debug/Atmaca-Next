@@ -4089,10 +4089,7 @@ object AutomationController {
             1 -> {
                 val field = DiscoverySearchSelector.searchField(snapshots)
                 if (field != null) {
-                    val args = android.os.Bundle().apply {
-                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "@$target")
-                    }
-                    accepted = nodes[field].performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                    accepted = service.performPostSearch(nodes[field], LinkedPostSearch.Action.WRITE, "@$target")
                     action = "set-query"
                     if (accepted) {
                         discoverySearchStep = 2
@@ -4130,7 +4127,7 @@ object AutomationController {
                         }
                     } else if (!discoverySearchSubmitted && field != null && android.os.Build.VERSION.SDK_INT >= 30 &&
                         (if (profileFollow) now - discoveryQueryWrittenAt >= 3_000L else now - stageStartedAt > 18_000L)) {
-                        accepted = nodes[field].performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                        accepted = service.performPostSearch(nodes[field], LinkedPostSearch.Action.SUBMIT, "@$target")
                         discoverySearchSubmitted = accepted || !profileFollow
                         action = "submit-search"
                     }
