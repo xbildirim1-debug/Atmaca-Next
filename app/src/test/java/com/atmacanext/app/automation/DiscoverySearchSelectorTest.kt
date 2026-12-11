@@ -89,6 +89,21 @@ class DiscoverySearchSelectorTest {
         assertNull(DiscoverySearchSelector.result(nodes, "pusholder", 0))
     }
 
+    @Test fun profileSearchSkipsNearMatchesAndAcceptsMergedExactSuggestion() {
+        val nodes = listOf(n("@beril323222", 50, editable = true), n("@Beril324222", 150),
+            n(null, 220, description = "Beril\n@Beril323222"))
+        assertEquals(2, DiscoverySearchSelector.profileResult(nodes, "beril323222", 0, null))
+        assertNull(DiscoverySearchSelector.profileResult(nodes.take(2), "beril323222", 0, null))
+    }
+
+    @Test fun selectedPeopleTabAnchorsExactResultsWithoutAnEditableQuery() {
+        val nodes = listOf(n("@pusholder", 50), n("Kişiler", 150).copy(selected = true), n("@Pusholder", 220))
+        assertEquals(2, DiscoverySearchSelector.profileResult(nodes, "pusholder", null, 1))
+        assertNull(DiscoverySearchSelector.profileResult(nodes, "pusholder", null, null))
+        assertNull(DiscoverySearchSelector.profileResult(
+            nodes.map { it.copy(selected = false) }, "pusholder", null, 1))
+    }
+
     @Test fun multipleUnidentifiedEditorsAreNotGuessed() {
         assertNull(DiscoverySearchSelector.searchField(listOf(n("one", 50, editable = true), n("two", 150, editable = true))))
     }
