@@ -66,6 +66,7 @@ internal object AutomationStallPolicy {
         state.detectedAccount.orEmpty(),
         state.accountVerified.toString(),
         state.listScrolls.toString(),
+        state.linkProgress.toString(),
         state.depthUniqueUsers.toString(),
         state.sourceIndex.toString(),
         state.sourceHandle.orEmpty(),
