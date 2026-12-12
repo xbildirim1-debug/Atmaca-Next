@@ -20,6 +20,7 @@ internal class LinkedPostSearch(private val link: PostLink) {
     private var submittedAt: Long? = null
     private val submitted get() = submittedAt != null
     private var entryOpened = false
+    private var writtenAt: Long? = null
     private var latestAt: Long? = null
     private val nextAttempt = mutableMapOf<Action, Long>()
     private val attempts = mutableMapOf<Action, Int>()
@@ -28,6 +29,7 @@ internal class LinkedPostSearch(private val link: PostLink) {
         if (!accepted) return
         when (action) {
             Action.ENTRY -> entryOpened = true
+            Action.WRITE -> writtenAt = now
             Action.SUBMIT, Action.SUGGESTION -> submittedAt = now
             Action.LATEST -> latestAt = now
             else -> Unit
@@ -39,19 +41,19 @@ internal class LinkedPostSearch(private val link: PostLink) {
         val count = attempts.getOrDefault(action, 0)
         if (count >= 2) return Step.Stop("X aramasında “${action.label}” adımı doğrulanamadı. Gönderi ${link.id}.")
         attempts[action] = count + 1
-        nextAttempt[action] = now + 1_500L
+        nextAttempt[action] = now + if (action == Action.SUBMIT) 500L else 1_500L
         return Step.Search(index, action)
     }
 
-    fun read(nodes: List<NodeSnapshot>, screen: XScreen, now: Long): Step {
+    fun read(nodes: List<NodeSnapshot>, screen: XScreen, now: Long, retry: LinkedFeedCard? = null): Step {
         val viewport = AdaptiveNavigationEvidence.viewport(nodes) ?: return Step.Wait
         fun upper(n: NodeSnapshot) = n.visible && n.enabled && n.bounds.bottom > n.bounds.top &&
             n.bounds.bottom <= viewport.top + (viewport.bottom - viewport.top) * .36
-        if (!submitted && screen == XScreen.HOME && onTimeline(nodes)) {
+        if (!submitted && !entryOpened && screen == XScreen.HOME && onTimeline(nodes)) {
             DiscoverySearchSelector.searchTab(nodes)?.let { return issue(Action.TAB, it, now) }
             return Step.Wait
         }
-        if (!submitted && screen == XScreen.EXPLORE) {
+        if (!submitted && screen == XScreen.EXPLORE && nodes.none { it.visible && it.editable && searchId(it) }) {
             val header = ExploreSurface.read(nodes) ?: return Step.Wait
             return issue(Action.ENTRY, header.searchIndex, now)
         }
@@ -67,12 +69,14 @@ internal class LinkedPostSearch(private val link: PostLink) {
             val shown = queryNode?.text?.trim()
             if (shown != null && shown != query && !(shown.endsWith('…') && shown.length > 8 && query.startsWith(shown.dropLast(1))))
                 return Step.Wait
-            if (latestAt == null && !nodes[latest].selected && !nodes[latest].checked)
+            if (latestAt == null && !nodes[latest].selected && !nodes[latest].checked && retry == null)
                 return issue(Action.LATEST, latest, now)
-            if (latestAt?.let { now - it < 350L } == true &&
-                !nodes[latest].selected && !nodes[latest].checked) return Step.Wait
+            // During the tab animation the old card can still consume the first tap.
+            if (latestAt?.let { now - it < 350L } == true) return Step.Wait
             val candidate = LinkedFeedCard.find(nodes, link, exactSearch = true)
             if (candidate != null) {
+                if (retry != null && (!retry.samePost(candidate) || shown != query ||
+                        !nodes[latest].selected && !nodes[latest].checked && latestAt == null)) return Step.Wait
                 card = candidate
                 return Step.OpenCard(candidate.bodyIndex)
             }
@@ -82,11 +86,12 @@ internal class LinkedPostSearch(private val link: PostLink) {
                 } }) return Step.Stop("X araması gönderi ${link.id} için sonuç göstermedi.")
             return Step.Wait
         }
-        if (screen in setOf(XScreen.COMPOSER, XScreen.TWEET_DETAIL, XScreen.ACCOUNT_DRAWER, XScreen.ACCOUNT_SWITCHER, XScreen.DIALOG))
+        if (retry != null || screen in setOf(XScreen.COMPOSER, XScreen.TWEET_DETAIL, XScreen.ACCOUNT_DRAWER, XScreen.ACCOUNT_SWITCHER, XScreen.DIALOG))
             return Step.Wait
         if (field != null) {
             val text = nodes[field].text.orEmpty().trim()
-            if (text != query) return if (!submitted) issue(Action.WRITE, field, now) else Step.Wait
+            if (text != query) return if (!submitted && writtenAt?.let { now - it < 2_500L } != true)
+                issue(Action.WRITE, field, now) else Step.Wait
             if (submittedAt?.let { now - it < 3500L } == true) return Step.Wait
             val suggestion = nodes.indices.firstOrNull { i ->
                 val n = nodes[i]

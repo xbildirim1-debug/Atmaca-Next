@@ -95,6 +95,7 @@ data class AutomationRuntimeState(
     val sourceHandle: String? = null,
     val unfollowRevertCount: Int = 0,
     val accountTaskBlocked: Boolean = false,
+    val linkProgress: Int = 0,
     /** This account has no more usable targets. The batch must move on; the task stays resumable. */
     val discoveryReleased: Boolean = false,
     val quotePostedKeys: String? = null,
@@ -272,6 +273,8 @@ object AutomationController {
     private var stageAttempts = 0
     private var linkedPost: LinkedPostEngagement? = null
     internal val readingLinkedPost: Boolean get() = linkedPost != null
+    internal fun postReadDelay(now: Long): Long =
+        if (readingLinkedPost) (nextActionNotBefore - now).coerceIn(0L, 220L) else 0L
     private var nextActionNotBefore = 0L
     private var tweetFabAt = 0L
     private var tweetHomeAt = 0L
@@ -1079,7 +1082,8 @@ object AutomationController {
         }
 
         val profileFollow = current.taskType == TaskType.PROFILE_FOLLOW
-        if (accountNavigationGate.wait(screen, now, expectedTimeoutMs = if (profileFollow) 1_800L else 3_000L)) {
+        val fastMenu = profileFollow || current.taskType == TaskType.LINK_ENGAGEMENT
+        if (accountNavigationGate.wait(screen, now, expectedTimeoutMs = if (fastMenu) 1_800L else 3_000L)) {
             service.requestAutomationTick(300L)
             return
         }
@@ -1096,7 +1100,7 @@ object AutomationController {
                 accountReturnLastBackAt = now
                 val closed = GestureClick.clickNodeOnly(service, nodes[cancel])
                 OperationLog.i("ACCOUNT_RETURN", "arama önerileri iptal edildi=$closed; hesap menüsü bekleniyor")
-                val settle = if (profileFollow) 300L else 450L
+                val settle = if (fastMenu) 300L else 450L
                 nextActionNotBefore = now + settle
                 service.requestAutomationTickExact(settle)
                 return
@@ -1416,7 +1420,8 @@ object AutomationController {
             emptyList()
         }
         val nodes = if (icons.isNullOrEmpty()) snapshot else snapshot + icons
-        val step = flow.read(nodes, screen, popup, root?.windowId, now, visualPending = icons == null)
+        val step = flow.readFrame(nodes, screen, popup, root?.windowId, now, visualPending = icons == null)
+        if (linkedPost !== flow || _state.value.status == RuntimeStatus.PAUSED) return
         val decision = when (step) {
             LinkedPostEngagement.Step.Wait -> "bekle"
             LinkedPostEngagement.Step.Scroll -> "aşağı kaydır"
@@ -1438,7 +1443,7 @@ object AutomationController {
             LinkedPostEngagement.Step.CloseAccountDrawer -> {
                 val accepted = service.dismissOverlay(XIdentityDetector.normalizeUsername(_state.value.username.orEmpty()))
                 OperationLog.i("LINK_OPEN", "Hesap menüsünü kapatma isteği kabul=$accepted; ekrandan çıkış bekleniyor")
-                200L
+                140L
             }
             is LinkedPostEngagement.Step.Open -> {
                 flow.activityResult(step.route, service.launchLinkedPost(flow.link, step.route), System.currentTimeMillis())
@@ -1449,26 +1454,41 @@ object AutomationController {
                 val node = live.getOrNull(step.index) ?: return pause("X arama öğesi okunamadı.")
                 val query = flow.searchQuery ?: return pause("Gönderi araması bulunamadı.")
                 val accepted = service.performPostSearch(node, step.action, query)
-                flow.searchActionResult(step.action, accepted, now)
+                flow.searchActionResult(step.action, accepted, System.currentTimeMillis())
                 OperationLog.i("LINK_LOOKUP", "Gönderi=${flow.link.id} adım=${step.action.label} kabul=$accepted")
-                _state.value = _state.value.copy(status = RuntimeStatus.NAVIGATING, message = "X içinde gönderi aranıyor · ${step.action.label}")
-                200L
+                // SUBMIT refreshes the live editor and checks X, editability and the entire query.
+                val submitted = accepted && step.action == LinkedPostSearch.Action.WRITE &&
+                    service.performPostSearch(node, LinkedPostSearch.Action.SUBMIT, query)
+                if (submitted) {
+                    flow.searchActionResult(LinkedPostSearch.Action.SUBMIT, true, System.currentTimeMillis())
+                    OperationLog.i("LINK_LOOKUP", "Gönderi=${flow.link.id} sorgu doğrulandı ve gönderildi")
+                }
+                val label = if (submitted) LinkedPostSearch.Action.SUBMIT.label else step.action.label
+                _state.value = _state.value.copy(status = RuntimeStatus.NAVIGATING,
+                    linkProgress = _state.value.linkProgress + if (accepted) 1 else 0,
+                    message = "X içinde gönderi aranıyor · $label")
+                100L
             }
             LinkedPostEngagement.Step.RestoreX -> return pause("X arama ekranı doğrulanamadı.")
             is LinkedPostEngagement.Step.OpenCard -> {
                 val node = live.getOrNull(step.index)
-                if (node == null || !GestureClick.gestureTapText(service, node))
-                    return pause("Akıştaki aday gönderinin metni açılamadı.")
-                OperationLog.i("LINK_CARD", "Aday kart açılıyor; gönderi ${flow.link.id} doğrulanıyor")
-                220L
+                val accepted = node != null && node.windowId == root?.windowId &&
+                    node.packageName?.toString() == AtmacaAccessibilityService.X_PACKAGE &&
+                    (if (step.retry) GestureClick.gestureTapTextRetry(service, node, 1)
+                        else GestureClick.gestureTapText(service, node))
+                OperationLog.i("LINK_CARD", "Gönderi=${flow.link.id} deneme=${if (step.retry) 2 else 1} kabul=$accepted")
+                if (accepted) _state.value = _state.value.copy(linkProgress = _state.value.linkProgress + 1,
+                    message = "Gönderi ayrıntısı doğrulanıyor")
+                160L
             }
             is LinkedPostEngagement.Step.Tap -> {
                 val control = nodes.getOrNull(step.index)
                 if (control == null || !service.tapPostControl(root, live.getOrNull(step.index), control))
                     return pause("${step.label} düğmesine ulaşılamadı. Gönderiyi kontrol et.")
                 OperationLog.i("LINK_POST", "${_state.value.username} · ${step.label} · kaynak=${if (step.index >= live.size) "ikon" else "erişilebilirlik"} x=${control.bounds.centerX()} y=${control.bounds.centerY()} kabul=true")
-                _state.value = _state.value.copy(status = RuntimeStatus.VERIFYING, message = "${step.label} sonucu bekleniyor")
-                220L
+                _state.value = _state.value.copy(status = RuntimeStatus.VERIFYING, linkProgress = _state.value.linkProgress + 1,
+                    message = "${step.label} sonucu bekleniyor")
+                160L
             }
             LinkedPostEngagement.Step.CloseMenu -> {
                 if (!service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
@@ -1502,7 +1522,15 @@ object AutomationController {
                 recordSuccess(service, activeTask?.targetUrl)
                 return
             }
-            is LinkedPostEngagement.Step.Stop -> return pause(step.reason)
+            is LinkedPostEngagement.Step.Stop -> {
+                val current = _state.value
+                if (step.unavailable && current.accountVerified && root?.packageName?.toString() == AtmacaAccessibilityService.X_PACKAGE &&
+                    appServicesQueueRunning(current) && step.skipInBatch(com.atmacanext.app.core.AppServices.orchestrator.state.value,
+                        current.taskId, popup, screen, flow.awaitingActionResult)) {
+                    return blockAccountTask("${current.username} · ${step.reason} Bu görev atlandı.")
+                }
+                return pause(step.reason)
+            }
         }
         flow.toolbarCapture.invalidate()
         nextActionNotBefore = now + delay

@@ -3,7 +3,10 @@ package com.atmacanext.app.automation
 /** Bind an opened detail to the author and caption of the result X displayed. */
 internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val permalink: PostLink?,
                                   private val feedAuthor: String, private val truncated: Boolean, val soleSearchResult: Boolean = false,
-                                  val timestampOnly: Boolean = false) {
+                                  val timestampOnly: Boolean = false, val primaryWithQuote: Boolean = false,
+                                  private val rowKey: String = "") {
+    fun samePost(other: LinkedFeedCard): Boolean = rowKey.isNotEmpty() && rowKey == other.rowKey &&
+        !timestampOnly && !other.timestampOnly && permalink?.id == other.permalink?.id
     fun matchesOpenedAuthor(handle: String) = if (truncated) handle.startsWith(feedAuthor) else handle == feedAuthor
 
     enum class Caption { UNREADABLE, MATCH, DIFFERENT }
@@ -96,6 +99,24 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
             }
         }
 
+        // A quote has its own timed author line. Only the outer text above the inset
+        // can open the primary detail. Parallel rows and two target authors stay ambiguous.
+        private fun containsQuote(nodes: List<NodeSnapshot>, outer: FeedRowEvidence.Row, inner: FeedRowEvidence.Row): Boolean {
+            val text = nodes[outer.bodyIndex ?: return false].bounds
+            val nested = nodes[inner.headerIndex].bounds
+            if (nested.top < text.bottom || inner.author == outer.author) return false
+            if (nodes.any { it.visible && it.bounds.top >= text.bottom && it.bounds.bottom <= nested.top &&
+                    (it.viewId.orEmpty().contains("toolbar") || TweetEngagementEvidence.shareControl(it) ||
+                        it.viewId?.substringAfterLast('/') in setOf("like_button", "bookmark", "retweet", "reply_button")) }) return false
+            if (nodes.any { it.visible && it.viewId?.substringAfterLast('/') in setOf("quoted_tweet", "quoted_status", "quote_tweet") &&
+                    it.bounds.top >= text.bottom && it.bounds.contains(nested) }) return true
+            val quotedText = nodes[inner.bodyIndex ?: return false].bounds
+            val inset = maxOf(1, nested.height() / 3)
+            return minOf(nested.left, quotedText.left) >= text.left + inset &&
+                nested.top - text.bottom <= 3 * nested.height() && quotedText.top >= nested.bottom &&
+                quotedText.top - nested.bottom <= 2 * nested.height()
+        }
+
         fun find(nodes: List<NodeSnapshot>, link: PostLink, exactSearch: Boolean = false): LinkedFeedCard? {
             val rows = FeedRowEvidence.rows(nodes, includePinned = true, useIdentityCache = false)
             val matchingHeaders = rows.count { row ->
@@ -111,6 +132,7 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
                 if (links.any { it.id != link.id }) return@mapIndexedNotNull null
                 val target = link.author
                 if (target != null && !matchesAuthor(row, target)) return@mapIndexedNotNull null
+                if (i > 0 && containsQuote(nodes, rows[i - 1], row)) return@mapIndexedNotNull null
                 if (!exactSearch && links.isEmpty() && matchingHeaders != 1) return@mapIndexedNotNull null
                 val n = nodes[body]
                 val prefix = normalized(n.text ?: n.contentDescription.orEmpty())
@@ -123,9 +145,11 @@ internal data class LinkedFeedCard(val bodyIndex: Int, val prefix: String, val p
                     bounds.top < header.bottom && header.top < bounds.bottom &&
                         (matchesAuthor(other, row.author) || matchesAuthor(row, other.author))
                 }
+                val quoted = exactSearch && i == 0 && rows.size == 2 && matchingHeaders == 1 &&
+                    target == row.author && !row.authorTruncated && prefix.length >= 16 && containsQuote(nodes, row, rows[1])
                 LinkedFeedCard(body, prefix, links.firstOrNull(), row.author, row.authorTruncated,
                     soleSearchResult = singleResult && (!row.authorTruncated || row.author.length >= 4),
-                    timestampOnly = row.bodyIndex == null)
+                    timestampOnly = row.bodyIndex == null, primaryWithQuote = quoted, rowKey = row.key)
             }
             return candidates.filter { it.permalink?.id == link.id }.singleOrNull() ?: candidates.singleOrNull()
         }

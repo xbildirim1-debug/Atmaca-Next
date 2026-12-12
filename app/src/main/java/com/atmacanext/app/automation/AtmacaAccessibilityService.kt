@@ -214,14 +214,15 @@ open class AtmacaAccessibilityService : AccessibilityService() {
             OperationLog.w("NAV", "hesap devri X dışında; telefon ana ekranına çıkılmadı")
             return false
         }
-        val screen = ScreenDetector.detect(root, AccessibilityTree.snapshots(root), includeExplore = detectExploreLanding)
+        val snapshot = AccessibilityTree.snapshots(root)
+        val screen = ScreenDetector.detect(root, snapshot, includeExplore = detectExploreLanding)
         val now = System.currentTimeMillis()
         if (screen == XScreen.UNKNOWN) {
             if (handoffUnknownSince == 0L) handoffUnknownSince = now
         } else handoffUnknownSince = 0L
         val unknownSettled = screen == XScreen.UNKNOWN && now - handoffUnknownSince >= 350L
         val backVisible = NavigationSurfaceEvidence.backIndex(
-            AccessibilityTree.snapshots(root),
+            snapshot,
             XFlowStage.VERIFY_ACCOUNT,
             screen,
         ) != null
@@ -769,6 +770,15 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         val runtime = AutomationController.state.value
         if (!XListTransfer.isActive && !AccountSyncController.isActive && (runtime.taskId == null || runtime.status in setOf(
                 RuntimeStatus.IDLE, RuntimeStatus.COMPLETED, RuntimeStatus.FAILED))) return
+        // Coalesce video/animation events before the full Android tree walk.
+        // A fresh root is still required at every decision and after each tap.
+        if (!XListTransfer.isActive && !AccountSyncController.isActive && runtime.status != RuntimeStatus.PAUSED) {
+            val remaining = AutomationController.postReadDelay(System.currentTimeMillis())
+            if (remaining > 0L) {
+                requestPostTick(remaining)
+                return
+            }
+        }
         // A new rootInActiveWindow call alone may still return Android-cached
         // virtual descendants after X changes the relationship pager.
         val sessionReadKey = if (AccountSyncController.isActive) AccountSyncController.recoveryKey() else runtime.sessionId.orEmpty()

@@ -6,12 +6,22 @@ import com.atmacanext.app.automation.TweetEngagementEvidence.Action
 internal class LinkedPostEngagement(val link: PostLink, private val actor: String, startedAt: Long) {
     sealed interface Step {
         data class Tap(val index: Int, val label: String) : Step
-        data class Stop(val reason: String) : Step
+        data class Stop(val reason: String, val unavailable: Boolean = false) : Step {
+            fun skipInBatch(queue: com.atmacanext.app.domain.model.AutomationQueueState, taskId: String?,
+                            popup: PopupType, screen: XScreen, pending: Boolean): Boolean {
+                val current = queue.currentItem ?: return false
+                return unavailable && !pending && popup == PopupType.NONE &&
+                    screen in setOf(XScreen.HOME, XScreen.EXPLORE, XScreen.TWEET_DETAIL, XScreen.UNKNOWN) &&
+                    queue.status == com.atmacanext.app.domain.model.QueueStatus.RUNNING &&
+                    current.taskId == taskId && current.taskType == com.atmacanext.app.domain.model.TaskType.LINK_ENGAGEMENT &&
+                    queue.items.any { it.accountId != current.accountId }
+            }
+        }
         data object CloseAccountDrawer : Step
         data class Open(val route: PostLink.Route) : Step
         data class Search(val index: Int, val action: LinkedPostSearch.Action) : Step
         data object RestoreX : Step
-        data class OpenCard(val index: Int) : Step
+        data class OpenCard(val index: Int, val retry: Boolean = false) : Step
         data object CloseMenu : Step
         data object ScrollBack : Step
         data object Scroll : Step
@@ -30,6 +40,9 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     }
 
     private var feedCard: LinkedFeedCard? = null
+    private var cardSentAt = 0L
+    private var cardWindow: Int? = null
+    private var retriedCard = false
     private var candidateWindow: Int? = null
     private var candidateAuthor: String? = null
     private var caption = LinkedFeedCard.Caption.UNREADABLE
@@ -112,7 +125,8 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             reachedPost -> "Gönderide işlem sonucu doğrulanamadı"
             else -> "Hedef gönderi açılamadı"
         }
-        return Step.Stop("$reason. Gönderi ${link.id}, ekran $surface.")
+        return Step.Stop("$reason. Gönderi ${link.id}, ekran $surface.",
+            unavailable = !awaitingDeparture && !awaitingDispatch && !pending)
     }
 
     fun outsideBeforeArrival(now: Long, surface: String, atHost: Boolean = false): Step {
@@ -133,6 +147,17 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         search = lookup
         deadline = now + SEARCH_TIMEOUT
         return lookup.read(nodes, screen, now)
+    }
+
+    /** Consume positive states from one current toolbar, stopping at the first command.
+     * A dispatched tap always needs a later, independently captured frame. */
+    fun readFrame(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?, now: Long,
+                  visualPending: Boolean = false): Step {
+        while (true) {
+            val before = position
+            val step = read(nodes, screen, popup, windowId, now, visualPending)
+            if (step != Step.Wait || before == position) return step
+        }
     }
 
     fun read(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?, now: Long,
@@ -195,11 +220,12 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
                 clearSince = now
                 return Step.Wait
             }
-            if (now - clearSince < 200L) return Step.Wait
+            if (now - clearSince < 120L) return Step.Wait
             awaitingDeparture = false
             if (requestedRoute == null && search == null) {
                 if (screen == XScreen.EXPLORE) return startSearch(nodes, now, screen)
-                if (screen == XScreen.HOME && LinkedPostSearch.onTimeline(nodes) && DiscoverySearchSelector.searchTab(nodes) != null)
+                if (screen == XScreen.HOME && DiscoverySearchSelector.searchTab(nodes) != null &&
+                    (LinkedPostSearch.onTimeline(nodes) || closeAttempts > 0 && AdaptiveNavigationEvidence.searchIndex(nodes) != null))
                     return startSearch(nodes, now)
                 return requestRoute(PostLink.Route.HTTPS, now)
             }
@@ -226,11 +252,29 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             }
             if (step is Step.OpenCard) {
                 feedCard = lookup.card
-                deadline = now + SEARCH_TIMEOUT
+                cardSentAt = now
+                cardWindow = windowId
+                // A slow first tree read may already contain a usable detail on arrival.
+                deadline = now + OPEN_TIMEOUT
             }
             return step
         }
-        if (lookup != null && !reachedPost && LinkedPostSearch.onResults(nodes)) return Step.Wait
+        if (lookup != null && LinkedPostSearch.onResults(nodes)) {
+            if (reachedPost || candidateWindow != null)
+                return Step.Stop("Gönderi ayrıntısı kapandı. Sonuç ekranında işlem yapılmadı.", unavailable = !pending)
+            if (now - cardSentAt >= CARD_TIMEOUT)
+                return Step.Stop("X arama kartını açamadı. Gönderi ${link.id} doğrulanmadı.", unavailable = true)
+            if (windowId == cardWindow && !retriedCard && now - cardSentAt >= CARD_RETRY &&
+                screen in setOf(XScreen.HOME, XScreen.UNKNOWN, XScreen.EXPLORE)) {
+                val retry = lookup.read(nodes, screen, now, retry = feedCard)
+                if (retry is Step.OpenCard) {
+                    retriedCard = true
+                    feedCard = lookup.card
+                    return retry.copy(retry = true)
+                }
+            }
+            return Step.Wait
+        }
         val title = nodes.any { it.visible && labels(it).any(CommentDetailEvidence::isTitle) }
         val inline = LinkedPostViewport.composerTop(nodes) != Int.MAX_VALUE
         val sameDetail = windowId == (window ?: candidateWindow)
@@ -241,7 +285,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             !timeline && (screen != XScreen.HOME || inline) && (title || sameDetail && inline || screen == XScreen.TWEET_DETAIL && (opening || sameDetail))
         if (!detail) {
             if (feedCard == null && candidateWindow == null && opening && !launchRejected && screen == XScreen.HOME) {
-                if (!searchTried && timeline && (restoredX || now - dispatchedAt >= ROUTE_WAIT) && DiscoverySearchSelector.searchTab(nodes) != null)
+                if (!searchTried && timeline && (restoredX || now - dispatchedAt >= 1_500L) && DiscoverySearchSelector.searchTab(nodes) != null)
                     return startSearch(nodes, now)
                 val card = LinkedFeedCard.find(nodes, link)?.takeIf { !timeline || it.permalink?.id == link.id }
                 if (card != null) {
@@ -291,7 +335,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             }
             headerChecked = true
             pending = false
-            deadline = now + SEARCH_TIMEOUT
+            deadline = now + ROW_TIMEOUT
         }
 
         val boundary = replyBoundary(nodes, header)
@@ -307,7 +351,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             val fingerprint = LinkedPostViewport.position(nodes)
             unchanged = if (lastViewport == fingerprint) unchanged + 1 else 0
             lastViewport = fingerprint
-            if (unchanged >= 3 || scrolls >= 30) return Step.Stop("Gönderinin işlem satırına ulaşılamadı. Bağlantıyı kontrol et.")
+            if (unchanged >= 3 || scrolls >= 12) return Step.Stop("Gönderinin işlem satırına ulaşılamadı. Bağlantıyı kontrol et.", unavailable = true)
             scrolls++
             return if (scrollBack) Step.ScrollBack else Step.Scroll
         }
@@ -338,7 +382,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         if (candidateWindow == null) {
             candidateWindow = windowId
             firstDetailAt = now
-            deadline = now + SEARCH_TIMEOUT
+            deadline = now + ROW_TIMEOUT
         }
         if (header != null) {
             candidateAuthor = header.handle
@@ -354,19 +398,20 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             val searchCaptionMatched = caption == LinkedFeedCard.Caption.MATCH
             val fromSearch = search != null && card != null
             val single = fromSearch && card?.soleSearchResult == true
+            val quoted = fromSearch && card?.primaryWithQuote == true
             val named = fromSearch && link.author != null && link.author == candidateAuthor
             val minute = LinkedPostViewport.postMinuteMatch(nodes, minOf(boundary, LinkedPostViewport.composerTop(nodes)), link.id)
             // A one-ID, author-scoped query and the Snowflake's local date/minute
             // independently bind a clipped or fragmentary caption to the primary detail.
-            val byMinute = minute == true && caption != LinkedFeedCard.Caption.DIFFERENT && (named && (single || searchCaptionMatched) ||
+            val byMinute = minute == true && caption != LinkedFeedCard.Caption.DIFFERENT && (named && (single || quoted || searchCaptionMatched) ||
                 single && candidateAuthor != null && (card?.timestampOnly == true || searchCaptionMatched))
             val byCaption = single && candidateAuthor != null && searchCaptionMatched && (card?.prefix?.length ?: 0) >= 16
             // X can draw the full handle on screen without exposing a header node.
             // Bind the exact ID search result to the primary timestamp in the detail we just opened.
             val resultAuthor = link.author?.takeIf { fromSearch && card?.matchesOpenedAuthor(it) == true }
             val byOpenedResult = candidateAuthor == null && resultAuthor != null && minute == true &&
-                caption != LinkedFeedCard.Caption.DIFFERENT && (single || searchCaptionMatched)
-            decision = "kimlik pencere=$windowId tekSonuç=$single hedefYazar=$named yazarOkundu=${candidateAuthor != null} " +
+                caption != LinkedFeedCard.Caption.DIFFERENT && (single || quoted || searchCaptionMatched)
+            decision = "kimlik pencere=$windowId tekSonuç=$single alıntılıKart=$quoted hedefYazar=$named yazarOkundu=${candidateAuthor != null} " +
                 "kartYazarı=${resultAuthor != null} metin=$caption dakika=$minute kartVeDakika=$byOpenedResult bağlantı=$explicit yorumSınırı=${boundary.takeIf { it != Int.MAX_VALUE }}"
             if (fromSearch && !explicit && minute == false)
                 return Step.Stop("Ana gönderinin tarih ve saati hedef gönderiyle eşleşmedi.")
@@ -385,19 +430,21 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
             }
             if (header != null || headerChecked) return null
         } else {
-            val blocked = boundary != Int.MAX_VALUE || mainRow(nodes, boundary, header != null)?.fullyVisibleToolbar == true
+            // Pending screenshots and completed glyph reads alternate. Do not reset
+            // the identity deadline each time the same toolbar is re-captured.
+            val blocked = blockedIdentitySince != null || boundary != Int.MAX_VALUE ||
+                mainRow(nodes, boundary, header != null)?.fullyVisibleToolbar == true
             if (blocked) {
                 val since = blockedIdentitySince ?: now.also { blockedIdentitySince = it }
-                return if (now - since < 2300L) Step.Wait
-                    else Step.Stop("Ana gönderinin kimliği X ekranında doğrulanamadı. Gönderi ${link.id}.")
+                return if (now - since < 2_300L) Step.Wait
+                    else Step.Stop("Ana gönderinin kimliği X ekranında doğrulanamadı. Gönderi ${link.id}.", unavailable = true)
             }
-            blockedIdentitySince = null
-            if (visualPending || search != null && now - firstDetailAt < 650L) return Step.Wait
+            if (visualPending || search != null && now - firstDetailAt < 350L) return Step.Wait
         }
         // The footer may prove the post just after its author header scrolls away.
         // Give the header a bounded recovery and reopen the exact link once if needed.
         if (cardConfirmed && ++headerReturnProbes > 2) {
-            if (card == null || detailReopened) return Step.Stop("Doğrulanan gönderinin yazar başlığı okunamadı.")
+            if (card == null || detailReopened) return Step.Stop("Doğrulanan gönderinin yazar başlığı okunamadı.", unavailable = true)
             detailReopened = true
             search = null
             feedCard = null
@@ -415,8 +462,8 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         val frame = LinkedPostViewport.position(nodes)
         identicalProbes = if (frame == lastProbeFrame) identicalProbes + 1 else 0
         lastProbeFrame = frame
-        if (++probeCount > 30 || identicalProbes >= 3)
-            return Step.Stop("Ana gönderinin yazarı veya metni doğrulanamadı.")
+        if (++probeCount > 12 || identicalProbes >= 3)
+            return Step.Stop("Ana gönderinin yazarı veya metni doğrulanamadı.", unavailable = true)
         return if (cardConfirmed) Step.ScrollBack else Step.Scroll
     }
 
@@ -432,7 +479,7 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
     fun toolbarArea(nodes: List<NodeSnapshot>, screen: XScreen, popup: PopupType, windowId: Int?): android.graphics.Rect? {
         if (windowId == null || (window ?: candidateWindow)?.let { it != windowId } == true ||
             !opening && !reachedPost || awaitingDeparture || awaitingDispatch || dragSince != null ||
-            search != null && feedCard == null ||
+            search != null && feedCard == null || blockedIdentitySince != null && !cardConfirmed ||
             popup != PopupType.NONE || LinkedPostSearch.onResults(nodes) || HomeTimelineEvidence.matches(nodes)) return null
         if (screen != XScreen.TWEET_DETAIL && !(screen in setOf(XScreen.UNKNOWN, XScreen.HOME) &&
                 (window ?: candidateWindow) == windowId && LinkedPostViewport.composerTop(nodes) != Int.MAX_VALUE)) return null
@@ -512,7 +559,10 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
         const val ROUTE_WAIT = 4_000L
         const val OPEN_TIMEOUT = 15_000L
         const val ACTION_TIMEOUT = 8_000L
-        const val SEARCH_TIMEOUT = 40_000L
+        const val SEARCH_TIMEOUT = 18_000L
+        const val CARD_RETRY = 1_600L
+        const val CARD_TIMEOUT = 6_000L
+        const val ROW_TIMEOUT = 10_000L
         val subscriptionLabels = setOf("abone ol", "subscribe")
         val replySections = setOf("alıntıları görüntüle", "view quotes", "alakalı", "en alakalı", "most relevant", "relevant", "en yeni", "latest", "yanıtlar", "replies")
 
