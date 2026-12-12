@@ -170,4 +170,37 @@ class TaskFlow28_39Test {
         assertEquals(FollowButton.UNKNOWN, TaskFlowPolicy.profileButton(row + n("Following", 200, 120), "source"))
         assertEquals(FollowButton.REQUESTED, TaskFlowPolicy.profileButton(profile + n("Beklemede", 230, 120), "source"))
     }
+
+    @Test fun counterLabelsAreNeverFollowButtons() {
+        fun n(t: String, x: Int, y: Int) = NodeSnapshot(t, null, null, "TextView", true, true,
+            Rect().apply { left = x; right = x + 120; top = y; bottom = y + 25 })
+        val frame = listOf(n("@user", 10, 50), n("213", 10, 300), n("Following", 135, 300),
+            n("105 Followers", 300, 300), n("Posts", 10, 400))
+        assertNotNull(ProfileSurfaceEvidence.read(frame))
+        assertEquals(FollowButton.UNKNOWN, TaskFlowPolicy.profileButton(frame, "user"))
+        assertEquals(FollowButton.AVAILABLE, TaskFlowPolicy.profileButton(frame + n("Follow", 260, 90), "user"))
+    }
+
+    @Test fun recoveryOnlyAdvancesReleasedOrDeferredWorkInTheSameBatch() {
+        val q = batch().copy(status = QueueStatus.BETWEEN_TASKS)
+        val released = runtime.copy(taskId = "t1", status = RuntimeStatus.PAUSED, discoveryReleased = true)
+        val deferred = runtime.copy(taskId = "t1", status = RuntimeStatus.WAITING, flowStage = XFlowStage.WAIT_INTERVAL)
+        for (r in listOf(released, deferred)) {
+            assertEquals(Move.ADVANCE, QueueRecovery.decide(q, r))
+            assertEquals(Move.NONE, QueueRecovery.decide(q.copy(status = QueueStatus.PAUSED), r))
+            assertEquals(Move.NONE, QueueRecovery.decide(q, r.copy(taskId = "other")))
+        }
+        assertEquals(Move.NONE, QueueRecovery.decide(q, released.copy(discoveryReleased = false)))
+        assertEquals(Move.NONE, QueueRecovery.decide(q, deferred.copy(flowStage = XFlowStage.VERIFY_ACCOUNT)))
+    }
+
+    @Test fun pilotRespectsLimitsAndUnconfirmedResults() {
+        val pilot = com.atmacanext.app.ai.PilotDuty
+        for (reason in listOf("X işlem limiti gösterdi", "Günlük takip limiti doldu", "İşlem sınırına ulaşıldı",
+                "Takip sonucu doğrulanamadı", "Sonuç doğrulanamadı", "Güvenli otomatik karar verilemedi",
+                "Tekrar tıklanmadı")) assertFalse(reason, pilot.shouldAutoResume(reason, runtime))
+        assertFalse(pilot.shouldAutoResume("Hesap geçişi", runtime.copy(discoveryReleased = true)))
+        assertFalse(pilot.shouldAutoResume("Hesap geçişi", runtime.copy(accountTaskBlocked = true)))
+        assertTrue(pilot.shouldAutoResume("Liste geç yükleniyor", runtime))
+    }
 }

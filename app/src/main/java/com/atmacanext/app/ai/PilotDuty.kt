@@ -12,7 +12,8 @@ internal object PilotDuty {
     fun shouldAutoResume(message: String, runtime: AutomationRuntimeState? = null): Boolean {
         if (runtime?.taskType == TaskType.LINK_ENGAGEMENT &&
             runtime.flowStage in setOf(XFlowStage.OPEN_TARGET_LINK, XFlowStage.PERFORM_LINK_ACTION)) return false
-        val lower = message.lowercase()
+        if (runtime?.discoveryReleased == true || runtime?.accountTaskBlocked == true) return false
+        val lower = message.replace('İ', 'i').lowercase()
         val held = listOf(
             "kullanıcı",
             "kullanici",
@@ -22,6 +23,13 @@ internal object PilotDuty {
             "kilit",
             "izin",
             "belirsiz",
+            "işlem limiti",
+            "günlük takip limiti",
+            "işlem sınırına ulaşıldı",
+            "sonuç doğrulanamadı",
+            "sonucu doğrulanamadı",
+            "tekrar tıklanmadı",
+            "güvenli otomatik karar verilemedi",
             "tekrar gönderil",
             "tekrar gonderil",
             "kontrol et",

@@ -38,7 +38,9 @@ internal object TaskFlowPolicy {
     fun profileButton(frame: List<NodeSnapshot>, handle: String): FollowButton {
         val profile = ProfileSurfaceEvidence.read(frame)?.takeIf { it.handle == handle } ?: return FollowButton.UNKNOWN
         val bottom = NavigationSurfaceEvidence.profileActionEnd(frame, frame[profile.followersIndex].bounds.top)
-        val labels = frame.filter { it.visible && it.bounds.bottom <= bottom }
+        val labels = frame.filterIndexed { index, node ->
+            index != profile.followersIndex && index != profile.followingIndex && node.visible && node.bounds.bottom <= bottom
+        }
             .flatMap { listOfNotNull(it.text, it.contentDescription) }
         val requested = labels.any { VerifiedFollowPolicy.matchesAction(it, XUiVocabulary.requestedActions) }
         val following = labels.any { VerifiedFollowPolicy.matchesAction(it, XUiVocabulary.followingActions) }
@@ -84,6 +86,9 @@ internal object QueueRecovery {
 
     fun decide(queue: AutomationQueueState, runtime: AutomationRuntimeState): Move {
         if (queue.items.size < 2 || queue.sessionId == null) return Move.NONE
+        if (queue.status == QueueStatus.BETWEEN_TASKS && runtime.taskId != null && runtime.taskId == queue.currentItem?.taskId &&
+            (runtime.discoveryReleased || runtime.flowStage == XFlowStage.WAIT_INTERVAL && runtime.status == RuntimeStatus.WAITING)
+        ) return Move.ADVANCE
         if (runtime.status !in setOf(RuntimeStatus.IDLE, RuntimeStatus.COMPLETED, RuntimeStatus.FAILED)) return Move.NONE
         return when (queue.status) {
             QueueStatus.BETWEEN_TASKS -> Move.ADVANCE
