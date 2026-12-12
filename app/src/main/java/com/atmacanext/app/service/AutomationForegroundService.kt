@@ -375,6 +375,11 @@ class AutomationForegroundService : Service() {
             return
         }
         pausedForInternet = false
+        if (userPaused || queue.status == QueueStatus.STOPPED) return
+        if (runtime.resultNeedsReview) {
+            updateNotification("İnternet geri geldi. Son işlemi X üzerinde kontrol et.")
+            return
+        }
         blockedNoticeAt = 0L
         resumeAttemptAt = System.currentTimeMillis()
         reportedResumeProblem = false

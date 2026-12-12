@@ -203,4 +203,42 @@ class TaskFlow28_39Test {
         assertFalse(pilot.shouldAutoResume("Hesap geçişi", runtime.copy(accountTaskBlocked = true)))
         assertTrue(pilot.shouldAutoResume("Liste geç yükleniyor", runtime))
     }
+
+    @Test fun missingUnfollowConfirmationHasAHardEndEvenOnChangingRows() {
+        val policy = UnfollowRecoveryPolicy
+        assertEquals(UnfollowRecoveryPolicy.Next.READ, policy.unconfirmed(false, false, 11_999, 0))
+        assertEquals(UnfollowRecoveryPolicy.Next.RESTART, policy.unconfirmed(false, true, 10_000, 1_000))
+        for ((follow, following) in listOf(false to false, true to true, true to false, false to true)) {
+            assertEquals(UnfollowRecoveryPolicy.Next.REVIEW, policy.unconfirmed(follow, following, 12_000, 980))
+        }
+    }
+
+    @Test fun pendingResultOverridesGenericRecoveryMessageForEveryTask() {
+        for (type in TaskType.entries) {
+            val paused = runtime.copy(taskType = type, status = RuntimeStatus.PAUSED, resultNeedsReview = true)
+            assertFalse(com.atmacanext.app.ai.PilotDuty.shouldAutoResume("Ekran yeniden okunacak", paused))
+        }
+    }
+
+    @Test fun shortReversionAndUnrelatedRowDoNotStopFollowTask() {
+        val guard = VerifiedFollowHealth()
+        fun read(id: String, b: FollowButton, at: Long) = guard.check(mapOf(id to b), emptySet(), at)
+        assertFalse(read("same", FollowButton.FOLLOWING, 10))
+        assertTrue(read("same", FollowButton.AVAILABLE, 20))
+        assertNull(guard.confirmedReversion)
+        assertFalse(read("other", FollowButton.AVAILABLE, 590))
+        assertTrue(read("same", FollowButton.AVAILABLE, 600))
+        assertTrue(read("same", FollowButton.AVAILABLE, 1099))
+        assertNull(guard.confirmedReversion)
+        assertTrue(read("same", FollowButton.AVAILABLE, 1100))
+        assertEquals("same", guard.confirmedReversion)
+    }
+
+    @Test fun returningHomeAndOldNoticesDoNotConfirmPublication() {
+        assertEquals(setOf(TaskType.TEXT_TWEET, TaskType.IMAGE_TWEET, TaskType.QUOTE), TaskFlowPolicy.publications)
+        assertFalse(TaskFlowPolicy.publicationConfirmed(false, false, false))
+        assertFalse(TaskFlowPolicy.publicationConfirmed(true, true, false))
+        assertTrue(TaskFlowPolicy.publicationConfirmed(false, true, false))
+        assertTrue(TaskFlowPolicy.publicationConfirmed(true, false, true))
+    }
 }

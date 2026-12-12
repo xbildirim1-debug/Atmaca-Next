@@ -30,6 +30,12 @@ internal class AccountSwitchTransition {
 }
 
 internal object TaskFlowPolicy {
+    val publications = setOf(TaskType.TEXT_TWEET, TaskType.IMAGE_TWEET, TaskType.QUOTE)
+
+    fun publicationConfirmed(previousNotice: Boolean, sentNotice: Boolean, freshOwnPost: Boolean): Boolean =
+        freshOwnPost || sentNotice && !previousNotice
+
+
     private val profileUrl = Regex("""https?://(?:(?:www|mobile)[.])?(?:x|twitter)[.]com/([a-z0-9_]{1,15})/?(?:[?#].*)?""",
         RegexOption.IGNORE_CASE)
     fun profileHandle(url: String?): String? =

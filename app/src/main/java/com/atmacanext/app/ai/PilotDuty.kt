@@ -12,7 +12,7 @@ internal object PilotDuty {
     fun shouldAutoResume(message: String, runtime: AutomationRuntimeState? = null): Boolean {
         if (runtime?.taskType == TaskType.LINK_ENGAGEMENT &&
             runtime.flowStage in setOf(XFlowStage.OPEN_TARGET_LINK, XFlowStage.PERFORM_LINK_ACTION)) return false
-        if (runtime?.discoveryReleased == true || runtime?.accountTaskBlocked == true) return false
+        if (runtime?.resultNeedsReview == true || runtime?.discoveryReleased == true || runtime?.accountTaskBlocked == true) return false
         val lower = message.replace('İ', 'i').lowercase()
         val held = listOf(
             "kullanıcı",
