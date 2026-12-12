@@ -22,6 +22,7 @@ import com.atmacanext.app.automation.ScreenStayPolicy
 import com.atmacanext.app.automation.TaskAlertPolicy
 import com.atmacanext.app.automation.TaskAlerts
 import com.atmacanext.app.core.AppServices
+import com.atmacanext.app.domain.model.QueueItemStatus
 import com.atmacanext.app.domain.model.QueueStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -203,7 +204,7 @@ class AutomationForegroundService : Service() {
                     stallWatchdog.reset(now)
                 }
                 stallWatchdog.observe(AutomationStallPolicy.signature(runtime), now)
-                if (stallWatchdog.isStuck(now)) recoverStalledTask(runtime)
+                if (stallWatchdog.isStuck(now) && AutomationController.postReadDelay(now) == 0L) recoverStalledTask(runtime)
             }
         }
     }
@@ -239,14 +240,16 @@ class AutomationForegroundService : Service() {
         val queue = AppServices.orchestrator.state.value
         val runtime = AutomationController.state.value
         val paused = queue.status == QueueStatus.PAUSED || runtime.status == RuntimeStatus.PAUSED
-        if (!paused) {
+        if (!paused || queue.status == QueueStatus.STOPPED || runtime.discoveryReleased ||
+            queue.status == QueueStatus.PAUSED && (runtime.status == RuntimeStatus.FAILED || queue.currentItem?.status == QueueItemStatus.FAILED)
+        ) {
             selfPauseSince = 0L
             return
         }
         val now = System.currentTimeMillis()
         if (selfPauseSince == 0L) selfPauseSince = now
         if (now - selfPauseSince < 2_000L) return
-        val message = runtime.message.ifBlank { queue.message }
+        val message = if (queue.status == QueueStatus.PAUSED) runtime.message + " " + queue.message else runtime.message
         if (!com.atmacanext.app.ai.PilotDuty.shouldAutoResume(message, runtime)) return
         val readiness = com.atmacanext.app.scheduling.DeviceReadinessChecker.read(this)
         if (!readiness.readyForUiAutomation) return
@@ -372,6 +375,11 @@ class AutomationForegroundService : Service() {
             return
         }
         pausedForInternet = false
+        if (userPaused || queue.status == QueueStatus.STOPPED) return
+        if (runtime.resultNeedsReview) {
+            updateNotification("İnternet geri geldi. Son işlemi X üzerinde kontrol et.")
+            return
+        }
         blockedNoticeAt = 0L
         resumeAttemptAt = System.currentTimeMillis()
         reportedResumeProblem = false

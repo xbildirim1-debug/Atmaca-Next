@@ -104,9 +104,11 @@ object XUiActions {
         // unsafe for Compose relationship rows where the parent itself opens a profile.
         GestureClick.gestureTap(service, target.button)
 
-    fun rowHasAny(root: AccessibilityNodeInfo?, handle: String, vocabulary: Set<String>): Boolean {
+    internal fun relationshipStates(root: AccessibilityNodeInfo?, handle: String,
+                                    first: Set<String>, second: Set<String>): Pair<Boolean, Boolean> {
         val wanted = XIdentityDetector.normalizeUsername(handle)
-        val normalized = vocabulary.map(XUiVocabulary::normalize).toSet()
+        val one = first.map(XUiVocabulary::normalize).toSet()
+        val two = second.map(XUiVocabulary::normalize).toSet()
         val handles = AccessibilityTree.nodes(root, maxNodes = 1_000).filter { node ->
             node.isVisibleToUser && labels(node).any { AccountSwitcherInspector.dedicatedHandle(it) == wanted }
         }
@@ -115,22 +117,25 @@ object XUiActions {
             repeat(7) {
                 val current = row ?: return@repeat
                 val descendants = AccessibilityTree.nodes(current, maxNodes = 100)
-                if (descendants.size >= 100 || rowHandles(current) != setOf(wanted)) {
+                if (descendants.size >= 100 || descendants.flatMap(::labels).mapNotNull(XIdentityDetector::extractHandle).toSet() != setOf(wanted)) {
                     row = null
                     return@repeat
                 }
                 val actions = descendants.filter { isRelationshipActionNode(it, observation = true) }
                 if (actions.isNotEmpty()) {
-                    return actions.any { action ->
+                    fun matches(normalized: Set<String>) = actions.any { action ->
                         if (normalized == VerifiedFollowPolicy.availableFollowLabels) VerifiedFollowPolicy.isAvailableFollow(labels(action) + (clickableAncestor(action)?.let(::labels) ?: emptyList()))
                         else if (normalized == VerifiedFollowPolicy.plainFollowLabels) VerifiedFollowPolicy.isPlainFollow(labels(action) + (clickableAncestor(action)?.let(::labels) ?: emptyList()))
                         else labels(action).any { matchesActionLabel(XUiVocabulary.normalize(it), normalized) }
                     }
+                    return matches(one) to matches(two)
                 }
                 row = current.parent
             }
         }
-        return relaxedRelationshipTargets(root, normalized, emptySet(), observation = true).any { it.handle == wanted }
+        fun fallback(normalized: Set<String>) =
+            relaxedRelationshipTargets(root, normalized, emptySet(), observation = true).any { it.handle == wanted }
+        return fallback(one) to fallback(two)
     }
 
     private fun isRelationshipActionNode(node: AccessibilityNodeInfo, observation: Boolean = false): Boolean =
@@ -317,10 +322,12 @@ object XUiActions {
     fun hasQuoteAction(root: AccessibilityNodeInfo?): Boolean =
         hasIdOrLabel(root, emptyList(), XUiVocabulary.quoteActions)
 
-    fun clickDirectFollow(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?): Boolean {
+    fun clickDirectFollow(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, expected: String? = null): Boolean {
         val nodes = AccessibilityTree.nodes(root)
         val snapshots = nodes.map { it.toSnapshot() }
         val profile = ProfileSurfaceEvidence.read(snapshots) ?: return false
+        if (expected != null && (profile.handle != expected ||
+                TaskFlowPolicy.profileButton(snapshots, expected) != FollowButton.AVAILABLE)) return false
         val statY = NavigationSurfaceEvidence.profileActionEnd(snapshots, snapshots[profile.followersIndex].bounds.top)
         val node = nodes.firstOrNull { n -> val snap = n.toSnapshot()
             snap.visible && snap.enabled && snap.bounds.bottom <= statY &&

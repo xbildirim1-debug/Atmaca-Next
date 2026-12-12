@@ -25,6 +25,7 @@ internal object XListTransfer {
     private var pending = ArrayDeque<String>()
     private var navigationAt = 0L
     private var ownerSelected = false
+    private val ownerTransition = AccountSwitchTransition()
     private var countBeforeTap: Int? = null
     private var lastPickerCount: Int? = null
     private var searchStep = 0
@@ -51,6 +52,7 @@ internal object XListTransfer {
         if (!id.matches(Regex("[0-9]{1,24}"))) return false
         tappedRow = null
         ownerSelected = false
+        ownerTransition.reset()
         val done = runCatching { SharedFollowPool.verifiedTransfers(service) }.getOrElse {
             mutable.value = State(message = "Aktarım geçmişi okunamadı.")
             return true
@@ -72,7 +74,9 @@ internal object XListTransfer {
     }
 
     @Synchronized
-    fun read(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, popup: PopupType) {
+    fun read(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo?, screen: XScreen, popup: PopupType,
+             liveNodes: List<AccessibilityNodeInfo> = AccessibilityTree.nodes(root),
+             snapshots: List<NodeSnapshot> = liveNodes.map { it.toSnapshot() }) {
         if (!isActive) return
         val now = SystemClock.elapsedRealtime()
         val candidate = pending.firstOrNull()
@@ -92,22 +96,33 @@ internal object XListTransfer {
             return
         }
         if (root == null || now < readyAt) {
-            service.requestAutomationTickExact(300L)
+            service.requestPostTick(if (root == null) 300L else readyAt - now)
             return
         }
         if (popup in setOf(PopupType.RATE_LIMIT, PopupType.PERMISSION_PROMPT)) {
             finish(service, "X işlemi duraklattı. Bekleyen aday havuzda kaldı.")
             return
         }
+        if (step == Step.VERIFY_OWNER && ownerSelected) {
+            when (ownerTransition.decide(screen, popup, now)) {
+                AccountSwitchTransition.Decision.WAIT -> return service.requestPostTick(160L)
+                AccountSwitchTransition.Decision.CLOSE_ONCE -> {
+                    service.closeAccountSwitcher()
+                    return service.requestPostTick(200L)
+                }
+                AccountSwitchTransition.Decision.EXPIRED -> return finish(service, "Liste sahibi doğrulanamadı. Aktarım yapılmadı.")
+                AccountSwitchTransition.Decision.READ -> Unit
+            }
+        }
         if (popup != PopupType.NONE && step !in setOf(Step.MENU, Step.PICKER, Step.CONFIRM)) {
             service.requestAutomationTickExact(350L)
             return
         }
-        val nodes = AccessibilityTree.nodes(root).filter { it.isVisibleToUser && it.isEnabled }
+        val nodes = liveNodes.filter { it.isVisibleToUser && it.isEnabled }
         when (step) {
             Step.VERIFY_OWNER -> {
                 if (screen == XScreen.ACCOUNT_DRAWER) {
-                    val active = AccountSwitcherInspector.visibleDrawerHandle(AccessibilityTree.snapshots(root))
+                    val active = AccountSwitcherInspector.visibleDrawerHandle(snapshots)
                         ?: AccountSwitcherInspector.readActiveDrawerAccount(root).username
                     if (active == owner && service.dismissOverlay(expectedDrawerActor = owner)) {
                         OperationLog.i("LIST_TRANSFER", "Liste sahibi @$owner doğrulandı; aday aramasına geçiliyor.")
@@ -121,16 +136,17 @@ internal object XListTransfer {
                     when (screen) {
                         XScreen.ACCOUNT_SWITCHER -> if (!ownerSelected && XUiActions.clickExactHandle(service, root, owner)) {
                             ownerSelected = true
+                            ownerTransition.selected(SystemClock.elapsedRealtime())
                             navigationAt = now + 1_200L
                             mutable.value = mutable.value.copy(message = "@$owner seçildi; açık X hesabı doğrulanıyor.")
-                        } else if (ownerSelected) service.closeAccountSwitcher()
+                        }
                         XScreen.HOME -> XUiActions.clickDrawer(service, root)
                         XScreen.EXPLORE -> XNavigator.clickExploreAccountMenu(service, root)
                         else -> service.openDiscoveryHome()
                     }
                 }
             }
-            Step.SEARCH -> if (candidate != null) search(service, root, screen, now, candidate)
+            Step.SEARCH -> if (candidate != null) search(service, liveNodes, snapshots, screen, now, candidate)
             Step.MENU -> {
                 val action = nodes.singleOrNull { labels(it).any(::pickerText) }
                 if (action != null && GestureClick.click(service, action)) move(service, Step.PICKER, 400L)
@@ -184,7 +200,6 @@ internal object XListTransfer {
                 move(service, Step.RETURN_SEARCH, 300L)
             }
             Step.RETURN_SEARCH -> {
-                val snapshots = AccessibilityTree.snapshots(root)
                 if (screen in setOf(XScreen.EXPLORE, XScreen.HOME) ||
                     DiscoverySearchSelector.searchField(snapshots) != null || searchResultEntry(snapshots) != null) {
                     pending.removeFirstOrNull()
@@ -195,7 +210,7 @@ internal object XListTransfer {
                 }
             }
         }
-        if (isActive) service.requestAutomationTickExact(300L)
+        if (isActive) service.requestPostTick((readyAt - now).coerceAtLeast(150L))
     }
 
     private fun completeCandidate(service: AtmacaAccessibilityService, candidate: String, message: String) {
@@ -264,9 +279,8 @@ internal object XListTransfer {
         move(service, Step.SEARCH, 500L)
     }
 
-    private fun search(service: AtmacaAccessibilityService, root: AccessibilityNodeInfo, screen: XScreen, now: Long, target: String) {
-        val nodes = AccessibilityTree.nodes(root)
-        val snapshots = nodes.map { it.toSnapshot() }
+    private fun search(service: AtmacaAccessibilityService, nodes: List<AccessibilityNodeInfo>,
+                       snapshots: List<NodeSnapshot>, screen: XScreen, now: Long, target: String) {
         if (searchStep == 3 && screen == XScreen.PROFILE) {
             if (ProfileSurfaceEvidence.read(snapshots)?.handle != target) return
             val overflow = nodes.singleOrNull { node ->
@@ -349,7 +363,7 @@ internal object XListTransfer {
         deadline = now + when (to) {
             Step.SEARCH -> 28_000L
             Step.VERIFY_OWNER -> 20_000L
-            Step.CONFIRM -> 1_500L
+            Step.CONFIRM -> 4_000L
             else -> 12_000L
         }
         navigationAt = now + delay
