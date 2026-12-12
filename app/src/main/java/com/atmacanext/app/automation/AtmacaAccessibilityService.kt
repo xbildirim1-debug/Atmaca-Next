@@ -806,9 +806,10 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         }
         if (XListTransfer.isActive) {
             val current = root?.takeIf { it.packageName?.toString() == X_PACKAGE }
-            val nodes = AccessibilityTree.snapshots(current)
+            val liveNodes = AccessibilityTree.nodes(current)
+            val nodes = liveNodes.map { it.toSnapshot() }
             val screen = ScreenDetector.detect(current, nodes)
-            XListTransfer.read(this, current, screen, PopupClassifier.classify(nodes, screen))
+            XListTransfer.read(this, current, screen, PopupClassifier.classify(nodes, screen), liveNodes, nodes)
             return
         }
         if (verifiedTask && root == null) {
@@ -844,8 +845,17 @@ open class AtmacaAccessibilityService : AccessibilityService() {
             return
         }
         outsideReadSince = 0L
-        val livePostNodes = if (AutomationController.readingLinkedPost) AccessibilityTree.nodes(root) else null
-        val snapshots = livePostNodes?.map { it.toSnapshot(readActionLabels = true) } ?: AccessibilityTree.snapshots(root)
+        // Reuse only within this decision. Every subsequent event starts with a fresh Android root.
+        val linked = AutomationController.readingLinkedPost
+        val rows = if (!AccountSyncController.isActive && TaskFlowPolicy.needsRows(runtime))
+            NonFollowerFollowingInspector.capture(root) else null
+        val livePostNodes = if (linked || (!AccountSyncController.isActive && runtime.flowStage == XFlowStage.VERIFY_ACCOUNT))
+            AccessibilityTree.nodes(root) else null
+        val engagement = runtime.taskType in setOf(com.atmacanext.app.domain.model.TaskType.ACCOUNT_ENGAGEMENT,
+            com.atmacanext.app.domain.model.TaskType.LIKE, com.atmacanext.app.domain.model.TaskType.RETWEET,
+            com.atmacanext.app.domain.model.TaskType.BOOKMARK)
+        val snapshots = rows?.take(800)?.map { it.snapshot } ?: livePostNodes?.map { it.toSnapshot(readActionLabels = linked) }
+            ?: AccessibilityTree.snapshots(root, maxNodes = if (engagement) 1_200 else 800)
         val screen = ScreenDetector.detect(root, snapshots,
             includeExplore = detectExploreLanding)
         val popup=PopupClassifier.classify(snapshots, screen)
@@ -857,7 +867,7 @@ open class AtmacaAccessibilityService : AccessibilityService() {
         if (AccountSyncController.isActive) AccountSyncController.onSnapshot(this,root,screen,popup)
         else {
             AutomationController.observeForPilot(root, screen, popup, snapshots)
-            AutomationController.onAccessibilitySnapshot(this,root,screen,popup,livePostNodes,snapshots)
+            AutomationController.onAccessibilitySnapshot(this,root,screen,popup,livePostNodes,snapshots,rows)
         }
         snapshotRetries.recovered()
     }

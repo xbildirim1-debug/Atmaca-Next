@@ -12,10 +12,10 @@ object NonFollowerFollowingInspector {
 
     fun rows(root: AccessibilityNodeInfo?): List<Row> = read(root).rows
 
-    fun read(root: AccessibilityNodeInfo?): Reading {
-        val captured = capture(root)
-        return Reading(inspectCaptured(captured), captured.map { it.snapshot })
-    }
+    fun read(root: AccessibilityNodeInfo?): Reading = readCaptured(capture(root))
+
+    internal fun readCaptured(captured: List<TreeNode>) =
+        Reading(inspectCaptured(captured), captured.map { it.snapshot })
 
     internal fun capture(root: AccessibilityNodeInfo?): List<TreeNode> {
         if (root == null) return emptyList()

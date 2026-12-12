@@ -12,9 +12,8 @@ internal class LinkedPostEngagement(val link: PostLink, private val actor: Strin
                 val current = queue.currentItem ?: return false
                 return unavailable && !pending && popup == PopupType.NONE &&
                     screen in setOf(XScreen.HOME, XScreen.EXPLORE, XScreen.TWEET_DETAIL, XScreen.UNKNOWN) &&
-                    queue.status == com.atmacanext.app.domain.model.QueueStatus.RUNNING &&
-                    current.taskId == taskId && current.taskType == com.atmacanext.app.domain.model.TaskType.LINK_ENGAGEMENT &&
-                    queue.items.any { it.accountId != current.accountId }
+                    current.taskType == com.atmacanext.app.domain.model.TaskType.LINK_ENGAGEMENT &&
+                    TaskFlowPolicy.multiAccount(queue, taskId)
             }
         }
         data object CloseAccountDrawer : Step

@@ -40,6 +40,7 @@ class TaskOrchestrator(
 ) {
     private val mutex = Mutex()
     private val startMutex = Mutex()
+    private val resultMutex = Mutex()
     private val _state = MutableStateFlow(AutomationQueueState())
     val state = _state.asStateFlow()
     private var transitionJob: Job? = null
@@ -53,7 +54,7 @@ class TaskOrchestrator(
     private var roundWaitUntil: Long? = null
 
     init {
-        scope.launch { AutomationController.state.collect(::handleRuntime) }
+        scope.launch { AutomationController.state.collect { runtime -> resultMutex.withLock { handleRuntime(runtime) } } }
     }
 
     fun applySettings(
@@ -360,10 +361,38 @@ class TaskOrchestrator(
         if (!started) failAndAdvance("Yeni görev motoru görevi kabul etmedi; alanları kontrol et")
     }
 
+    internal suspend fun recoverTransition(expected: AutomationQueueState, observed: AutomationRuntimeState) {
+        if (AccountSyncController.isActive || XListTransfer.isActive || transitionJob?.isActive == true) return
+        fun unchanged() = _state.value === expected && AutomationController.state.value === observed
+        if (!unchanged()) return
+        when (QueueRecovery.decide(expected, observed)) {
+            QueueRecovery.Move.NONE -> return
+            QueueRecovery.Move.ADVANCE -> if (unchanged()) scheduleAdvance(0L)
+            QueueRecovery.Move.ACCEPT_RESULT -> resultMutex.withLock {
+                if (unchanged()) handleRuntime(observed)
+            }
+            QueueRecovery.Move.PREPARE -> {
+                if (!AccessibilityServiceState.health.value.connected) return
+                val index = if (expected.isActive) expected.currentIndex else QueueRecovery.firstOpen(expected)
+                val prepared = startMutex.withLock {
+                    mutex.withLock {
+                        if (!unchanged() || index !in expected.items.indices) return
+                        val next = expected.copy(status = QueueStatus.PREPARING, currentIndex = index,
+                            updatedAt = System.currentTimeMillis(), message = "Bekleyen görev aynı sıradan sürdürülüyor")
+                        _state.value = next
+                        repository.persistQueue(next)
+                        next
+                    }
+                }
+                scope.launch { launchCurrent(prepared) }
+            }
+        }
+    }
+
     private suspend fun handleRuntime(runtime: AutomationRuntimeState) {
         val queue = _state.value
         val item = queue.currentItem ?: return
-        if (runtime.taskId != item.taskId || queue.status in TERMINAL_QUEUE) return
+        if (runtime.taskId != item.taskId || queue.status != QueueStatus.RUNNING) return
         // Late snapshots of a terminal item cannot cancel its scheduled hand-off.
         if (item.status !in RUNNABLE_ITEM_STATUSES) return
 
@@ -373,9 +402,11 @@ class TaskOrchestrator(
             repository.log("INFO", "ACCOUNT_VERIFIED", item.taskId, item.username, "Görev öncesi aktif X hesabı doğrulandı")
         }
 
+        if (_state.value !== queue) return
         if (runtime.discoveryReleased && item.status in RUNNABLE_ITEM_STATUSES) {
             repository.log("INFO", "DISCOVERY_RELEASE", item.taskId, item.username, runtime.message,
                 "progress=${runtime.verifiedCount}/${runtime.limit}")
+            if (_state.value !== queue) return
             skipAndAdvance(runtime.message.ifBlank { "Bu hesapta uygun kişi kalmadı; sıradaki hesaba geçiliyor" })
             return
         }
@@ -392,7 +423,7 @@ class TaskOrchestrator(
             repository.log(if (saved) "WARN" else "ERROR", "ACCOUNT_NOTIFICATION", item.taskId, item.username, message)
             val live = _state.value
             if (live.sessionId == queue.sessionId && live.currentItem?.taskId == item.taskId &&
-                live.status !in TERMINAL_QUEUE && live.status != QueueStatus.PAUSED) {
+                live.status == QueueStatus.RUNNING && live.currentIndex == queue.currentIndex) {
                 skipAndAdvance(message)
             }
             return
@@ -403,6 +434,7 @@ class TaskOrchestrator(
                 if (runtime.flowStage != XFlowStage.WAIT_INTERVAL) return
                 if (!deferredCycleTasks.add(item.taskId)) return
                 repository.persistRuntime(runtime)
+                if (_state.value !== queue) return
                 roundIntervalMs = maxOf(roundIntervalMs, runtime.intervalMinutes * 60_000L)
                 mutate { state -> state.copy(
                     status = QueueStatus.BETWEEN_TASKS,
@@ -421,6 +453,7 @@ class TaskOrchestrator(
                 // The independent StateFlow persistence observer can conflate this
                 // final snapshot with the next task. Save it before stop/start.
                 repository.persistRuntime(runtime)
+                if (_state.value !== queue) return
                 mutate { state ->
                     state.copy(
                         status = QueueStatus.BETWEEN_TASKS,
@@ -483,6 +516,7 @@ class TaskOrchestrator(
         val next = TaskQueuePlanner.nextRunnableIndex(queue.items, queue.currentIndex)
         repository.log("INFO", "QUEUE_DECISION", queue.currentItem?.taskId, queue.currentItem?.username,
             "Sıradaki seçili görev değerlendirildi", "current=" + queue.currentIndex + "; next=" + next + "; items=" + queue.items.size)
+        if (_state.value !== queue) return
         if (next < 0) {
             if (BatchCyclePolicy.nextRoundIndices(queue.items, deferredCycleTasks).isNotEmpty()) {
                 AutomationController.stop()
@@ -500,8 +534,11 @@ class TaskOrchestrator(
         AutomationController.stop()
         val item = queue.items[next]
         repository.log("INFO", "QUEUE_HANDOFF", item.taskId, item.username, "Sıradaki görev X içinde başlatılıyor")
-        mutate { state -> state.copy(status = QueueStatus.PREPARING, currentIndex = next, message = "Sıradaki: ${item.username} • ${item.taskType.title}") }
-        launchCurrent()
+        val prepared = mutate { state ->
+            if (state !== queue) return@mutate state
+            state.copy(status = QueueStatus.PREPARING, currentIndex = next, message = "Sıradaki: ${item.username} • ${item.taskType.title}")
+        }
+        if (prepared.sessionId == queue.sessionId && prepared.currentIndex == next) launchCurrent(prepared)
     }
 
     private suspend fun scheduleRoundResume() {
