@@ -4,7 +4,7 @@ Atmaca Next 28.38 · Alıntılı gönderi, beklemeler ve hesap sırası
 - LinkedPostSearch.kt ve LinkedPostEngagement.kt aynı pencere, tam sorgu ve aynı metinle sınırlı tek kart açma tekrarı yapar. Sonuç ekranında kalınırsa 6 saniye sonra bırakır. Ana gönderi doğrulanamazken ikon taraması 2,3 saniyelik süreyi sıfırlamaz. Bekleyen eylem, hesap uyuşmazlığı ve genel uyarılarda otomatik geçiş yapılmaz.
 - AutomationRuntime.kt, AutomationStallPolicy.kt ve AtmacaAccessibilityService.kt arama adımlarını ve kabul edilen dokunuşları ilerlemeye dahil eder. Düzenleyici doğrulanırsa arama aynı turda gönderilir. Onaylı ikonlar birlikte okunur. Yeni tıklamanın sonucu sonraki görüntüden beklenir. Hesap devrinde aynı ağaç ikinci kez okunmaz.
 - app/build.gradle.kts sürümü 28.38 (286). LinkedPostBatch28_38Test.kt alıntı, bekleme sayacı, yanlış hedef, gecikmiş ekran, çift dokunma ve 10 hesaplık benzetimi kapsar. Çalışma dalı fix/linked-card-2838. 28.37 ana dalı 983fea8 üzerinden hazırlanmıştır. Gerçek cihazda 10 hesap ve hız ölçümü yapılmadı.
-- Derleme ve doğrulama bekleniyor.
+- İlk CI çalışmasında Robolectric için Android 13 indirilirken repo1.maven.org HTTP 429 döndürdü. Testlerde Gradle ile aynı Maven Central adresi seçildi. Derleme ve doğrulama bekleniyor.
 
 Atmaca Next 28.37 · Etkileşimde geçici hesap penceresi ve gönderi başlığı
 

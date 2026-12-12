@@ -172,7 +172,7 @@ object AutomationController {
         val fingerprint = (screen.name + popup.name + nodes.filter { it.visible && !it.editable }.take(160)
             .joinToString("|") { "${it.text}:${it.contentDescription}:${it.bounds.top}:${it.bounds.bottom}" }).hashCode().toString()
         return com.atmacanext.app.ai.PilotScreenObservation(current, AutomationStallPolicy.signature(current),
-            fingerprint, System.currentTimeMillis(), popup, pendingAction != null || quoteSubmitIssued,
+            fingerprint, System.currentTimeMillis(), popup, pendingAction != null || quoteSubmitIssued || linkedPost?.awaitingActionResult == true,
             settling = System.currentTimeMillis() < nextActionNotBefore || navigationRecoveryReturning || unfollowRecoveryReturning,
             moving = nonFollowerViewportGate.pending || discoveryPagination.pending,
             loading = NavigationSurfaceEvidence.loading(nodes),
@@ -1510,7 +1510,8 @@ object AutomationController {
                 }
                 if (!accepted) return pause("Gönderi kaydırılamadı. X ekranını kontrol et.")
                 _state.value = _state.value.copy(listScrolls = _state.value.listScrolls + 1, message = "Gönderinin işlem satırı aranıyor")
-                80L
+                // The held drag lasts 460 ms. Its callback schedules the first settled read.
+                400L
             }
             LinkedPostEngagement.Step.Wait -> {
                 // Wait is a request to sample again, not a barrier to a fresh X frame.
